@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/catalog_gutter">
+        <Button android:id="@+id/archiveBack" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/archive_back" android:minHeight="48dp" android:minWidth="48dp"
+            android:background="@drawable/catalog_card_background" android:backgroundTint="@null" android:textColor="@color/app_text_primary" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="@string/archive_collection" android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" />
+        <ProgressBar android:id="@+id/archiveProgress" android:layout_width="24dp" android:layout_height="24dp" android:visibility="gone" />
+        <TextView android:id="@+id/archiveStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+            android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
+            <Button android:id="@+id/archivePlay" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/archive_play" android:minHeight="48dp" android:minWidth="48dp" android:visibility="gone"
+                android:background="@drawable/catalog_card_background" android:backgroundTint="@null" android:textColor="@color/app_text_primary" android:paddingStart="24dp" android:paddingEnd="24dp" />
+            <Button android:id="@+id/archiveRetry" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/archive_retry" android:minHeight="48dp" android:minWidth="48dp" android:visibility="gone"
+                android:background="@drawable/catalog_card_background" android:backgroundTint="@null" android:textColor="@color/app_text_primary" android:paddingStart="16dp" android:paddingEnd="16dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/archiveDetailBody" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:visibility="gone">
+            <TextView android:id="@+id/archiveDetailTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="28sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/archiveDetailDate" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" />
+            <TextView android:id="@+id/archiveDetailRuntime" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" />
+            <TextView android:id="@+id/archiveDetailSummary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp"
+                android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/archiveDetailLicense" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                android:textSize="14sp" android:textColor="@color/app_text_secondary" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

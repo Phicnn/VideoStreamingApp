@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="catalog_gutter">16dp</dimen>
+    <dimen name="catalog_card_height">244dp</dimen>
+    <dimen name="catalog_title_size">18sp</dimen>
+    <dimen name="catalog_body_size">16sp</dimen>
+    <dimen name="catalog_detail_art_width">240dp</dimen>
+    <dimen name="catalog_detail_art_height">240dp</dimen>
+    <integer name="catalog_columns">2</integer>
+</resources>

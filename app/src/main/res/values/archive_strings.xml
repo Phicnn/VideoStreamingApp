@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="archive_url_hint">Archive.org kaynak adresi veya film/dizi URL’si</string>
+    <string name="archive_open_source">Kaynağı aç / URL’yi çözümle</string>
+    <string name="archive_invalid_source">Desteklenen kaynak: archive.org/details/feature_films veya archive.org. Kullanıcı bilgisi, farklı port ve diğer Archive yolları desteklenmiyor.</string>
+    <string name="archive_source_opened">Internet Archive kaynağı açıldı</string>
+    <string name="archive_title">Internet Archive</string>
+    <string name="archive_collection">Feature Films • Çevrimiçi film kataloğu</string>
+    <string name="archive_loading">Filmler yükleniyor…</string>
+    <string name="archive_loading_details">Film bilgisi ve MP4 dosyaları kontrol ediliyor…</string>
+    <string name="archive_empty">Bu sorguda film bulunamadı.</string>
+    <plurals name="archive_count">
+        <item quantity="one">%1$d film • Dosya uygunluğu ayrıntıda kontrol edilir</item>
+        <item quantity="other">%1$d film • Dosya uygunluğu ayrıntıda kontrol edilir</item>
+    </plurals>
+    <plurals name="archive_limit">
+        <item quantity="one">%1$d film yüklendi • Bu oturumun sayfa sınırına ulaşıldı</item>
+        <item quantity="other">%1$d film yüklendi • Bu oturumun sayfa sınırına ulaşıldı</item>
+    </plurals>
+    <string name="archive_more">Daha fazla yükle</string>
+    <string name="archive_retry">Yeniden dene</string>
+    <string name="archive_back">Geri</string>
+    <string name="archive_play">Oynat</string>
+    <string name="archive_card_description">%1$s, %2$s, Internet Archive ayrıntılarını aç</string>
+    <string name="archive_date_unknown">Tarih belirtilmemiş</string>
+    <string name="archive_runtime">Süre: %1$s</string>
+    <string name="archive_runtime_unknown">Süre belirtilmemiş</string>
+    <string name="archive_summary_unknown">Açıklama belirtilmemiş.</string>
+    <string name="archive_license">Kaynağın lisans bilgisi: %1$s</string>
+    <string name="archive_mp4_available">MP4 bulundu. Oynatırken dosya yeniden kontrol edilir.</string>
+    <string name="archive_no_mp4">Bu kayıtta erişilebilir MP4 bulunmuyor. Film bilgisi görüntülenebilir.</string>
+    <string name="archive_restricted">Bu kaydın dosyaları kısıtlı veya özel; oynatma kullanılamıyor.</string>
+    <string name="archive_outside_collection">Bu kayıt artık desteklenen Feature Films film koleksiyonunda değil.</string>
+    <string name="archive_error_access">Kaynak erişime izin vermedi. Kataloğa geri dönebilirsiniz.</string>
+    <string name="archive_error_network">Ağ isteği tamamlanamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="archive_error_timeout">Kaynak yanıtı zaman aşımına uğradı. Yeniden deneyebilirsiniz.</string>
+    <string name="archive_error_parse">Kaynağın yanıtı okunamadı. Yeniden deneyebilirsiniz.</string>
+    <string name="archive_error_unavailable">İçerik veya dosya şu anda kullanılamıyor.</string>
+    <string name="archive_error_rate_limit">Kaynak istek sınırına ulaşıldı. Bir süre bekleyip yeniden deneyin.</string>
+    <string name="archive_error_format">Video çözümlenemedi. Biçim veya cihaz desteği uygun olmayabilir.</string>
+    <string name="archive_resolving">Güncel MP4 dosyası hazırlanıyor…</string>
+    <string name="archive_buffering">Video yükleniyor…</string>
+    <string name="archive_ready">Video hazır</string>
+    <string name="archive_playing">Oynatılıyor</string>
+    <string name="archive_paused">Duraklatıldı</string>
+    <string name="archive_ended">Video tamamlandı</string>
+    <string name="archive_player_error">Video oynatılamadı. Kaynağa dönebilir veya yeniden deneyebilirsiniz.</string>
+</resources>

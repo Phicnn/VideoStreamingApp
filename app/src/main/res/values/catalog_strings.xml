@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_brand">FilmHub</string>
+    <string name="catalog_heading">Keşfet</string>
+    <string name="catalog_navigation">Gezinme</string>
+    <string name="catalog_nav_home">Ana Sayfa</string>
+    <string name="catalog_nav_movies">Filmler</string>
+    <string name="catalog_nav_series">Diziler</string>
+    <string name="catalog_empty_movies">Bu bölümde henüz film yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
+    <string name="catalog_empty_series">Bu bölümde henüz dizi yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
+    <string name="catalog_demo_notice">Çevrimdışı demo • Kurgusal film ve diziler</string>
+    <string name="catalog_legacy">URL ile oynat</string>
+    <string name="catalog_empty">Katalog şu anda boş. URL ile oynatma ekranını açabilirsiniz.</string>
+    <string name="catalog_movie">Film</string>
+    <string name="catalog_series">Dizi</string>
+    <string name="catalog_card_metadata">%1$s • %2$d</string>
+    <string name="catalog_card_description">%1$s, %2$s, ayrıntıları aç</string>
+    <string name="catalog_detail_metadata">%1$s • %2$d • %3$s</string>
+    <plurals name="catalog_duration">
+        <item quantity="one">%1$d dakika</item>
+        <item quantity="other">%1$d dakika</item>
+    </plurals>
+    <plurals name="catalog_seasons">
+        <item quantity="one">%1$d sezon</item>
+        <item quantity="other">%1$d sezon</item>
+    </plurals>
+    <string name="catalog_back">Geri</string>
+    <string name="catalog_unavailable">Bu içerik bulunamadı. Kataloğa dönmek için Geri düğmesini kullanın.</string>
+    <string name="catalog_detail_notice">Demo içerik bilgisi. Bu katalogda oynatma kaynağı bulunmaz.</string>
+</resources>

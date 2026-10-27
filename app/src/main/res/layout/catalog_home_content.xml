@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="@dimen/catalog_gutter">
+    <TextView android:id="@+id/catalogBrand" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/catalog_brand" android:textSize="30sp" android:textStyle="bold"
+        android:textColor="@color/app_text_primary" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/catalog_demo_notice" android:textSize="@dimen/catalog_body_size"
+        android:textColor="@color/app_text_secondary" />
+    <Button android:id="@+id/catalogLegacy" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:minWidth="48dp" android:text="@string/catalog_legacy"
+        android:background="@drawable/catalog_card_background" android:backgroundTint="@null"
+        android:paddingStart="16dp" android:paddingEnd="16dp" android:layout_marginTop="12dp" android:layout_marginBottom="12dp"
+        android:textColor="@color/app_text_primary" android:textSize="@dimen/catalog_body_size" />
+    <TextView android:id="@+id/catalogHeading" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/catalog_heading" android:textSize="24sp" android:textStyle="bold"
+        android:textColor="@color/app_text_primary" />
+    <TextView android:id="@+id/catalogEmpty" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingTop="24dp" android:paddingBottom="24dp" android:text="@string/catalog_empty"
+        android:textColor="@color/app_text_secondary" android:textSize="@dimen/catalog_body_size"
+        android:visibility="gone" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/catalogGrid"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginTop="12dp" android:clipToPadding="false" android:paddingBottom="8dp"
+        android:descendantFocusability="afterDescendants" />
+</LinearLayout>

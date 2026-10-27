@@ -1,0 +1,6 @@
+# Project-level Codex configuration (effective in trusted project workspaces).
+# This does not change your existing OpenCode / GLM configuration.
+# Subagents inherit the model selected by the parent Codex session.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 5
