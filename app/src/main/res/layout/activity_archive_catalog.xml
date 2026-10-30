@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:padding="@dimen/catalog_gutter">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
@@ -11,6 +12,25 @@
     </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/archive_collection" android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <EditText android:id="@+id/archiveSearch" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:hint="@string/archive_search_hint" android:inputType="text" android:singleLine="true"
+            android:imeOptions="actionSearch|flagNoExtractUi" android:saveEnabled="false" android:minHeight="48dp"
+            android:textColor="@color/app_text_primary" android:textColorHint="@color/app_text_secondary" />
+        <Button android:id="@+id/archiveSearchSubmit" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:text="@string/archive_search_submit" android:minHeight="48dp" android:minWidth="48dp"
+            android:focusable="true" android:focusableInTouchMode="false"
+            android:background="@drawable/catalog_card_background" android:backgroundTint="@null" android:textColor="@color/app_text_primary" />
+        <ImageButton android:id="@+id/archiveSearchClear" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_marginStart="8dp" android:contentDescription="@string/archive_search_clear"
+            android:src="@android:drawable/ic_menu_close_clear_cancel" app:tint="@color/app_text_primary"
+            android:focusable="true" android:focusableInTouchMode="false"
+            android:background="@drawable/catalog_card_background" />
+    </LinearLayout>
+    <TextView android:id="@+id/archiveQuery" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="1" android:ellipsize="end" android:textSize="@dimen/catalog_body_size"
+        android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <ProgressBar android:id="@+id/archiveProgress" android:layout_width="24dp" android:layout_height="24dp" android:visibility="gone" />
         <TextView android:id="@+id/archiveStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"

@@ -6,6 +6,11 @@
     <string name="archive_source_opened">Internet Archive kaynağı açıldı</string>
     <string name="archive_title">Internet Archive</string>
     <string name="archive_collection">Feature Films • Çevrimiçi film kataloğu</string>
+    <string name="archive_search_hint">Film başlığında ara</string>
+    <string name="archive_search_submit">Ara</string>
+    <string name="archive_search_clear">Aramayı temizle ve tüm kataloğu göster</string>
+    <string name="archive_search_query">Başlık ifadesi: “%1$s”</string>
+    <string name="archive_search_all">Tüm katalog</string>
     <string name="archive_loading">Filmler yükleniyor…</string>
     <string name="archive_loading_details">Film bilgisi ve MP4 dosyaları kontrol ediliyor…</string>
     <string name="archive_empty">Bu sorguda film bulunamadı.</string>
@@ -45,4 +50,8 @@
     <string name="archive_paused">Duraklatıldı</string>
     <string name="archive_ended">Video tamamlandı</string>
     <string name="archive_player_error">Video oynatılamadı. Kaynağa dönebilir veya yeniden deneyebilirsiniz.</string>
+    <string name="archive_fill_screen">Ekranı doldur</string>
+    <string name="archive_keep_aspect">Oranı koru</string>
+    <string name="archive_fill_screen_notice">Ekranı doldurma, görüntünün kenarlarını kırpar.</string>
+    <string name="archive_fill_screen_description">Ekranı doldur. Görüntünün kenarları kırpılır.</string>
 </resources>

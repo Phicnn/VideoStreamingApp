@@ -22,16 +22,8 @@ import java.net.URL
 import java.util.Locale
 
 class ArchiveRepository {
-    suspend fun search(page: Int): ArchivePage {
-        if (page !in 1..ArchiveSource.MAX_PAGES) throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
-        val uri = Uri.Builder().scheme("https").authority("archive.org").path("advancedsearch.php")
-            .appendQueryParameter("q", "collection:feature_films AND mediatype:movies AND licenseurl:*")
-            .appendQueryParameter("fl[]", "identifier").appendQueryParameter("fl[]", "title")
-            .appendQueryParameter("fl[]", "year").appendQueryParameter("fl[]", "date")
-            .appendQueryParameter("sort[]", "downloads desc").appendQueryParameter("sort[]", "identifier asc")
-            .appendQueryParameter("rows", ArchiveSource.PAGE_SIZE.toString())
-            .appendQueryParameter("page", page.toString()).appendQueryParameter("output", "json").build()
-        val json = requestJson(uri, 512 * 1024)
+    suspend fun search(page: Int, titleQuery: String = ""): ArchivePage {
+        val json = requestJson(searchUri(page, titleQuery), 512 * 1024)
         return withContext(Dispatchers.IO) {
             try {
                 val response = json.getJSONObject("response")
@@ -154,4 +146,29 @@ class ArchiveRepository {
     private fun JSONObject.flag(key: String) = text(key).lowercase(Locale.ROOT) in setOf("true", "1", "yes")
     private fun date(json: JSONObject): String? = clean(json.text("year").ifBlank { json.text("date").take(10) }, 32).ifBlank { null }
     private fun clean(value: String, limit: Int) = Jsoup.parse(value.take(32_768)).text().replace(Regex("\\s+"), " ").trim().take(limit)
+
+    companion object {
+        const val MAX_TITLE_QUERY_LENGTH = 160
+
+        internal fun searchUri(page: Int, titleQuery: String): Uri {
+            if (page !in 1..ArchiveSource.MAX_PAGES) throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+            val title = normalizeTitleQuery(titleQuery)
+            val query = "collection:feature_films AND mediatype:movies AND licenseurl:*" +
+                if (title.isEmpty()) "" else {
+                    val literal = title.replace("\\", "\\\\").replace("\"", "\\\"")
+                    " AND title:\"$literal\""
+                }
+            return Uri.Builder().scheme("https").authority("archive.org").path("advancedsearch.php")
+                .appendQueryParameter("q", query)
+                .appendQueryParameter("fl[]", "identifier").appendQueryParameter("fl[]", "title")
+                .appendQueryParameter("fl[]", "year").appendQueryParameter("fl[]", "date")
+                .appendQueryParameter("sort[]", "downloads desc").appendQueryParameter("sort[]", "identifier asc")
+                .appendQueryParameter("rows", ArchiveSource.PAGE_SIZE.toString())
+                .appendQueryParameter("page", page.toString()).appendQueryParameter("output", "json").build()
+        }
+
+        fun normalizeTitleQuery(value: String): String = value.map {
+            if (it.isWhitespace() || it.isISOControl()) ' ' else it
+        }.joinToString("").trim().replace(Regex(" +"), " ").take(MAX_TITLE_QUERY_LENGTH).trimEnd()
+    }
 }

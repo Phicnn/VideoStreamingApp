@@ -1,5 +1,65 @@
 # Proje yapısı ve doğrulama kaydı
 
+## Güncel çalışma kararı ve ertelenen doğrulamalar
+
+**En son talimat:** Test/PO ajanları ve yeni APK üretimi tekrar askıda. QA006'nın çalıştırdığı seek ve medya hata/Retry kontrolleri geçti; son PO değerlendirmesi ve son TV emülatörünün kapatılması kesinti nedeniyle bekliyor. Kısa güncel kayıt [CURRENT_STATE.md](CURRENT_STATE.md) içindedir. Aşağıdaki onay ve "devam ediyor" ifadeleri önceki aşamaların tarihsel kaydıdır; otomatik devam izni değildir.
+
+**Son durum:** Kullanıcı güncel APK üretimini ve emülatör testlerini onayladı. Debug derleme15s başarılı; kurulu/üretilen SHA256 aynı: `278758F1A29892E3CA538E28B3D2D153251A5188C508B34BDBB9A2BF2975C666`. Bağımsız QA005, API30 TV ve API35 telefon/tablet düzeninde çalıştırılan katalog/arama/ayrıntı/geri dönüş, native video, FIT/ZOOM, döndürme ve bağlantı kaybı sonrası Retry kontrollerini geçti. İlk TV odak raporu, kontrol zaman aşımından sonra alınan XML'e bağlı yanlış bulgu olarak yeniden üretilemedi; Developer ve yeni Tester kumandayla ZOOM/FIT/Geri çalışmasını ayrı doğruladı, odak kodu değiştirilmedi. Test ayarları geri alındı, ilk iki izole oturum kapatıldı.
+
+Son PO incelemesi tam kabulü medya oynatma hata/Retry ve ses/fiziksel cihaz kanıtı eksikliğiyle BLOCKED bıraktı. QA006 aynı APK'yla kalan uygulanabilir maddeleri (kumandayla seek, medya hatası/Retry ve mevcut ses yolu kanıtı) ses çıkışı açık yeni izole TV oturumunda kontrol ediyor. Önceki APK bekleme ifadeleri onay öncesindeki tarihsel durumu anlatır; gerçek fiziksel cihaz veya duyulan ses için henüz PASS yok.
+
+**2026-10-30:** Kullanıcı birikmiş kontroller için Test ve PO ajanlarını yeniden yetkilendirdi; APK üretmeme talimatı sürüyor. Bağımsız **QA-003 zorunlu yeniden çalıştırmada güncel derlemeyi, 40/40 testi ve lint'i (0 hata/38 uyarı) geçti**. Önceki QA-001 erişim engeli normal Windows SDK/önbellek erişimiyle aşıldı. QA-002'deki eski tek düğmeli odak beklentisi, gözlenen Archive odağına göre iki düğmeyi de kesin olarak doğrulayan teste dönüştürüldü; üretim odağı değiştirilmedi. `app:tint` düzeltildi; kaynak/sorgu/oynatıcı UI için 12 test eklendi. Küçük Archive arama ve metadata örnekleri HTTP200 döndü; bunlar uygulama içi oynatma kanıtı değil.
+
+Gerçek PO oturumu `/root/resumed_acceptance_po`, **yerel kontrol kapısını kabul etti, tam ürün kabulünü BLOCKED bıraktı**. Güncel uygulamada native video/ses/seek, gerçek TV girişleri, aktif oynatma kontrol zamanlaması, ağ/hata/iptal/yaşam döngüsü ve cihaz görünümü bekliyor. Toplam yeni QA oturumu **3**, Developer düzeltme turu **1**, PO incelemesi **1**. Tam kapsamın geçtiği iddia edilmez; güncel test APK'sı hazırlayıp TV emülatöründe devam etmek için önceki APK kısıtının kullanıcı tarafından kaldırılması gerekiyor.
+
+Bağlı API 35 emülatöründe normal UI modu (`0x11`) gözlendi; kurulu uygulamanın kaynak sürümü doğrulanmadı. Mevcut `Television_720p_API_30` AVD'si ayrıca listelendi ama başlatılmadı. Bu kurulum güncel TV/oynatma doğrulaması olarak kullanılmadı. Yerel JVM/Robolectric kontrolleri, gerçek cihaz ve native video testlerinin yerine geçmez. Bu turda APK üretilmedi veya yüklenmedi.
+
+Tamamlanan işler, ilk commit (`20110e6`), tarihsel kanıtların sınırları ve kontrol senaryoları [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içinde kayıtlıdır. Aşağıdaki geliştirme bölümlerindeki "test yapılmadı" ifadeleri o geliştirme anının tarihsel kaydıdır; güncel doğrulama durumu bu üst bölüm ve takip dosyasından okunmalıdır. Gerçek cihaz/oynatma kanıtı birim testlerden ayrı tutulur.
+
+## FULLSCREEN-001 — TV oynatma alanı ve görüntü oranı
+
+**2026-10-30, kaynak uygulaması tamamlandı; doğrulama bekliyor:** Kullanıcı TV'de filmi açınca video geniş olmasına rağmen kenarlarda siyah bant gördüğünü bildirdi. Bu kullanıcı gözlemidir; cihaz/API, kullanılan uygulama sürümü ve filmin oranı kaydedilmedi. Analyst `/root/fullscreen_analyst` mevcut Archive oynatıcısının 40dp TV boşluğu, kalıcı başlık/durum satırları ve sürekli açık kontrollerini saptadı. Boşluk ve satırlar video alanını küçültür; kontroller de görüntüyü örter. Film/ekran oranı farkı ayrıca doğal siyah bant oluşturabilir; kullanıcının gördüğü bantların kesin nedeni cihaz/film üzerinde doğrulanmadı.
+
+Video yüzeyi tüm pencereye yayıldı; dış boşluk ve sistem çubuğu güvenli alanları yalnızca üst kontroller/native kontrol katmanına uygulanıyor. Başlık, Geri, görüntü oranı ve durum/hata alanları video üstünde; aktif oynatmada kontroller beş saniyelik Media3 zaman aşımıyla gizlenebiliyor. Üst kontrol gizlendiğinde odak PlayerView'a veriliyor; native kumanda/dokunma akışı kontrolleri yeniden açıyor. Kumandayla üst kontrollerde işlem yapılması zaman aşımını yeniliyor; hata/yükleme durumları görünür tutuluyor ve kullanılabilir Retry odağı alıyor. Pencere sistem çubukları yalnızca bu etkinlik için gizleniyor, pencere odağı geri gelince tekrar uygulanıyor; global tema/manifest değiştirilmedi.
+
+Varsayılan **oranı koru (FIT)** tüm görüntüyü gösterir. İsteğe bağlı **Ekranı doldur (ZOOM)** oranı koruyarak kenarları kırpar; **Oranı koru** ile geri dönülür. Üst kontrolde kırpma açıklaması var; seçim Bundle içinde yeniden oluşturma için saklanıyor. Dosyanın kendi içine işlenmiş siyah bantların otomatik tespiti/kaldırılması bu kapsamda değil.
+
+Developer `/root/fullscreen_developer`, projedeki Media3 1.2.1 ve Core 1.12.0 kaynaklarından gerekli API'leri statik olarak kontrol edip yalnızca `app/src/main/java/com/yourname/app/ui/archive/ArchivePlayerActivity.kt`, `app/src/main/res/layout/activity_archive_player.xml`, `app/src/main/res/values/archive_strings.xml` dosyalarını değiştirdi. Önceki arama string'leri ve oynatıcının temel çözümleme/konum/kaynak bırakma akışı korundu. Eski URL oynatıcı, manifesto, tema ve bağımlılıklar bu düzeltmenin dışında kaldı.
+
+Kaynak/diff/XML ve whitespace kontrolü yapıldı; test/derleme/cihaz/oynatma denemesi ve APK üretimi yapılmadı. Yerel statik kayıt `.gradle/fullscreen001-evidence/` içinde; Git tarafından dışlanır. Ertelenen senaryolar [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içindeki **FULLSCREEN-01–05** maddelerinde tutuluyor; QA turu **0**, PO **askıda**. Derlenme, gerçek TV odak/tuş akışı ve sistem çubuklarına dönüş henüz doğrulanmadı.
+
+Manuel deneme yolu: güncel kaynak sürümünde **Archive → film → Oynat → kontrolleri göster → Ekranı doldur**. Görüntünün kenardan kırpılmasını ve **Oranı koru** ile geri dönmesini; Geri, Retry, arka plan/dönüş ve ekran yeniden oluşturma davranışını kontrol edin. FIT modundaki doğal bantlar tek başına hata kabul edilmez.
+
+## SEARCH-001 — Internet Archive film başlığı araması
+
+**2026-10-30, kaynak uygulaması tamamlandı; doğrulama bekliyor:** Kullanıcı sıradaki adım olarak Archive kataloğunda aramayı seçti. Analyst `/root/archive_search_analyst` kapsamı inceledi; Developer `/root/archive_search_developer` uygulanabilirliği değerlendirip kodu ekledi. Mevcut Archive ekranına **Film başlığında ara** alanı, **Ara** düğmesi ve açıklamalı **Temizle (×)** simgesi eklendi. Gönderim kullanıcı eylemiyle yapılıyor; her harfte istek yok. Cihaz/klavye üzerindeki davranış henüz gözlenmedi.
+
+Başlık en fazla 160 karakter; boşluk/kontrol karakterleri normalize ediliyor. Sabit film/koleksiyon/lisans koşullarına, ters eğik çizgi ve çift tırnakları kaçırılmış literal başlık ifadesi ekleniyor; URL kodlamasını mevcut `Uri.Builder` yapıyor. Çok sözcüklü giriş bir başlık ifadesidir; yazım hatası düzeltme veya kelimenin herhangi bir parçasını bulma vaadi yoktur. Archive'ın [resmî arama açıklaması](https://archive.org/advancedsearch.php) ve bağlantı verdiği [Lucene sorgu sözdizimi](https://lucene.apache.org/core/3_6_2/queryparsersyntax.html) yalnızca belge olarak incelendi; canlı arama isteği veya oynatma denemesi yapılmadı.
+
+Yazılan taslak ile gönderilmiş sorgu ayrı tutuluyor; sonuçların hangi başlık ifadesine ait olduğu alanın altında gösteriliyor. Farklı sorgu eski isteği geçersiz kılıp iptal ediyor, liste ve sayfalama baştan başlıyor; `Retry-After` beklemesi korunuyor. Aynı sorguyu tekrar göndermek listeyi sıfırlamıyor; hata için **Yeniden dene** kullanılıyor. Boş giriş/Temizle genel kataloğa dönüyor. Sorgu başına mevcut 20 kayıt/sayfa, 5 sayfa sınırı ve kimlikle tekrar ayıklama korunuyor.
+
+Sonuçlar, uygulanmış sorgu, taslak, metin seçimi, hata, odak ve grid aynı Bundle içinde saklanıyor. İlk sayfa isteği sırasında yeniden oluşturmada uygulanmış sorgu yeniden yüklenebiliyor; yüklenmiş sayfalar korunuyor, sonraki sayfa için **Daha fazla yükle** kullanılabiliyor. Yeni sorgular eski yanıtlarla karışmaması için nesil kontrolünden geçiyor. Bu davranışlar henüz çalıştırılarak doğrulanmadı.
+
+Değişen uygulama dosyaları: `app/src/main/java/com/yourname/app/data/archive/ArchiveRepository.kt`, `app/src/main/java/com/yourname/app/ui/archive/ArchiveCatalogActivity.kt`, `app/src/main/res/layout/activity_archive_catalog.xml`, `app/src/main/res/values/archive_strings.xml`. Yeni bağımlılık, manifest, veritabanı veya oynatıcı değişikliği yok. Önceki kaynak erişimi kodu, kullanıcı ajan ayarları ve bilinçli `.opencode` silmeleri korundu. Geliştirici yalnızca kaynak/diff incelemesi, XML okuma ve whitespace kontrolü yaptı; bunlar uygulama testi veya derleme kanıtı değildir.
+
+Manuel deneme yolu: **Ana Sayfa → Archive ekle/aç → başlık gir → Ara**. Örnek giriş: `Chaplin` (sonuç bulunacağı garanti edilmez). Arama sonucunu açıp Geri dönme, Daha fazla yükle, taslak metni göndermeden değiştirme, × ile genel kataloğa dönme ve hata sonrası Yeniden dene adımlarını kontrol edin. Önceki APK'nın güncel kaynak kodunu içerdiğini varsaymayın.
+
+Ertelenen kapsam [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içindeki **SEARCH-01–06** senaryolarında kayıtlı. Test/derleme/lint/cihaz/ağ denemesi ve APK üretimi askıda; QA turu **0**, PO **askıda**.
+
+## SOURCE-HOME-001 — ana ekrandan kaynak erişimi
+
+Kullanıcı bu adım için **ana ekrandan kaynak erişimini** seçti. Gerçek Analyst (`/root/blueprint_analyst`) ve Developer (`/root/catalog_developer`) oturumlarıyla tasarım ve uygulanabilirlik incelemesi yapıldı. Mevcut ana ekranın ortak başlığına **Archive ekle / Archive aç** eylemi eklendi; önceki **URL ile oynat** girişi aynı satırda korunuyor. Kaydedilmiş geçerli kaynak varsa açma etiketi gösteriliyor. İki durumda da yalnızca desteklenen canonical kaynak kaydedilip mevcut Archive kataloğu açılıyor; etiket bağlantının veya oynatmanın doğrulandığını ifade etmiyor. Bu davranış kaynak kodunda tamamlandı, cihaz üzerinde gözlenmedi.
+
+`SavedArchiveSourceStore`, mevcut `archive_source` / `last_source` kaydını Home ve Main arasında paylaşıyor. Geçerli eski kayıtları canonical adrese dönüştürerek okuyor; geçersiz/yanlış türde veya 2048 karakteri aşan değerleri kullanmıyor. Okuma sırasında kaydı değiştirmiyor. Home açılışı/dönüşü yerel kayda göre etiketi ve düğmenin kullanılabilirliğini güncelliyor; ağ isteği, otomatik katalog açma veya demo listeyi yeniden kurma başlatmıyor.
+
+Kaynak eylemi bölümün odak hedefine katıldı; geçiş sırasında tekrar basışlar engelleniyor, bekleyen yerleşim işlemi son odak hedefini okuyor. Dokunmada mantıksal dönüş hedefi saklanıyor, kumandada görsel odak geri isteniyor. Standart Android dokunma akışında ilk basışı yalnızca odak alma için tüketme riski nedeniyle `focusableInTouchMode=false` kullanıldı; özel dokunma olayı müdahalesi eklenmedi. Sonraki kart/URL eylemleri kendi odak hedefini kaydediyor.
+
+Değişen uygulama dosyaları: `data/archive/SavedArchiveSourceStore.kt` (yeni), `ui/catalog/CatalogHomeActivity.kt`, `ui/MainActivity.kt`, `res/layout/catalog_home_content.xml`, `res/values/catalog_strings.xml`. İlk üç yol `app/src/main/java/com/yourname/app/`, kaynak dosyaları `app/src/main/` altındadır. Manifest, bağımlılıklar, sağlayıcı/oynatıcı/scraper/Room ve test dosyaları değiştirilmedi. Dört mevcut uygulama dosyası değişti, bir dosya eklendi; geliştiricinin snapshot'ındaki diğer 64 uygulama/konfigürasyon dosyası aynı kaldı.
+
+**Durum: kaynak uygulaması tamamlandı; doğrulama bekliyor.** Test, derleme, lint, cihaz/ağ denemesi, Test/PO ajanı ve APK üretimi yapılmadı. QA turu: **0**; PO: **askıda**. Derlenme, tek dokunuş, dar ekran/büyük yazı yerleşimi, geri dönüş ve yeniden oluşturma henüz çalıştırılarak doğrulanmadı. Sonraki turda [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içindeki **HOME-SRC-01–06** senaryoları kullanılacak. Yerel statik handoff/koruma kaydı `.gradle/source-home001-evidence/` altındadır; bu klasör Git tarafından dışlanır.
+
+Manuel deneme yolu: güncel kaynak sürümünde **Ana Sayfa → Archive ekle/aç → film kataloğu**. Geri dönüp aynı bölümü/liste konumunu kontrol edin; **URL ile oynat** ekranını yeni açtığınızda kaynak adresi dolmalıdır. Hiç kaynak kaydedilmemiş durum, önceden kaydedilmiş durum, telefon/tablet dokunması ve TV kumandası ayrıca denenmelidir. Bu adımlar henüz çalıştırılmış sonuçlar değildir.
+
 ## ARCHIVE-001 — gerçek kaynak akışı, henüz derlenmedi/çalıştırılmadı
 
 Mevcut **Ana Sayfa → URL ile oynat** alanı, desteklenen Internet Archive adreslerini önce tanır ve ayrı gerçek kaynak ekranını açar. `https://archive.org/details/feature_films`, Archive kök adresi ve bilinen hostların şemasız biçimi desteklenir. Bilinen HTTP/default port biçimleri sabit HTTPS kaynak adresine dönüştürülür; kullanıcı bilgisi, benzer görünümlü host, farklı port, diğer Archive yolları, query/fragment kabul edilmez. Diğer siteler önceki Jsoup/WebView akışına gider. Yeni gönderimlerde eski çözümleme geri çağrılarının arkada oynatma başlatmasını engelleyen istek nesli kontrolü vardır. Archive'a geçiş eski oynatıcıyı duraklatır ve eski bekleme durumunu temizler.
@@ -18,7 +78,7 @@ Oynat, yalnızca Archive kimliğini native player'a taşır. Player yeniden meta
 
 ### Kullanıcının manuel denemesi
 
-1. **Güncel kaynak projeyi Android Studio'da Run ile cihaz/emülatörünüzde çalıştırın.** Daha önceki APK bu değişikliği içermez; eski APK'yı yeniden açmak ARCHIVE-001'i denemez. Bu oturumda yeni APK üretilmedi.
+1. **Manuel denemede güncel kaynak sürümünden ürettiğiniz uygulamayı kullanın.** CATALOG-001 aşamasındaki tarihsel APK, NAV/Archive değişikliklerini içermez. Daha sonra yerelde farklı hash'e sahip bir APK gözlendi; hangi kaynak sürümünü içerdiği doğrulanmadı. APK'nın varlığı tek başına güncel kodun test edildiğini göstermez. Ajanlar bu geliştirmelerde yeni APK üretmedi.
 2. Ana Sayfa'da **URL ile oynat** ekranını açın. Mevcut alana `https://archive.org/details/feature_films` yazın ve **Kaynağı aç / URL’yi çözümle** düğmesine basın. Gerçek Internet Archive/Feature Films başlığını ve çevrimiçi film kartlarını bekleyin.
 3. **Daha fazla yükle** ile sonraki sayfayı alın. Bir kartı açıp Geri dönün; yüklenmiş kartların/konumun korunmasını kontrol edin. En çok 5 sayfa/100 satır sınırı ve yerel placeholder görseller beklenen kapsamdır.
 4. Film ayrıntısında güncel künyeyi kontrol edin. Kullanılabilir MP4 varsa **Oynat** ile native player'ı açın; pause/play, ileri/geri seek ve Geri → Details → katalog dönüşünü deneyin. Listede yer alırsa **Sex Madness (`sex_madness`)**, önceki sağlayıcı araştırmasında MP4 görülen bir örnektir; uygulamaya sabitlenmedi ve güncel kullanılabilirliği garanti edilmez.
@@ -107,7 +167,7 @@ Test dağılımı:
 
 Kataloğun eklediği 12 lint uyarısı; API 24 uyumlu `ViewCompat` erişilebilirlik başlıkları, RTL padding çiftleri, çoğul kaynaklar ve daha küçük vektör banner boyutuyla giderildi. Son lint bulguları önceki raporla kimlik/önem/mesaj/dosya bakımından aynı: `HardcodedText` 14, `GradleDependency` 11, `Overdraw` 4, `SetTextI18n` 4, `Autofill` 1, `OldTargetApi` 1, `TextFields` 1. Baseline, suppression veya hata gizleyen Gradle ayarı eklenmedi. SDK XML sürüm uyarısı gözlendi; görevleri durdurmadı.
 
-NAV-001 öncesi CATALOG-001 aşamasında üretilmiş APK: `app/build/outputs/apk/debug/app-debug.apk`. **NAV-001 ve ARCHIVE-001 değişikliklerini içermez; yeni APK üretilmedi.** Tarihsel SHA-256:
+NAV-001 öncesi CATALOG-001 aşamasında `app/build/outputs/apk/debug/app-debug.apk` yoluna üretilmiş tarihsel APK, **NAV-001 ve ARCHIVE-001 değişikliklerini içermez**. Bu kayıt, aynı yolda daha sonra bulunan farklı APK'nın içeriğini tanımlamaz. Tarihsel SHA-256:
 
 ```text
 E413B8CF3665ACCDDE3600A371F08A9C4D7C03F8A41EFCD090E02A182B7D67C1

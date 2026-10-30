@@ -8,11 +8,21 @@
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/catalog_demo_notice" android:textSize="@dimen/catalog_body_size"
         android:textColor="@color/app_text_secondary" />
-    <Button android:id="@+id/catalogLegacy" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:minHeight="48dp" android:minWidth="48dp" android:text="@string/catalog_legacy"
-        android:background="@drawable/catalog_card_background" android:backgroundTint="@null"
-        android:paddingStart="16dp" android:paddingEnd="16dp" android:layout_marginTop="12dp" android:layout_marginBottom="12dp"
-        android:textColor="@color/app_text_primary" android:textSize="@dimen/catalog_body_size" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="12dp" android:layout_marginBottom="12dp">
+        <Button android:id="@+id/catalogLegacy" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minHeight="48dp" android:minWidth="48dp" android:maxLines="2" android:text="@string/catalog_legacy"
+            android:background="@drawable/catalog_card_background" android:backgroundTint="@null"
+            android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:textColor="@color/app_text_primary" android:textSize="@dimen/catalog_body_size" />
+        <Button android:id="@+id/catalogArchive" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="8dp" android:minHeight="48dp" android:minWidth="48dp" android:maxLines="2"
+            android:focusable="true" android:focusableInTouchMode="false" android:text="@string/catalog_archive_add"
+            android:contentDescription="@string/catalog_archive_add_description"
+            android:background="@drawable/catalog_card_background" android:backgroundTint="@null"
+            android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:textColor="@color/app_text_primary" android:textSize="@dimen/catalog_body_size" />
+    </LinearLayout>
     <TextView android:id="@+id/catalogHeading" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/catalog_heading" android:textSize="24sp" android:textStyle="bold"
         android:textColor="@color/app_text_primary" />

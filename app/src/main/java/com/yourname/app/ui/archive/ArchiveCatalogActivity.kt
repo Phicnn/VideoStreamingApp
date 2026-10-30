@@ -5,7 +5,11 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Parcelable
 import android.os.SystemClock
+import android.text.InputFilter
+import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.BundleCompat
 import androidx.core.view.ViewCompat
@@ -40,6 +44,7 @@ class ArchiveCatalogActivity : AppCompatActivity() {
     private var savedGrid: Parcelable? = null
     private var savedWidth = 0
     private var focusTarget = "grid"
+    private var appliedQuery = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +54,19 @@ class ArchiveCatalogActivity : AppCompatActivity() {
         binding.archiveBack.setOnClickListener { finish() }
         binding.archiveMore.setOnClickListener { loadNextPage() }
         binding.archiveRetry.setOnClickListener { loadNextPage() }
+        binding.archiveSearch.filters = arrayOf(InputFilter.LengthFilter(ArchiveRepository.MAX_TITLE_QUERY_LENGTH))
+        binding.archiveSearchSubmit.setOnClickListener { submitSearch() }
+        binding.archiveSearch.setOnEditorActionListener { _, actionId, event ->
+            val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER || event?.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_NULL && enter) {
+                if (event == null || event.action == KeyEvent.ACTION_UP && !event.isCanceled) submitSearch()
+                true
+            } else false
+        }
+        binding.archiveSearchClear.setOnClickListener {
+            binding.archiveSearch.setText("")
+            submitSearch()
+        }
         restore(savedInstanceState)
         grid = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
         binding.archiveGrid.layoutManager = grid
@@ -58,10 +76,32 @@ class ArchiveCatalogActivity : AppCompatActivity() {
             startActivity(ArchiveDetailsActivity.intent(this, entry.identifier))
         }
         binding.archiveGrid.adapter = adapter
-        if (page == 0 && lastFailure == null) loadNextPage() else {
-            showState()
-            restoreGrid()
-        }
+        if (page == 0 && lastFailure == null) loadNextPage() else showState()
+        if (savedInstanceState != null || page > 0 || lastFailure != null) restoreGrid()
+    }
+
+    private fun submitSearch() {
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(binding.archiveSearch.windowToken, 0)
+        val query = ArchiveRepository.normalizeTitleQuery(binding.archiveSearch.text.toString())
+        if (query == appliedQuery) return
+        ++requestGeneration
+        request?.cancel()
+        request = null
+        loading = false
+        appliedQuery = query
+        val removed = entries.size
+        entries.clear()
+        adapter.notifyItemRangeRemoved(0, removed)
+        grid.scrollToPositionWithOffset(0, 0)
+        page = 0
+        hasMore = true
+        lastFailure = null
+        selectedId = null
+        savedGrid = null
+        savedWidth = 0
+        restorePending = false
+        // The source cooldown belongs to all queries, including the default catalogue.
+        loadNextPage()
     }
 
     private fun loadNextPage() {
@@ -77,9 +117,10 @@ class ArchiveCatalogActivity : AppCompatActivity() {
         lastFailure = null
         showState()
         val generation = ++requestGeneration
+        val query = appliedQuery
         request = lifecycleScope.launch {
             try {
-                val result = repository.search(nextPage)
+                val result = repository.search(nextPage, query)
                 if (generation != requestGeneration) return@launch
                 val existing = entries.mapTo(mutableSetOf()) { it.identifier }
                 val added = result.entries.filter { existing.add(it.identifier) }
@@ -90,18 +131,24 @@ class ArchiveCatalogActivity : AppCompatActivity() {
                 hasMore = result.hasMore
                 loading = false
                 showState()
-                if (restorePending) restoreGrid()
+                if (restorePending) {
+                    focusedControl()?.let { focusTarget = it }
+                    restoreGrid()
+                }
             } catch (failure: ArchiveFailure) {
                 if (generation != requestGeneration) return@launch
                 loading = false
                 lastFailure = failure
                 retryAt = SystemClock.elapsedRealtime() + (failure.retryAfterSeconds ?: 0) * 1000
                 showState()
+                if (restorePending) restoreGrid()
             }
         }
     }
 
     private fun showState() {
+        binding.archiveQuery.text = if (appliedQuery.isEmpty()) getString(R.string.archive_search_all)
+            else getString(R.string.archive_search_query, appliedQuery)
         binding.archiveProgress.visibility = if (loading) View.VISIBLE else View.GONE
         binding.archiveRetry.visibility = if (lastFailure != null) View.VISIBLE else View.GONE
         binding.archiveMore.visibility = if (page > 0 && hasMore && !loading && lastFailure == null) View.VISIBLE else View.GONE
@@ -117,7 +164,10 @@ class ArchiveCatalogActivity : AppCompatActivity() {
 
     private fun restoreGrid() {
         if (entries.isEmpty()) {
-            binding.archiveBack.requestFocus()
+            if (!restoreControlFocus()) {
+                if (loading && focusTarget == "grid") return
+                binding.archiveBack.requestFocus()
+            }
             restorePending = false
             return
         }
@@ -127,18 +177,43 @@ class ArchiveCatalogActivity : AppCompatActivity() {
         else grid.scrollToPositionWithOffset(position, 0)
         binding.archiveGrid.doOnNextLayout {
             if (generation != requestGeneration) return@doOnNextLayout
-            when (focusTarget) {
-                "back" -> binding.archiveBack.requestFocus()
-                "more" -> if (binding.archiveMore.visibility == View.VISIBLE) binding.archiveMore.requestFocus() else grid.findViewByPosition(position)?.requestFocus()
-                else -> grid.findViewByPosition(position)?.requestFocus()
-            }
+            if (!restoreControlFocus()) grid.findViewByPosition(position)?.requestFocus()
         }
         binding.archiveGrid.requestLayout()
         restorePending = false
     }
 
+    private fun restoreControlFocus(): Boolean {
+        val target = when (focusTarget) {
+            "back" -> binding.archiveBack
+            "more" -> binding.archiveMore
+            "retry" -> binding.archiveRetry
+            "search" -> binding.archiveSearch
+            "submit" -> binding.archiveSearchSubmit
+            "clear" -> binding.archiveSearchClear
+            else -> null
+        } ?: return false
+        if (target.visibility != View.VISIBLE || !target.requestFocus()) return false
+        return true
+    }
+
+    private fun focusedControl(): String? = when {
+        binding.archiveBack.hasFocus() -> "back"
+        binding.archiveMore.hasFocus() -> "more"
+        binding.archiveRetry.hasFocus() -> "retry"
+        binding.archiveSearch.hasFocus() -> "search"
+        binding.archiveSearchSubmit.hasFocus() -> "submit"
+        binding.archiveSearchClear.hasFocus() -> "clear"
+        else -> null
+    }
+
     private fun restore(state: Bundle?) {
         if (state == null) return
+        appliedQuery = ArchiveRepository.normalizeTitleQuery(state.getString("appliedQuery").orEmpty())
+        binding.archiveSearch.setText(state.getString("queryDraft").orEmpty())
+        val queryLength = binding.archiveSearch.length()
+        binding.archiveSearch.setSelection(state.getInt("querySelectionStart").coerceIn(0, queryLength),
+            state.getInt("querySelectionEnd").coerceIn(0, queryLength))
         val ids = state.getStringArrayList("ids").orEmpty()
         val titles = state.getStringArrayList("titles").orEmpty()
         val dates = state.getStringArrayList("dates").orEmpty()
@@ -158,6 +233,10 @@ class ArchiveCatalogActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("appliedQuery", appliedQuery)
+        outState.putString("queryDraft", binding.archiveSearch.text.toString())
+        outState.putInt("querySelectionStart", binding.archiveSearch.selectionStart)
+        outState.putInt("querySelectionEnd", binding.archiveSearch.selectionEnd)
         outState.putStringArrayList("ids", ArrayList(entries.map { it.identifier }))
         outState.putStringArrayList("titles", ArrayList(entries.map { it.title }))
         outState.putStringArrayList("dates", ArrayList(entries.map { it.date.orEmpty() }))
@@ -168,11 +247,7 @@ class ArchiveCatalogActivity : AppCompatActivity() {
         outState.putString("selected", selectedId)
         outState.putParcelable("grid", grid.onSaveInstanceState())
         outState.putInt("width", resources.configuration.screenWidthDp)
-        outState.putString("focus", when {
-            binding.archiveBack.hasFocus() -> "back"
-            binding.archiveMore.hasFocus() -> "more"
-            else -> "grid"
-        })
+        outState.putString("focus", focusedControl() ?: "grid")
         super.onSaveInstanceState(outState)
     }
 

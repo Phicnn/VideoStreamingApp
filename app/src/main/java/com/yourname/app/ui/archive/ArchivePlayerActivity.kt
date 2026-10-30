@@ -6,13 +6,20 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveRepository
@@ -21,6 +28,7 @@ import com.yourname.app.databinding.ActivityArchivePlayerBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+@androidx.annotation.OptIn(UnstableApi::class)
 class ArchivePlayerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityArchivePlayerBinding
     private val repository = ArchiveRepository()
@@ -32,21 +40,85 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var failed = false
     private var retryAt = 0L
     private var playbackErrorMessage = R.string.archive_player_error
+    private var fillScreen = false
+    private var controllerVisible = false
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        configureFullscreen()
         resumePosition = savedInstanceState?.getLong("position") ?: 0
         resumeWhenReady = savedInstanceState?.getBoolean("playWhenReady", true) ?: true
         failed = savedInstanceState?.getBoolean("failed", false) ?: false
         retryAt = savedInstanceState?.getLong("retryAt") ?: 0
         playbackErrorMessage = savedInstanceState?.getInt("errorMessage", R.string.archive_player_error) ?: R.string.archive_player_error
+        fillScreen = savedInstanceState?.getBoolean("fillScreen", false) ?: false
+        updateResizeMode()
+        binding.archivePlayerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            controllerVisible = visibility == View.VISIBLE
+            updateChromeVisibility()
+        })
+        binding.archivePlayerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+            .nextFocusUpId = R.id.archiveResize
         binding.archiveBack.setOnClickListener { finish() }
         binding.archiveRetry.setOnClickListener { startPlayback() }
+        binding.archiveResize.setOnClickListener {
+            fillScreen = !fillScreen
+            updateResizeMode()
+            binding.archivePlayerView.showController()
+        }
         binding.archiveBack.requestFocus()
         if (failed) showPlaybackError()
+    }
+
+    private fun configureFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val gutter = resources.getDimensionPixelSize(R.dimen.catalog_gutter)
+        val controller = binding.archivePlayerView.findViewById<View>(androidx.media3.ui.R.id.exo_controller)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val safe = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            binding.archivePlayerOverlays.setPadding(safe.left + gutter, safe.top + gutter, safe.right + gutter, safe.bottom + gutter)
+            controller.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+        hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, binding.root).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::binding.isInitialized) hideSystemBars()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::binding.isInitialized && controllerVisible && binding.archivePlayerChrome.hasFocus()) {
+            binding.archivePlayerView.showController()
+        }
+    }
+
+    private fun updateResizeMode() {
+        binding.archivePlayerView.resizeMode = if (fillScreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+        binding.archiveResize.setText(if (fillScreen) R.string.archive_keep_aspect else R.string.archive_fill_screen)
+        binding.archiveResize.contentDescription = getString(if (fillScreen) R.string.archive_keep_aspect else R.string.archive_fill_screen_description)
+    }
+
+    private fun updateChromeVisibility() {
+        val visible = controllerVisible || failed || player == null || binding.archivePlayerProgress.visibility == View.VISIBLE
+        binding.archivePlayerChrome.visibility = if (visible) View.VISIBLE else View.GONE
+        val downId = if (binding.archiveRetry.visibility == View.VISIBLE) R.id.archiveRetry else androidx.media3.ui.R.id.exo_play_pause
+        binding.archiveBack.nextFocusDownId = downId
+        binding.archiveResize.nextFocusDownId = downId
+        if (!visible) binding.archivePlayerView.requestFocus()
     }
 
     override fun onStart() {
@@ -57,6 +129,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private fun startPlayback() {
         if (SystemClock.elapsedRealtime() < retryAt) {
             binding.archivePlayerStatus.setText(R.string.archive_error_rate_limit)
+            updateChromeVisibility()
             return
         }
         stopPlayback()
@@ -65,12 +138,15 @@ class ArchivePlayerActivity : AppCompatActivity() {
             binding.archivePlayerStatus.setText(R.string.archive_error_unavailable)
             binding.archivePlayerProgress.visibility = View.GONE
             binding.archiveRetry.visibility = View.GONE
+            updateChromeVisibility()
             return
         }
         failed = false
+        if (binding.archiveRetry.hasFocus()) binding.archiveBack.requestFocus()
         binding.archiveRetry.visibility = View.GONE
         binding.archivePlayerProgress.visibility = View.VISIBLE
         binding.archivePlayerStatus.setText(R.string.archive_resolving)
+        updateChromeVisibility()
         val current = generation
         request = lifecycleScope.launch {
             try {
@@ -90,11 +166,13 @@ class ArchivePlayerActivity : AppCompatActivity() {
                             Player.STATE_ENDED -> R.string.archive_ended
                             else -> R.string.archive_resolving
                         })
+                        updateChromeVisibility()
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (player !== instance || current != generation || failed || instance.playbackState != Player.STATE_READY) return
                         binding.archivePlayerStatus.setText(if (isPlaying) R.string.archive_playing else R.string.archive_paused)
+                        updateChromeVisibility()
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
@@ -117,6 +195,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
                 binding.archivePlayerProgress.visibility = View.GONE
                 binding.archivePlayerStatus.text = archiveError(failure)
                 binding.archiveRetry.visibility = View.VISIBLE
+                updateChromeVisibility()
+                binding.archiveRetry.requestFocus()
             }
         }
     }
@@ -125,6 +205,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
         binding.archivePlayerProgress.visibility = View.GONE
         binding.archivePlayerStatus.setText(playbackErrorMessage)
         binding.archiveRetry.visibility = View.VISIBLE
+        updateChromeVisibility()
+        binding.archiveRetry.requestFocus()
     }
 
     private fun errorMessage(error: PlaybackException): Int {
@@ -173,6 +255,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
         outState.putBoolean("failed", failed)
         outState.putLong("retryAt", retryAt)
         outState.putInt("errorMessage", playbackErrorMessage)
+        outState.putBoolean("fillScreen", fillScreen)
         super.onSaveInstanceState(outState)
     }
 

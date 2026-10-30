@@ -21,6 +21,7 @@ import com.yourname.app.data.catalog.CatalogRepository
 import com.yourname.app.data.catalog.CatalogType
 import com.yourname.app.data.catalog.LocalDemoCatalogRepository
 import com.yourname.app.ui.MainActivity
+import com.yourname.app.ui.archive.ArchiveCatalogActivity
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,7 +93,7 @@ class CatalogActivitiesTest {
         home.pause().stop().destroy()
     }
 
-    @Test fun dpadMovesBetweenCardsActivatesDetailsAndReachesLegacyWithoutTrap() {
+    @Test fun dpadMovesBetweenCardsActivatesDetailsAndBothHeaderActionsWithoutTrap() {
         val home = home()
         val activity = home.get()
         val first = grid(activity).findViewHolderForAdapterPosition(0)!!.itemView
@@ -103,13 +104,40 @@ class CatalogActivitiesTest {
         assertEquals(items[1].id, activity.window.decorView.findFocus()!!.tag)
         assertNotSame(focusedAppearance, background.current)
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(items[1].id, shadowOf(activity).nextStartedActivity.getStringExtra(CatalogDetailsActivity.EXTRA_ITEM_ID))
+        val intent = shadowOf(activity).nextStartedActivity
+        assertEquals(items[1].id, intent.getStringExtra(CatalogDetailsActivity.EXTRA_ITEM_ID))
+        home.pause().stop()
+        val details = Robolectric.buildActivity(CatalogDetailsActivity::class.java, intent).setup().visible()
+        layout(details.get())
+        key(details.get(), KeyEvent.KEYCODE_BACK)
+        assertTrue(details.get().isFinishing)
+        details.pause().stop().destroy()
+        home.restart().start().resume().visible()
+        layout(activity)
+        assertEquals(items[1].id, activity.window.decorView.findFocus()!!.tag)
         key(activity, KeyEvent.KEYCODE_DPAD_UP)
+        val archive = activity.findViewById<Button>(R.id.catalogArchive)
+        assertTrue(archive.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_LEFT)
         assertTrue(activity.findViewById<View>(R.id.catalogLegacy).hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+        home.pause().stop().restart().start().resume().visible()
+        layout(activity)
+        assertTrue(activity.findViewById<View>(R.id.catalogLegacy).hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(archive.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(ArchiveCatalogActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+        assertFalse(archive.isEnabled)
+        archive.performClick()
+        assertNull(shadowOf(activity).nextStartedActivity)
+        home.pause().stop().restart().start().resume().visible()
+        layout(activity)
+        assertTrue(archive.isEnabled)
+        assertTrue(archive.hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
-        assertNotNull(activity.window.decorView.findFocus()!!.tag)
+        assertEquals(items[1].id, activity.window.decorView.findFocus()!!.tag)
         home.pause().stop().destroy()
     }
 

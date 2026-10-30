@@ -9,6 +9,7 @@ import com.yourname.app.databinding.ActivityMainBinding
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveSource
 import com.yourname.app.data.archive.ArchiveSourceMatch
+import com.yourname.app.data.archive.SavedArchiveSourceStore
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
 import com.yourname.app.player.ExoPlayerManager
 import com.yourname.app.scraper.ContentScraper
@@ -30,9 +31,9 @@ class MainActivity : AppCompatActivity() {
         playerManager = ExoPlayerManager(this)
         binding.playerView.player = playerManager.player
         streamResolver = StreamResolver(this)
-        val sourcePreferences = getSharedPreferences("archive_source", MODE_PRIVATE)
+        val sourceStore = SavedArchiveSourceStore(this)
         if (savedInstanceState == null) {
-            sourcePreferences.getString("last_source", null)?.let { binding.etUrlInput.setText(it) }
+            sourceStore.getSavedUrl()?.let { binding.etUrlInput.setText(it) }
         }
 
         binding.btnStartStreaming.setOnClickListener {
@@ -42,7 +43,7 @@ class MainActivity : AppCompatActivity() {
             if (targetUrl.isNotEmpty()) {
                 when (ArchiveSource.classify(targetUrl)) {
                     ArchiveSourceMatch.SUPPORTED -> {
-                        sourcePreferences.edit().putString("last_source", ArchiveSource.CANONICAL_URL).apply()
+                        sourceStore.save()
                         playerManager.player?.pause()
                         binding.tvStatus.setText(R.string.archive_source_opened)
                         startActivity(ArchiveCatalogActivity.intent(this))

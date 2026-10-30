@@ -10,6 +10,10 @@
     <string name="catalog_empty_series">Bu bölümde henüz dizi yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
     <string name="catalog_demo_notice">Çevrimdışı demo • Kurgusal film ve diziler</string>
     <string name="catalog_legacy">URL ile oynat</string>
+    <string name="catalog_archive_add">Archive ekle</string>
+    <string name="catalog_archive_open">Archive aç</string>
+    <string name="catalog_archive_add_description">Internet Archive Feature Films kaynağını ekle ve gerçek film kataloğunu aç</string>
+    <string name="catalog_archive_open_description">Kaydedilmiş Internet Archive Feature Films film kataloğunu aç</string>
     <string name="catalog_empty">Katalog şu anda boş. URL ile oynatma ekranını açabilirsiniz.</string>
     <string name="catalog_movie">Film</string>
     <string name="catalog_series">Dizi</string>

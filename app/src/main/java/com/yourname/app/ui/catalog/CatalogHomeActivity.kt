@@ -12,12 +12,14 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.yourname.app.R
+import com.yourname.app.data.archive.SavedArchiveSourceStore
 import com.yourname.app.data.catalog.CatalogRepository
 import com.yourname.app.data.catalog.CatalogItem
 import com.yourname.app.data.catalog.LocalDemoCatalogRepository
 import com.yourname.app.databinding.ActivityCatalogHomeBinding
 import com.yourname.app.databinding.CatalogHomeContentBinding
 import com.yourname.app.ui.MainActivity
+import com.yourname.app.ui.archive.ArchiveCatalogActivity
 
 open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCatalogHomeBinding
@@ -26,10 +28,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var catalogue: List<CatalogItem>
     private lateinit var navigation: Map<CatalogSection, Button>
     private lateinit var categoryBack: OnBackPressedCallback
+    private lateinit var sourceStore: SavedArchiveSourceStore
     private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }
     private var activeSection = CatalogSection.HOME
     private var renderGeneration = 0
     private var layoutReady = false
+    private var archiveLaunchInProgress = false
 
     protected open fun createRepository(): CatalogRepository = LocalDemoCatalogRepository()
 
@@ -38,6 +42,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding = ActivityCatalogHomeBinding.inflate(layoutInflater)
         content = binding.catalogContent
         setContentView(binding.root)
+        sourceStore = SavedArchiveSourceStore(this)
+        refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
         ViewCompat.setAccessibilityHeading(content.catalogHeading, true)
         catalogue = createRepository().getItems()
@@ -52,7 +58,18 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         content.catalogLegacy.setOnClickListener {
             captureSectionState()
+            sectionStates.getValue(activeSection).focusTarget = LEGACY_FOCUS
             startActivity(Intent(this, MainActivity::class.java))
+        }
+        content.catalogArchive.setOnClickListener {
+            if (!archiveLaunchInProgress) {
+                captureSectionState()
+                sectionStates.getValue(activeSection).focusTarget = SOURCE_FOCUS
+                archiveLaunchInProgress = true
+                content.catalogArchive.isEnabled = false
+                sourceStore.save()
+                startActivity(ArchiveCatalogActivity.intent(this))
+            }
         }
         grid = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
         content.catalogGrid.layoutManager = grid
@@ -63,6 +80,23 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, categoryBack)
         renderSection()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val returningFromArchive = archiveLaunchInProgress
+        archiveLaunchInProgress = false
+        content.catalogArchive.isEnabled = true
+        refreshArchiveAction()
+        if (returningFromArchive && !content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
+    }
+
+    private fun refreshArchiveAction() {
+        val saved = sourceStore.getSavedUrl() != null
+        val label = getString(if (saved) R.string.catalog_archive_open else R.string.catalog_archive_add)
+        val description = getString(if (saved) R.string.catalog_archive_open_description else R.string.catalog_archive_add_description)
+        if (content.catalogArchive.text.toString() != label) content.catalogArchive.text = label
+        if (content.catalogArchive.contentDescription?.toString() != description) content.catalogArchive.contentDescription = description
     }
 
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
@@ -92,6 +126,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             if (activeSection == section && renderGeneration == generation) {
                 state.selectedId = item.id
                 captureSectionState()
+                state.focusTarget = GRID_FOCUS
                 startActivity(CatalogDetailsActivity.intent(this, item.id))
             }
         }
@@ -110,7 +145,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding.root.doOnNextLayout {
             if (renderGeneration == generation && activeSection == section) {
                 layoutReady = true
-                restoreFocus(focusTarget, selectedPosition, items.isEmpty())
+                // A header/card activation after scheduling owns the latest logical focus target.
+                restoreFocus(state.focusTarget, selectedPosition, items.isEmpty())
             }
         }
         binding.root.requestLayout()
@@ -119,6 +155,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
         when {
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
+            target == SOURCE_FOCUS -> if (!content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
             target == LEGACY_FOCUS || empty -> content.catalogLegacy.requestFocus()
             else -> grid.findViewByPosition(selectedPosition)?.requestFocus()
         }
@@ -134,7 +171,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         val focusedNavigation = navigation.entries.firstOrNull { it.value.hasFocus() }?.key
         state.focusTarget = when {
+            archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
+            content.catalogArchive.hasFocus() -> SOURCE_FOCUS
             content.catalogLegacy.hasFocus() -> LEGACY_FOCUS
             content.catalogGrid.hasFocus() -> GRID_FOCUS
             else -> state.focusTarget
@@ -194,6 +233,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         const val FOCUS_TARGET = "catalog.focusTarget"
         const val GRID_FOCUS = "grid"
         const val LEGACY_FOCUS = "legacy"
+        const val SOURCE_FOCUS = "source"
         const val NAV_FOCUS = "nav:"
     }
 }
