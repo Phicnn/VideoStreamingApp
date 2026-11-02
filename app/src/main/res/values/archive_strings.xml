@@ -1,14 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="source_tilvids_loading">Tilvids videoları yükleniyor…</string>
+    <string name="source_tilvids_empty">Gösterilebilen Tilvids videosu bulunamadı.</string>
+    <string name="source_tilvids_limit">Bu oturumda en fazla 100 Tilvids videosu gösterilir.</string>
+    <string name="source_access_error">Kaynak erişime izin vermedi (401/403).</string>
+    <string name="source_unavailable">Video bulunamadı, erişime kapalı veya oynatılabilir dosyası yok. Canlı yayın desteklenmiyor.</string>
+    <string name="source_rate_limit">Kaynak istek sınırına ulaşıldı. Bir süre sonra yeniden deneyin.</string>
+    <string name="source_playlist_loading">Video listesi yükleniyor…</string>
+    <string name="source_playlist_empty">Listede desteklenen video bulunamadı.</string>
+    <string name="source_playlist_limit">İlk 2000 video gösteriliyor. Oynatmak için birini seçin.</string>
+    <string name="source_results_title">Kaynak sonuçları</string>
+    <string name="source_results_loading">Sayfadaki desteklenen video aranıyor…</string>
+    <string name="source_results_empty">Bu sayfada desteklenen video bulunamadı.</string>
+    <string name="source_results_error">Sayfa yüklenemedi. Yeniden deneyin.</string>
+    <string name="source_results_ready">Bulunan videoya basarak oynatın.</string>
+    <string name="url_open">Aç</string>
+    <string name="url_ready">Sayfa adresini girip Aç’a basın.</string>
+    <string name="url_invalid">Geçerli bir HTTP(S) sayfa adresi girin. Kullanıcı bilgisi içeren adresler desteklenmiyor.</string>
+    <string name="url_history">Gönderilen adresler</string>
+    <string name="url_history_empty">Henüz gönderilmiş adres yok.</string>
+    <string name="url_history_error">Geçmiş okunamadı. Yeniden deneyin.</string>
+    <string name="url_history_write_error">Geçmiş kaydedilemedi.</string>
+    <string name="url_loaded">Adres yüklendi. Aç’a basın.</string>
+    <string name="url_load">Yükle</string>
+    <string name="url_delete">Sil</string>
+    <string name="url_resolving">Video hazırlanıyor…</string>
+    <string name="url_failed">Video bulunamadı veya çözümleme tamamlanamadı.</string>
+    <string name="url_rewind">10 sn geri</string>
+    <string name="url_forward">10 sn ileri</string>
+    <string name="archive_source_manage">Archive kaynağını yönet</string>
+    <string name="archive_source_saved">Archive kısayolu kayıtlı</string>
+    <string name="archive_source_absent">Archive kısayolu kayıtlı değil</string>
+    <string name="archive_source_remove">Kısayolu kaldır</string>
+    <string name="archive_source_add_again">Archive ekle</string>
+    <string name="archive_source_preserved">Yalnızca katalog kısayolu değişir. Listem, izleme konumları ve gizlenen kartlar korunur; kayıtlı videoları açabilirsiniz.</string>
+    <string name="archive_source_write_error">Değişiklik kalıcı olarak kaydedilemedi. Yeniden deneyin.</string>
+    <string name="archive_source_close">Kapat</string>
+    <string name="archive_my_list_search">Listemde başlığa göre ara</string>
+    <string name="archive_my_list_search_clear">Liste aramasını temizle</string>
+    <string name="archive_my_list_no_match">Bu başlıkla eşleşen video yok. Aramayı değiştirebilir veya temizleyebilirsiniz.</string>
+    <string name="archive_continue_hide">%1$s: Devam et satırından gizle, izleme konumunu koru</string>
+    <string name="archive_continue_error">Devam et güncellenemedi. Yeniden deneyin.</string>
+    <string name="archive_filters_toggle">Ara / Filtreler</string>
+    <string name="archive_scroll_down">Aşağı kaydır, daha fazla film göster</string>
+    <string name="archive_my_list">Listem</string>
+    <string name="archive_my_list_empty">Listenizde henüz video yok. Video ayrıntılarından listenize ekleyebilirsiniz.</string>
+    <string name="archive_my_list_loading">Listeniz yükleniyor…</string>
+    <string name="archive_my_list_error">Listeniz okunamadı. Yeniden deneyin.</string>
+    <string name="archive_favorite_add">Listeme ekle</string>
+    <string name="archive_favorite_remove">Listeden çıkar</string>
+    <string name="archive_favorite_loading">Liste durumu güncelleniyor…</string>
+    <string name="archive_favorite_saved">Listenizde</string>
+    <string name="archive_favorite_not_saved">Listenizde değil</string>
+    <string name="archive_favorite_error">Liste durumu güncellenemedi. Yeniden deneyin.</string>
     <string name="archive_url_hint">Archive.org kaynak adresi veya film/dizi URL’si</string>
-    <string name="archive_open_source">Kaynağı aç / URL’yi çözümle</string>
     <string name="archive_invalid_source">Desteklenen kaynak: archive.org/details/feature_films veya archive.org. Kullanıcı bilgisi, farklı port ve diğer Archive yolları desteklenmiyor.</string>
-    <string name="archive_source_opened">Internet Archive kaynağı açıldı</string>
     <string name="archive_title">Internet Archive</string>
-    <string name="archive_collection">Feature Films • Çevrimiçi film kataloğu</string>
     <string name="archive_search_hint">Film başlığında ara</string>
-    <string name="archive_search_submit">Ara</string>
-    <string name="archive_search_clear">Aramayı temizle ve tüm kataloğu göster</string>
+    <string name="archive_year_label">Yıl (isteğe bağlı)</string>
+    <string name="archive_year_description">Kaynak tarihinin yılı, isteğe bağlı 1000–9999. Filmin gösterim yılı olmayabilir.</string>
+    <string name="archive_year_invalid">Dört basamaklı bir kaynak yılı girin (1000–9999) veya boş bırakın.</string>
+    <string name="archive_sort_label">Sıralama</string>
+    <string name="archive_year_all">Tümü</string>
+    <string name="archive_filter_summary">Gösterilen: %1$s • Kaynak yılı: %2$s • %3$s</string>
+    <string name="archive_filter_pending">Değişiklikler uygulanmadı · Uygula’ya basın</string>
+    <string-array name="archive_sort_options">
+        <item>Popüler</item>
+        <item>Tarih yeni</item>
+        <item>Tarih eski</item>
+    </string-array>
+    <string name="archive_search_submit">Uygula</string>
+    <string name="archive_search_clear">Başlık, yıl ve sıralamayı temizle ve tüm kataloğu göster</string>
     <string name="archive_search_query">Başlık ifadesi: “%1$s”</string>
     <string name="archive_search_all">Tüm katalog</string>
     <string name="archive_loading">Filmler yükleniyor…</string>
@@ -22,10 +84,11 @@
         <item quantity="one">%1$d film yüklendi • Bu oturumun sayfa sınırına ulaşıldı</item>
         <item quantity="other">%1$d film yüklendi • Bu oturumun sayfa sınırına ulaşıldı</item>
     </plurals>
-    <string name="archive_more">Daha fazla yükle</string>
     <string name="archive_retry">Yeniden dene</string>
     <string name="archive_back">Geri</string>
     <string name="archive_play">Oynat</string>
+    <string name="archive_resume">Devam et</string>
+    <string name="archive_start_over">Baştan başlat</string>
     <string name="archive_card_description">%1$s, %2$s, Internet Archive ayrıntılarını aç</string>
     <string name="archive_date_unknown">Tarih belirtilmemiş</string>
     <string name="archive_runtime">Süre: %1$s</string>

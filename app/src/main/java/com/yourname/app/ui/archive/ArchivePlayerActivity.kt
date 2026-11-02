@@ -15,6 +15,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -22,10 +23,13 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveFailure
+import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
 import com.yourname.app.data.archive.ArchiveSource
 import com.yourname.app.databinding.ActivityArchivePlayerBinding
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -34,6 +38,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private val repository = ArchiveRepository()
     private var player: ExoPlayer? = null
     private var request: Job? = null
+    private var progressUpdates: Job? = null
+    private val progressStore by lazy { ArchiveProgressStore.get(applicationContext) }
+    private var progressLoaded = false
+    private var positionReady = false
+    private var playbackEnded = false
+    private var resolvedTitle: String? = null
     private var generation = 0
     private var resumePosition = 0L
     private var resumeWhenReady = true
@@ -49,7 +59,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         configureFullscreen()
-        resumePosition = savedInstanceState?.getLong("position") ?: 0
+        progressLoaded = savedInstanceState?.containsKey("position") == true
+        resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_OVER, false)) {
+            progressLoaded = true
+            resumePosition = 0
+        }
         resumeWhenReady = savedInstanceState?.getBoolean("playWhenReady", true) ?: true
         failed = savedInstanceState?.getBoolean("failed", false) ?: false
         retryAt = savedInstanceState?.getLong("retryAt") ?: 0
@@ -150,15 +165,50 @@ class ArchivePlayerActivity : AppCompatActivity() {
         val current = generation
         request = lifecycleScope.launch {
             try {
+                if (!progressLoaded) {
+                    val savedPosition = progressStore.load(identifier)
+                    if (current != generation) return@launch
+                    resumePosition = savedPosition
+                    progressLoaded = true
+                }
                 val descriptor = repository.resolvePlayback(identifier)
                 if (current != generation) return@launch
                 binding.archivePlayerTitle.text = descriptor.title
+                resolvedTitle = descriptor.title
                 val instance = ExoPlayer.Builder(this@ArchivePlayerActivity).build()
                 player = instance
                 binding.archivePlayerView.player = instance
                 instance.addListener(object : Player.Listener {
+                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                        if (player !== instance || current != generation || failed || positionReady) return
+                        if (ArchiveProgressStore.validPosition(resumePosition, instance.duration) != resumePosition) {
+                            resumePosition = 0
+                            instance.seekTo(0)
+                        }
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (player !== instance || current != generation || failed) return
+                        // A seek beyond the new media's duration may end before the first READY event.
+                        if (playbackState == Player.STATE_ENDED && !positionReady && resumePosition > 0) {
+                            resumePosition = 0
+                            progressStore.save(identifier, 0, resolvedTitle)
+                            instance.seekTo(0)
+                            return
+                        }
+                        if (playbackState == Player.STATE_READY) {
+                            positionReady = true
+                            playbackEnded = false
+                            if (ArchiveProgressStore.validPosition(resumePosition, instance.duration) != resumePosition) {
+                                resumePosition = 0
+                                instance.seekTo(0)
+                            }
+                            rememberPosition()
+                        } else if (playbackState == Player.STATE_ENDED) {
+                            playbackEnded = true
+                            resumePosition = 0
+                            progressStore.save(identifier, 0, resolvedTitle)
+                        }
                         binding.archivePlayerProgress.visibility = if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         binding.archivePlayerStatus.setText(when (playbackState) {
                             Player.STATE_BUFFERING -> R.string.archive_buffering
@@ -171,12 +221,14 @@ class ArchivePlayerActivity : AppCompatActivity() {
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         if (player !== instance || current != generation || failed || instance.playbackState != Player.STATE_READY) return
+                        rememberPosition()
                         binding.archivePlayerStatus.setText(if (isPlaying) R.string.archive_playing else R.string.archive_paused)
                         updateChromeVisibility()
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
                         if (player !== instance || current != generation) return
+                        rememberPosition()
                         failed = true
                         playbackErrorMessage = errorMessage(error)
                         showPlaybackError()
@@ -188,6 +240,14 @@ class ArchivePlayerActivity : AppCompatActivity() {
                 instance.seekTo(resumePosition.coerceAtLeast(0))
                 instance.playWhenReady = resumeWhenReady
                 instance.prepare()
+                progressUpdates = lifecycleScope.launch {
+                    while (isActive) {
+                        delay(5_000)
+                        if (player === instance && current == generation && !failed && instance.playbackState == Player.STATE_READY) {
+                            rememberPosition()
+                        }
+                    }
+                }
             } catch (failure: ArchiveFailure) {
                 if (current != generation) return@launch
                 failed = true
@@ -233,24 +293,35 @@ class ArchivePlayerActivity : AppCompatActivity() {
 
     private fun rememberPosition() {
         player?.let {
-            resumePosition = it.currentPosition.coerceAtLeast(0)
             resumeWhenReady = it.playWhenReady
+            // An unresolved or not-yet-ready player can report zero instead of the pending seek.
+            if (!positionReady) return
+            resumePosition = if (playbackEnded) 0 else ArchiveProgressStore.validPosition(it.currentPosition, it.duration)
+            progressStore.save(identifier, resumePosition, resolvedTitle)
         }
     }
 
     private fun stopPlayback() {
         generation++
         request?.cancel()
+        progressUpdates?.cancel()
         rememberPosition()
         val previous = player
         player = null
         binding.archivePlayerView.player = null
         previous?.release()
+        positionReady = false
+        playbackEnded = false
+    }
+
+    override fun onPause() {
+        rememberPosition()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         rememberPosition()
-        outState.putLong("position", resumePosition)
+        if (progressLoaded) outState.putLong("position", resumePosition)
         outState.putBoolean("playWhenReady", resumeWhenReady)
         outState.putBoolean("failed", failed)
         outState.putLong("retryAt", retryAt)
@@ -270,7 +341,10 @@ class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun intent(context: Context, identifier: String) = Intent(context, ArchivePlayerActivity::class.java)
+        internal const val EXTRA_START_OVER = "com.yourname.app.archive.START_OVER"
+
+        fun intent(context: Context, identifier: String, startOver: Boolean = false) = Intent(context, ArchivePlayerActivity::class.java)
             .putExtra(EXTRA_ARCHIVE_IDENTIFIER, identifier)
+            .putExtra(EXTRA_START_OVER, startOver)
     }
 }

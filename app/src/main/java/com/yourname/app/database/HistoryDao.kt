@@ -7,6 +7,12 @@ import androidx.room.Query
 
 @Dao
 interface HistoryDao {
+    @Query("SELECT * FROM watch_history WHERE id GLOB 'archive:*' AND isFavorite = 1 ORDER BY title COLLATE NOCASE, id")
+    suspend fun getArchiveFavorites(): List<WatchHistoryEntity>
+
+    @Query("SELECT * FROM watch_history WHERE id GLOB 'archive:*' AND currentPosition > 0 ORDER BY title COLLATE NOCASE, id LIMIT :limit")
+    suspend fun getArchiveProgress(limit: Int): List<WatchHistoryEntity>
+
     @Query("SELECT * FROM watch_history")
     suspend fun getAllHistory(): List<WatchHistoryEntity>
 

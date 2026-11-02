@@ -2,126 +2,121 @@ package com.yourname.app.ui
 
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
+import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
+import androidx.activity.OnBackPressedCallback
+import android.widget.Toast
+import androidx.core.view.doOnNextLayout
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.yourname.app.databinding.ActivityMainBinding
 import com.yourname.app.R
-import com.yourname.app.data.archive.ArchiveSource
-import com.yourname.app.data.archive.ArchiveSourceMatch
-import com.yourname.app.data.archive.SavedArchiveSourceStore
+import com.yourname.app.data.archive.*
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
-import com.yourname.app.player.ExoPlayerManager
-import com.yourname.app.scraper.ContentScraper
-import com.yourname.app.scraper.StreamResolver
-import kotlinx.coroutines.launch
 
-class MainActivity : AppCompatActivity() {
+open class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
-    private lateinit var playerManager: ExoPlayerManager
-    private val scraper = ContentScraper()
-    private lateinit var streamResolver: StreamResolver
-    private var sourceRequestGeneration = 0
-
+    private val history by lazy { createHistoryStore() }
+    private val source by lazy { createSourceStore() }
+    private var busy = false
+    private var historyItems = emptyList<String>()
+    private var failedDelete: String? = null
+    private var focusGeneration = 0
+    protected open fun createHistoryStore() = SubmittedUrlHistoryStore(this)
+    protected open fun createSourceStore() = SavedArchiveSourceStore(this)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        playerManager = ExoPlayerManager(this)
-        binding.playerView.player = playerManager.player
-        streamResolver = StreamResolver(this)
-        val sourceStore = SavedArchiveSourceStore(this)
-        if (savedInstanceState == null) {
-            sourceStore.getSavedUrl()?.let { binding.etUrlInput.setText(it) }
+        binding.urlHistoryItems.layoutManager = LinearLayoutManager(this)
+        binding.etUrlInput.setText(savedInstanceState?.getString("url") ?: source.getSavedUrl().orEmpty())
+        val length = binding.etUrlInput.length()
+        binding.etUrlInput.setSelection(savedInstanceState?.getInt("start", length)?.coerceIn(0, length) ?: length,
+            savedInstanceState?.getInt("end", length)?.coerceIn(0, length) ?: length)
+        binding.tvStatus.text = if (savedInstanceState?.getBoolean("busy") == true) getString(R.string.url_ready)
+            else savedInstanceState?.getString("status") ?: getString(R.string.url_ready)
+        binding.urlBack.setOnClickListener { cancelPending(); finish() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { cancelPending(); finish() }
+        })
+        binding.btnStartStreaming.setOnClickListener { submit() }
+        binding.etUrlInput.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_GO) { submit(); true } else false
         }
-
-        binding.btnStartStreaming.setOnClickListener {
-            val generation = ++sourceRequestGeneration
-            val targetUrl = binding.etUrlInput.text.toString().trim()
-            binding.progressBar.visibility = View.GONE
-            if (targetUrl.isNotEmpty()) {
-                when (ArchiveSource.classify(targetUrl)) {
-                    ArchiveSourceMatch.SUPPORTED -> {
-                        sourceStore.save()
-                        playerManager.player?.pause()
-                        binding.tvStatus.setText(R.string.archive_source_opened)
-                        startActivity(ArchiveCatalogActivity.intent(this))
-                    }
-                    ArchiveSourceMatch.INVALID_ARCHIVE -> {
-                        binding.tvStatus.setText(R.string.archive_invalid_source)
-                        Toast.makeText(this, R.string.archive_invalid_source, Toast.LENGTH_LONG).show()
-                    }
-                    ArchiveSourceMatch.OTHER -> startEndToEndFlow(targetUrl, generation)
+        binding.urlHistoryRetry.setOnClickListener { failedDelete?.let { deleteHistory(it) } ?: refreshHistory() }
+        refreshHistory()
+    }
+    private fun setBusy(value: Boolean) {
+        busy = value
+        binding.btnStartStreaming.isEnabled = !value
+        binding.progressBar.visibility = if (value) View.VISIBLE else View.GONE
+    }
+    private fun cancelPending() {
+        if (busy) binding.tvStatus.setText(R.string.url_ready)
+        setBusy(false)
+    }
+    private fun submit() {
+        if (busy) return
+        val submitted = binding.etUrlInput.text.toString().trim()
+        val match = ArchiveSource.classify(submitted)
+        if (match == ArchiveSourceMatch.INVALID_ARCHIVE || match == ArchiveSourceMatch.OTHER && SubmittedUrlHistoryStore.validUrl(submitted) == null) {
+            binding.tvStatus.setText(if (match == ArchiveSourceMatch.INVALID_ARCHIVE) R.string.archive_invalid_source else R.string.url_invalid)
+            return
+        }
+        if (match == ArchiveSourceMatch.SUPPORTED && source.save().isFailure) {
+            binding.tvStatus.setText(R.string.archive_source_write_error); return
+        }
+        val historyUrl = if (match == ArchiveSourceMatch.SUPPORTED) ArchiveSource.CANONICAL_URL else submitted
+        val recorded = history.add(historyUrl)
+        if (recorded.isSuccess) refreshHistory()
+        else {
+            binding.tvStatus.setText(R.string.url_history_write_error)
+            Toast.makeText(this, R.string.url_history_write_error, Toast.LENGTH_LONG).show()
+        }
+        if (match == ArchiveSourceMatch.SUPPORTED) {
+            setBusy(true)
+            startActivity(ArchiveCatalogActivity.intent(this))
+            return
+        }
+        setBusy(true)
+        startActivity(SourceResultsActivity.intent(this, submitted))
+    }
+    private fun refreshHistory() {
+        try { showHistory(history.read()); failedDelete = null; binding.urlHistoryRetry.visibility = View.GONE }
+        catch (_: Exception) { binding.tvStatus.setText(R.string.url_history_error); binding.urlHistoryRetry.visibility = View.VISIBLE }
+    }
+    private fun showHistory(items: List<String>) {
+        historyItems = items
+        binding.urlHistoryItems.adapter = SubmittedUrlAdapter(items, { url ->
+            cancelPending(); binding.etUrlInput.setText(url); binding.etUrlInput.setSelection(url.length)
+            binding.tvStatus.setText(R.string.url_loaded); binding.etUrlInput.requestFocus()
+        }, { deleteHistory(it) })
+        if (items.isEmpty() && binding.tvStatus.text == getString(R.string.url_ready)) binding.tvStatus.setText(R.string.url_history_empty)
+    }
+    private fun deleteHistory(url: String) {
+        val focused = binding.urlHistoryItems.hasFocus()
+        val index = historyItems.indexOf(url).coerceAtLeast(0)
+        if (history.remove(url).isFailure) {
+            failedDelete = url; binding.tvStatus.setText(R.string.url_history_write_error); binding.urlHistoryRetry.visibility = View.VISIBLE; return
+        }
+        refreshHistory()
+        val token = ++focusGeneration
+        if (focused && !binding.urlHistoryItems.isInTouchMode) {
+            if (historyItems.isEmpty()) binding.etUrlInput.requestFocus() else {
+                val next = index.coerceAtMost(historyItems.lastIndex)
+                binding.urlHistoryItems.scrollToPosition(next)
+                binding.urlHistoryItems.doOnNextLayout {
+                    if (token == focusGeneration && !isFinishing) binding.urlHistoryItems.findViewHolderForAdapterPosition(next)?.itemView?.findViewById<View>(R.id.urlHistoryDelete)?.requestFocus()
                 }
-            } else {
-                Toast.makeText(this, "Lütfen geçerli bir film/dizi URL'si girin", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        binding.btnPlayPause.setOnClickListener {
-            playerManager.player?.let { player ->
-                if (player.isPlaying) player.pause() else player.play()
-            }
-        }
-
-        binding.btnForward.setOnClickListener {
-            playerManager.player?.let { player ->
-                player.seekTo(player.currentPosition + 10000)
-            }
-        }
-
-        binding.btnRewind.setOnClickListener {
-            playerManager.player?.let { player ->
-                player.seekTo(player.currentPosition - 10000)
+                binding.urlHistoryItems.requestLayout()
             }
         }
     }
-
-    private fun startEndToEndFlow(pageUrl: String, generation: Int) {
-        binding.progressBar.visibility = View.VISIBLE
-        binding.tvStatus.text = "Kaynak taranıyor..."
-
-        lifecycleScope.launch {
-            val scrapedContent = scraper.scrapeMoviePage(pageUrl)
-            if (generation != sourceRequestGeneration) return@launch
-
-            if (scrapedContent != null && scrapedContent.embedUrl.isNotEmpty()) {
-                runOnUiThread { binding.tvStatus.text = "Video çözümleniyor..." }
-
-                streamResolver.resolve(scrapedContent.embedUrl, object : StreamResolver.StreamCallback {
-                    override fun onStreamResolved(m3u8Url: String) {
-                        runOnUiThread {
-                            if (generation != sourceRequestGeneration || isFinishing || isDestroyed) return@runOnUiThread
-                            binding.progressBar.visibility = View.GONE
-                            binding.tvStatus.text = scrapedContent.title
-                            playerManager.playUrl(m3u8Url)
-                            Toast.makeText(this@MainActivity, "Oynatılıyor", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-
-                    override fun onError(message: String) {
-                        runOnUiThread {
-                            if (generation != sourceRequestGeneration || isFinishing || isDestroyed) return@runOnUiThread
-                            binding.progressBar.visibility = View.GONE
-                            binding.tvStatus.text = "Hata oluştu"
-                            Toast.makeText(this@MainActivity, "Çözümleme Hatası: $message", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                })
-            } else {
-                runOnUiThread {
-                    binding.progressBar.visibility = View.GONE
-                    binding.tvStatus.text = "Video kaynağı bulunamadı"
-                    Toast.makeText(this@MainActivity, "Sayfadan video bilgisi çekilemedi.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        sourceRequestGeneration++
-        super.onDestroy()
-        playerManager.release()
+    override fun onUserInteraction() { focusGeneration++; super.onUserInteraction() }
+    override fun onStop() { cancelPending(); focusGeneration++; super.onStop() }
+    override fun onDestroy() { cancelPending(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("url", binding.etUrlInput.text.toString()); outState.putInt("start", binding.etUrlInput.selectionStart); outState.putInt("end", binding.etUrlInput.selectionEnd)
+        outState.putString("status", binding.tvStatus.text.toString()); super.onSaveInstanceState(outState)
+        outState.putBoolean("busy", busy)
     }
 }

@@ -3,6 +3,7 @@
     <style name="CatalogNavigationItem" parent="Widget.AppCompat.Button">
         <item name="android:background">@drawable/catalog_navigation_background</item>
         <item name="android:backgroundTint">@null</item>
+        <item name="backgroundTint">@null</item>
         <item name="android:textColor">@color/catalog_navigation_text</item>
         <item name="android:drawableTint">@color/catalog_navigation_text</item>
         <item name="android:textSize">14sp</item>

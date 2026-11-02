@@ -1,86 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/app_background"
-    android:padding="16dp">
-
-    <EditText
-        android:id="@+id/etUrlInput"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="@string/archive_url_hint"
-        android:inputType="textUri"
-        android:textColorHint="@color/app_text_secondary"
-        android:textColor="@color/app_text_primary"
-        android:background="@color/app_surface"
-        android:padding="12dp"/>
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnStartStreaming"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/archive_open_source"
-        app:backgroundTint="@color/app_primary"
-        android:textColor="@color/app_text_primary"
-        android:layout_marginTop="8dp"/>
-
-    <TextView
-        android:id="@+id/tvStatus"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Hazır"
-        android:textColor="@color/app_text_secondary"
-        android:gravity="center"
-        android:layout_marginTop="8dp"/>
-
-    <ProgressBar
-        android:id="@+id/progressBar"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:visibility="gone"
-        android:layout_marginTop="8dp"/>
-
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/playerView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="16dp"
-        app:use_controller="false"/>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:padding="8dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnRewind"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="-10sn"
-            android:textColor="@color/app_text_primary"/>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnPlayPause"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Oynat/Durdur"
-            app:backgroundTint="@color/app_primary"
-            android:textColor="@color/app_text_primary"/>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnForward"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="+10sn"
-            android:textColor="@color/app_text_primary"/>
-    </LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="@color/app_background">
+<Button android:id="@+id/urlBack" android:layout_width="wrap_content" android:layout_height="48dp" android:text="@string/archive_back" />
+<EditText android:id="@+id/etUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:hint="@string/archive_url_hint" android:inputType="textUri" android:singleLine="true" android:imeOptions="actionGo|flagNoExtractUi" android:saveEnabled="false" android:textColor="@color/app_text_primary" android:textColorHint="@color/app_text_secondary" />
+<Button android:id="@+id/btnStartStreaming" style="@style/CatalogCardButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/url_open" android:background="@drawable/archive_apply_background" android:textColor="@color/app_text_primary" />
+<TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/url_ready" android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
+<ProgressBar android:id="@+id/progressBar" android:layout_width="24dp" android:layout_height="24dp" android:visibility="gone" />
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/url_history" android:textSize="20sp" android:textColor="@color/app_text_primary" />
+<Button android:id="@+id/urlHistoryRetry" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/archive_retry" android:visibility="gone" />
+<androidx.recyclerview.widget.RecyclerView android:id="@+id/urlHistoryItems" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 </LinearLayout>

@@ -28,9 +28,11 @@
         <activity android:name=".ui.catalog.CatalogDetailsActivity" android:exported="false" />
 
         <activity android:name=".ui.MainActivity" android:exported="true" />
+        <activity android:name=".ui.SourceResultsActivity" android:exported="false" />
 
         <activity android:name=".ui.archive.ArchiveCatalogActivity" android:exported="false" />
         <activity android:name=".ui.archive.ArchiveDetailsActivity" android:exported="false" />
+        <activity android:name=".ui.archive.ArchiveMyListActivity" android:exported="false" />
         <activity android:name=".ui.archive.ArchivePlayerActivity" android:exported="false" />
 
         <activity

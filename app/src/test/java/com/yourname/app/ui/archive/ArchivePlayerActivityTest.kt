@@ -13,12 +13,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.exoplayer.ExoPlayer
 import com.yourname.app.R
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -33,6 +35,79 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ArchivePlayerActivityTest {
+    @Test fun freshStartOverKeepsPendingZeroThroughFailureAndRecreation() {
+        val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "invalid:id", true)
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create().start().resume()
+        assertTrue(ReflectionHelpers.getField<Boolean>(controller.get(), "progressLoaded"))
+        assertEquals(0L, ReflectionHelpers.getField<Long>(controller.get(), "resumePosition"))
+        assertTrue(ReflectionHelpers.getField<Boolean>(controller.get(), "failed"))
+        val saved = Bundle()
+        controller.pause().saveInstanceState(saved).stop().destroy()
+        assertTrue(saved.containsKey("position"))
+        assertEquals(0L, saved.getLong("position"))
+        val recreated = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(saved).start().resume()
+        assertTrue(ReflectionHelpers.getField<Boolean>(recreated.get(), "progressLoaded"))
+        assertEquals(0L, ReflectionHelpers.getField<Long>(recreated.get(), "resumePosition"))
+        recreated.pause().stop().destroy()
+    }
+
+    @Test fun startOverExtraCannotResetRestoredProgressOnRetryOrBackgroundReturn() {
+        val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "invalid:id", true)
+        val state = Bundle().apply { putBoolean("failed", true); putLong("position", 18_000) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(state).start().resume()
+        val activity = controller.get()
+        assertEquals(18_000L, ReflectionHelpers.getField<Long>(activity, "resumePosition"))
+        activity.findViewById<Button>(R.id.archiveRetry).performClick()
+        assertEquals(18_000L, ReflectionHelpers.getField<Long>(activity, "resumePosition"))
+        controller.pause().stop().start().resume()
+        assertEquals(18_000L, ReflectionHelpers.getField<Long>(activity, "resumePosition"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun readyPauseCapturesSeekButCompletedPauseKeepsRestartPosition() {
+        for (ended in listOf(false, true)) {
+            val state = Bundle().apply { putBoolean("failed", true); putLong("position", 3_000) }
+            val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java).create(state).start().resume()
+            val activity = controller.get()
+            val instance = ExoPlayer.Builder(activity).build()
+            instance.seekTo(12_000)
+            ReflectionHelpers.setField(activity, "player", instance)
+            ReflectionHelpers.setField(activity, "positionReady", true)
+            ReflectionHelpers.setField(activity, "playbackEnded", ended)
+            val saved = Bundle()
+            controller.pause().saveInstanceState(saved).stop().destroy()
+            assertEquals(if (ended) 0L else 12_000L, saved.getLong("position"))
+        }
+    }
+
+    @Test fun preReadyPlayerCannotOverwriteRestoredPositionDuringPauseOrRetry() {
+        val state = Bundle().apply { putBoolean("failed", true); putLong("position", 42_000) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java).create(state).start().resume()
+        val activity = controller.get()
+        val instance = ExoPlayer.Builder(activity).build()
+        ReflectionHelpers.setField(activity, "player", instance)
+        val saved = Bundle()
+        controller.pause().saveInstanceState(saved).stop()
+        assertEquals(42_000L, saved.getLong("position"))
+        assertEquals(42_000L, ReflectionHelpers.getField<Long>(activity, "resumePosition"))
+        controller.destroy()
+    }
+
+    @Test fun interruptedInitialLoadDoesNotSavePlaceholderZeroAsRestoredProgress() {
+        val state = Bundle().apply { putBoolean("failed", true) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java).create(state).start().resume()
+        val saved = Bundle()
+        controller.pause().saveInstanceState(saved).stop().destroy()
+        assertFalse(saved.containsKey("position"))
+    }
+
+    @Test fun negativeBundlePositionRestartsAtZero() {
+        val state = Bundle().apply { putBoolean("failed", true); putLong("position", -1) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java).create(state).start().resume()
+        assertEquals(0L, ReflectionHelpers.getField<Long>(controller.get(), "resumePosition"))
+        controller.pause().stop().destroy()
+    }
+
     @Test fun fitZoomToggleAndLabelsSurviveRecreationAndReturnToFit() {
         val player = player()
         val activity = player.get()

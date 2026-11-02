@@ -3,10 +3,10 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/catalog_gutter">
-        <Button android:id="@+id/catalogBack" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <Button android:id="@+id/catalogBack" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:minHeight="48dp" android:minWidth="48dp" android:text="@string/catalog_back"
             android:textColor="@color/app_text_primary" android:background="@drawable/catalog_card_background"
-            android:backgroundTint="@null" android:paddingStart="24dp" android:paddingEnd="24dp" />
+            android:paddingStart="24dp" android:paddingEnd="24dp" />
         <TextView android:id="@+id/catalogUnavailable" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="@string/catalog_unavailable" android:visibility="gone"
             android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_primary" />

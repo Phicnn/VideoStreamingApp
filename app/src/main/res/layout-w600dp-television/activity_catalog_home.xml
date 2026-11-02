@@ -17,6 +17,9 @@
         <Button android:id="@+id/catalogNavSeries" style="@style/CatalogNavigationItem.Television"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="12dp" android:text="@string/catalog_nav_series" android:drawableStart="@drawable/catalog_nav_series" />
+        <Button android:id="@+id/catalogNavMyList" style="@style/CatalogNavigationItem.Television"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:text="@string/archive_my_list" android:drawableStart="@drawable/catalog_nav_list" />
     </LinearLayout>
     <include android:id="@+id/catalogContent" layout="@layout/catalog_home_content"
         android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />

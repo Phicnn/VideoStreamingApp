@@ -1,18 +1,28 @@
 package com.yourname.app.ui.catalog
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.View
+import android.view.KeyEvent
 import android.widget.Button
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.yourname.app.data.archive.ArchiveSource
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.BundleCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.yourname.app.R
 import com.yourname.app.data.archive.SavedArchiveSourceStore
+import com.yourname.app.data.archive.ArchiveEntry
+import com.yourname.app.data.archive.ArchiveProgressStore
+import com.yourname.app.data.archive.ArchiveThumbnailLoader
 import com.yourname.app.data.catalog.CatalogRepository
 import com.yourname.app.data.catalog.CatalogItem
 import com.yourname.app.data.catalog.LocalDemoCatalogRepository
@@ -20,6 +30,14 @@ import com.yourname.app.databinding.ActivityCatalogHomeBinding
 import com.yourname.app.databinding.CatalogHomeContentBinding
 import com.yourname.app.ui.MainActivity
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
+import com.yourname.app.ui.archive.ArchivePlayerActivity
+import com.yourname.app.ui.archive.ArchiveMyListActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.Lifecycle
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.launch
 
 open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCatalogHomeBinding
@@ -29,25 +47,57 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var navigation: Map<CatalogSection, Button>
     private lateinit var categoryBack: OnBackPressedCallback
     private lateinit var sourceStore: SavedArchiveSourceStore
+    private var sourceDialog: AlertDialog? = null
     private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }
     private var activeSection = CatalogSection.HOME
     private var renderGeneration = 0
     private var layoutReady = false
     private var archiveLaunchInProgress = false
+    private var continueLaunchInProgress = false
+    private var continueItems = emptyList<ArchiveEntry>()
+    private var continueRequest: Job? = null
+    private var continueGeneration = 0
+    private var continueFocusPending = false
+    private lateinit var continueLayout: LinearLayoutManager
+    private val thumbnailLoader by lazy { ArchiveThumbnailLoader() }
+    private var continueImagesActive = false
+    private var pendingHide: Deferred<Result<Unit>>? = null
+    private var hideIdentifier: String? = null
+    private var hideIndex = 0
+    private var continueError = false
+    private var myListLaunchInProgress = false
 
     protected open fun createRepository(): CatalogRepository = LocalDemoCatalogRepository()
+    protected open suspend fun loadContinueItems(): List<ArchiveEntry> = ArchiveProgressStore.get(this).continuing()
+    protected open fun hideContinueItem(identifier: String): Deferred<Result<Unit>> = ArchiveProgressStore.get(this).hide(identifier)
+    protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityCatalogHomeBinding.inflate(layoutInflater)
         content = binding.catalogContent
         setContentView(binding.root)
-        sourceStore = SavedArchiveSourceStore(this)
+        sourceStore = createSourceStore()
+        content.catalogManageSource.setOnClickListener { showSourceManagement() }
         refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
         ViewCompat.setAccessibilityHeading(content.catalogHeading, true)
         catalogue = createRepository().getItems()
         restoreSections(savedInstanceState)
+        continueLaunchInProgress = savedInstanceState?.getBoolean(CONTINUE_LAUNCH, false) ?: false
+        myListLaunchInProgress = savedInstanceState?.getBoolean(MY_LIST_LAUNCH, false) ?: false
+        continueLayout = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        content.catalogContinueRail.layoutManager = continueLayout
+        content.catalogContinueRail.isSaveEnabled = false
+        content.catalogContinueRetry.setOnClickListener {
+            hideIdentifier?.let { hideContinue(it) } ?: refreshContinueItems()
+        }
+        content.catalogContinueRail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> tryRestoreContinueFocus() }
+        content.catalogContinueRail.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) { view.post { tryRestoreContinueFocus() } }
+            override fun onChildViewDetachedFromWindow(view: View) {}
+        })
+        ViewCompat.setAccessibilityHeading(content.catalogContinueHeading, true)
         navigation = mapOf(
             CatalogSection.HOME to binding.catalogNavHome,
             CatalogSection.MOVIES to binding.catalogNavMovies,
@@ -56,6 +106,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
         navigation.forEach { (section, button) ->
             button.setOnClickListener { navigateTo(section, button.hasFocus()) }
         }
+        binding.catalogNavMyList.setOnClickListener {
+            if (!myListLaunchInProgress) {
+                captureSectionState()
+                sectionStates.getValue(activeSection).focusTarget = MY_LIST_FOCUS
+                myListLaunchInProgress = true
+                binding.catalogNavMyList.isEnabled = false
+                startActivity(ArchiveMyListActivity.intent(this))
+            }
+        }
         content.catalogLegacy.setOnClickListener {
             captureSectionState()
             sectionStates.getValue(activeSection).focusTarget = LEGACY_FOCUS
@@ -63,11 +122,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         content.catalogArchive.setOnClickListener {
             if (!archiveLaunchInProgress) {
+                if (sourceStore.getSavedUrl() == null && sourceStore.save().isFailure) {
+                    Toast.makeText(this, R.string.archive_source_write_error, Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 captureSectionState()
                 sectionStates.getValue(activeSection).focusTarget = SOURCE_FOCUS
                 archiveLaunchInProgress = true
                 content.catalogArchive.isEnabled = false
-                sourceStore.save()
                 startActivity(ArchiveCatalogActivity.intent(this))
             }
         }
@@ -84,11 +146,160 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        continueImagesActive = true
         val returningFromArchive = archiveLaunchInProgress
+        val returningFromMyList = myListLaunchInProgress
+        myListLaunchInProgress = false
+        binding.catalogNavMyList.isEnabled = true
         archiveLaunchInProgress = false
         content.catalogArchive.isEnabled = true
         refreshArchiveAction()
         if (returningFromArchive && !content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
+        if (returningFromMyList && !binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
+        if (continueLaunchInProgress) continueFocusPending = true
+        continueLaunchInProgress = false
+        refreshContinueItems()
+        updateContinueImages()
+    }
+
+    private fun refreshContinueItems() {
+        continueRequest?.cancel()
+        val current = ++continueGeneration
+        continueRequest = lifecycleScope.launch {
+            try {
+                pendingHide?.await()?.getOrThrow()
+                val items = loadContinueItems()
+                if (current != continueGeneration || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+                if (pendingHide != null) {
+                    val state = sectionStates.getValue(CatalogSection.HOME)
+                    if (state.focusTarget == CONTINUE_FOCUS + hideIdentifier + ":remove") {
+                        state.focusTarget = items.getOrNull(hideIndex.coerceAtMost((items.size - 1).coerceAtLeast(0)))?.let { CONTINUE_FOCUS + it.identifier + ":remove" } ?: SOURCE_FOCUS
+                        continueFocusPending = true
+                    }
+                }
+                pendingHide = null
+                hideIdentifier = null
+                continueError = false
+                content.catalogContinueRetry.visibility = View.GONE
+                (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setBusy(false)
+                showContinueItems(items)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (current != continueGeneration) return@launch
+                pendingHide = null
+                continueError = true
+                (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setBusy(false)
+                content.catalogContinueRetry.visibility = if (activeSection == CatalogSection.HOME) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun hideContinue(identifier: String) {
+        if (pendingHide != null || continueLaunchInProgress || activeSection != CatalogSection.HOME) return
+        hideIdentifier = identifier
+        hideIndex = continueItems.indexOfFirst { it.identifier == identifier }.coerceAtLeast(0)
+        pendingHide = hideContinueItem(identifier)
+        (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setBusy(true)
+        refreshContinueItems()
+    }
+
+    private fun showContinueItems(items: List<ArchiveEntry>) {
+        if (content.catalogContinueRail.hasFocus() && !continueFocusPending) {
+            captureSectionState()
+            continueFocusPending = true
+        }
+        if (continueItems != items || content.catalogContinueRail.adapter == null) {
+            continueItems = items
+            content.catalogContinueRail.adapter = ArchiveContinueAdapter(items, lifecycleScope, { loadContinueThumbnail(it) }, { item ->
+                if (activeSection == CatalogSection.HOME && !continueFocusPending && item in continueItems) {
+                    sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier
+                }
+            }, { hideContinue(it.identifier) }, { item ->
+                if (!continueFocusPending) sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier + ":remove"
+            }) { item ->
+                if (activeSection == CatalogSection.HOME && pendingHide == null && !continueLaunchInProgress && item in continueItems) {
+                    captureSectionState()
+                    sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier
+                    continueLaunchInProgress = true
+                    startActivity(ArchivePlayerActivity.intent(this, item.identifier))
+                }
+            }
+        }
+        content.catalogContinueSection.visibility = if (activeSection == CatalogSection.HOME && items.isNotEmpty()) View.VISIBLE else View.GONE
+        updateContinueImages()
+        if (activeSection == CatalogSection.HOME) restoreContinueFocus()
+    }
+
+    private fun updateContinueImages() {
+        (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setImagesEnabled(
+            continueImagesActive && activeSection == CatalogSection.HOME && continueItems.isNotEmpty())
+    }
+
+    private fun restoreContinueFocus() {
+        if (!continueFocusPending && !content.catalogContinueRail.hasFocus()) return
+        val state = sectionStates.getValue(CatalogSection.HOME)
+        val target = state.focusTarget
+        if (target == SOURCE_FOCUS) { tryRestoreContinueFocus(); return }
+        if (!target.startsWith(CONTINUE_FOCUS) || content.catalogContinueRail.isInTouchMode) return
+        val index = continueItems.indexOfFirst { it.identifier == target.removePrefix(CONTINUE_FOCUS).removeSuffix(":remove") }
+        if (index < 0) {
+            // The initial load may still be pending after recreation.
+            if (content.catalogContinueRail.adapter == null) return
+            continueFocusPending = false
+            state.focusTarget = SOURCE_FOCUS
+            content.catalogArchive.requestFocus()
+            return
+        }
+        val current = continueGeneration
+        content.catalogContinueRail.doOnNextLayout {
+            if (current == continueGeneration && activeSection == CatalogSection.HOME &&
+                state.focusTarget == target && continueFocusPending) {
+                tryRestoreContinueFocus()
+            }
+        }
+        continueLayout.scrollToPositionWithOffset(index, 0)
+        content.catalogContinueRail.requestLayout()
+    }
+
+    private fun tryRestoreContinueFocus() {
+        if (!continueFocusPending || activeSection != CatalogSection.HOME || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            !content.catalogContinueRail.isAttachedToWindow || content.catalogContinueRail.isInTouchMode) return
+        val target = sectionStates.getValue(CatalogSection.HOME).focusTarget
+        if (target == SOURCE_FOCUS) {
+            if (content.catalogArchive.requestFocus()) continueFocusPending = false
+            return
+        }
+        val index = continueItems.indexOfFirst { CONTINUE_FOCUS + it.identifier == target.removeSuffix(":remove") }
+        val card = continueLayout.findViewByPosition(index) ?: return
+        if (!card.isLaidOut || card.isLayoutRequested) return
+        val action = if (target.endsWith(":remove")) card.findViewById<View>(R.id.continueRemove) else card
+        if (action.requestFocus()) continueFocusPending = false
+    }
+
+    override fun onUserInteraction() {
+        continueFocusPending = false
+        super.onUserInteraction()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && activeSection == CatalogSection.HOME &&
+            content.catalogContinueRail.hasFocus() && (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT)) {
+            val tag = content.catalogContinueRail.findFocus()?.tag as? String
+            val index = continueItems.indexOfFirst { it.identifier == tag?.removeSuffix(":remove") }
+            val remove = tag?.endsWith(":remove") == true
+            val right = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            val nextIndex = index + if (right && remove) 1 else if (!right && !remove) -1 else 0
+            if (index >= 0 && nextIndex in continueItems.indices) {
+                sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + continueItems[nextIndex].identifier + if (right) {
+                    if (remove) "" else ":remove"
+                } else { if (remove) "" else ":remove" }
+                continueFocusPending = true
+                tryRestoreContinueFocus()
+                if (continueFocusPending) restoreContinueFocus()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun refreshArchiveAction() {
@@ -97,6 +308,38 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val description = getString(if (saved) R.string.catalog_archive_open_description else R.string.catalog_archive_add_description)
         if (content.catalogArchive.text.toString() != label) content.catalogArchive.text = label
         if (content.catalogArchive.contentDescription?.toString() != description) content.catalogArchive.contentDescription = description
+    }
+
+    protected open fun createSourceStore() = SavedArchiveSourceStore(this)
+
+    private fun showSourceManagement() {
+        if (sourceDialog != null || archiveLaunchInProgress) return
+        captureSectionState()
+        sectionStates.getValue(activeSection).focusTarget = "source-management"
+        val remove = sourceStore.getSavedUrl() != null
+        val state = getString(if (remove) R.string.archive_source_saved else R.string.archive_source_absent)
+        val message = "$state\n${ArchiveSource.CANONICAL_URL}\n\n${getString(R.string.archive_source_preserved)}"
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.archive_source_manage).setMessage(message)
+            .setPositiveButton(if (remove) R.string.archive_source_remove else R.string.archive_source_add_again, null)
+            .setNegativeButton(R.string.archive_source_close, null).create()
+        sourceDialog = dialog
+        dialog.setOnDismissListener {
+            sourceDialog = null
+            refreshArchiveAction()
+            if (!content.catalogManageSource.isInTouchMode && !isFinishing) content.catalogManageSource.requestFocus()
+        }
+        dialog.show()
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE).forEach {
+            dialog.getButton(it).minHeight = (48 * resources.displayMetrics.density).toInt()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val result = if (remove) sourceStore.remove() else sourceStore.save()
+            if (result.isSuccess) dialog.dismiss()
+            else {
+                dialog.setMessage("${getString(R.string.archive_source_write_error)}\n\n$message")
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(R.string.archive_retry)
+            }
+        }
     }
 
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
@@ -113,6 +356,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val generation = ++renderGeneration
         layoutReady = false
         val state = sectionStates.getValue(section)
+        continueFocusPending = section == CatalogSection.HOME && state.focusTarget.startsWith(CONTINUE_FOCUS)
+        content.catalogContinueSection.visibility = if (section == CatalogSection.HOME && continueItems.isNotEmpty()) View.VISIBLE else View.GONE
+        content.catalogContinueRetry.visibility = if (section == CatalogSection.HOME && continueError) View.VISIBLE else View.GONE
+        updateContinueImages()
         val items = section.itemsFrom(catalogue)
         val selectedPosition = items.indexOfFirst { it.id == state.selectedId }.takeIf { it >= 0 } ?: 0
         state.selectedId = items.getOrNull(selectedPosition)?.id
@@ -154,8 +401,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
         when {
+            target == MY_LIST_FOCUS -> if (!binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
+            target.startsWith(CONTINUE_FOCUS) -> restoreContinueFocus()
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
             target == SOURCE_FOCUS -> if (!content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
+            target == "source-management" -> if (!content.catalogManageSource.isInTouchMode) content.catalogManageSource.requestFocus()
             target == LEGACY_FOCUS || empty -> content.catalogLegacy.requestFocus()
             else -> grid.findViewByPosition(selectedPosition)?.requestFocus()
         }
@@ -171,9 +421,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         val focusedNavigation = navigation.entries.firstOrNull { it.value.hasFocus() }?.key
         state.focusTarget = when {
+            myListLaunchInProgress || binding.catalogNavMyList.hasFocus() -> MY_LIST_FOCUS
+            continueLaunchInProgress -> state.focusTarget
+            content.catalogContinueRail.hasFocus() -> CONTINUE_FOCUS + (content.catalogContinueRail.findFocus()?.tag as? String
+                ?: state.focusTarget.removePrefix(CONTINUE_FOCUS))
             archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
             content.catalogArchive.hasFocus() -> SOURCE_FOCUS
+            sourceDialog != null || content.catalogManageSource.hasFocus() -> "source-management"
             content.catalogLegacy.hasFocus() -> LEGACY_FOCUS
             content.catalogGrid.hasFocus() -> GRID_FOCUS
             else -> state.focusTarget
@@ -197,6 +452,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         captureSectionState()
         outState.putString(ACTIVE_SECTION, activeSection.key)
+        outState.putBoolean(CONTINUE_LAUNCH, continueLaunchInProgress)
+        outState.putBoolean(MY_LIST_LAUNCH, myListLaunchInProgress)
         outState.putBundle(SECTIONS, Bundle().apply {
             sectionStates.forEach { (section, state) ->
                 putBundle(section.key, Bundle().apply {
@@ -209,6 +466,21 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         })
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onStop() {
+        continueImagesActive = false
+        updateContinueImages()
+        continueGeneration++
+        continueRequest?.cancel()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        sourceDialog?.setOnDismissListener(null)
+        sourceDialog?.dismiss()
+        sourceDialog = null
+        super.onDestroy()
     }
 
     private fun CatalogSection.titleResource() = when (this) {
@@ -235,5 +507,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         const val LEGACY_FOCUS = "legacy"
         const val SOURCE_FOCUS = "source"
         const val NAV_FOCUS = "nav:"
+        const val CONTINUE_FOCUS = "continue:"
+        const val CONTINUE_LAUNCH = "catalog.continueLaunch"
+        const val MY_LIST_FOCUS = "myList"
+        const val MY_LIST_LAUNCH = "catalog.myListLaunch"
     }
 }

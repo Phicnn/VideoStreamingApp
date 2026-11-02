@@ -16,6 +16,136 @@ Bağlı API 35 emülatöründe normal UI modu (`0x11`) gözlendi; kurulu uygulam
 
 Tamamlanan işler, ilk commit (`20110e6`), tarihsel kanıtların sınırları ve kontrol senaryoları [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içinde kayıtlıdır. Aşağıdaki geliştirme bölümlerindeki "test yapılmadı" ifadeleri o geliştirme anının tarihsel kaydıdır; güncel doğrulama durumu bu üst bölüm ve takip dosyasından okunmalıdır. Gerçek cihaz/oynatma kanıtı birim testlerden ayrı tutulur.
 
+## TILVIDS-001 — TILvids kaynak desteği
+
+2026-11-02: https://tilvids.com/ adresi M3U veya mevcut iframe kalıbı olmadığından sonuç üretemiyordu; PeerTube API adaptörü eklendi. Yalnızca HTTPS tilvids.com/www kök adresi desteklenir; tüm PeerTube sitelerini otomatik tanıma eklenmedi. Kaynak ekranında20'şer kayıt ve en fazla100 video gösterilir; aşağı ilerleme/okla kullanıcı isteğine bağlı sayfalama yapılır. Kart görseli yer tutucudur.
+
+Seçilen videonun güncel herkese açık ve canlı olmayan detayı alınır; uygun HLS, yoksa MP4 adresi doğrudan oynatıcıya gönderilir. WebView, otomatik oynatma veya giriş/parola/özel erişim aşma kullanılmaz; geçici akış adresi saklanmaz. Hata/Retry,429 bekleme, iptal, aynıUUID odağı ve sayfa dönüşü ele alındı. Mevcut M3U/HTML/Archive yolları korunur.
+
+Root'un kullanıcı adresine yönelik canlı kontrolü listeAPI200 ve public detay alanlarının varlığını gösterdi; yeni Android oynatmasını kanıtlamaz. Developer ilk59/60, dar odak düzeltmesi sonrası18/18; toplam60 farklı test başarılı. Gerçek cihaz/video oynatma ertelendi; TIL-01–04 notları VALIDATION_BACKLOG içinde. Tester/PO ve APK üretimi askıda.
+
+## M3U-CATALOG-001 — M3U listesini kaynak sonuçlarına aktarma
+
+2026-11-02: Kullanıcının Downloads/M3uCatalogRepository.kt dosyası okunarak uygulamaya uyarlandı; özgün dosya değiştirilmedi. URL alanına .m3u liste adresi girilip Aç seçilince kaynak ekranında başlık ve yer tutucu görselli video kartları oluşur. Kart seçilince listedeki doğrudan adres oynatıcıya gider; WebView çözümleme ve otomatik oynatma yoktur. .m3u8 doğrudan girildiğinde HLS tek video olarak gösterilir, segmentler film listesine dönüştürülmez. Mevcut Archive/HTML yolları korunur.
+
+Liste üst sınırları2MiB ve2000 benzersiz kayıt; başlık/EXTINF tırnak-virgül ayrımı, göreli adresin son yönlendirme tabanından çözümü, güvenli sınırlı yönlendirme,30s toplam süre ve iptal/bağlantı kesme eklendi. Geçmiş yalnızca liste URL'sini saklar; video URL listesi kaydedilmez. tvg-logo bilgisi okunur ama dış logo yükleme eklenmedi; kartta yer tutucu vardır. DASH bağımlılığı bulunmadığından .mpd kayıtları oynatılabilir listeye alınmaz; gerçek konteyner/codec desteği cihazda doğrulanmalıdır.
+
+Developer derlemesi ve **47/47 hedefli test** ilk çalıştırmada başarılı. Gerçek liste/sağlayıcı/cihaz oynatma denenmedi; M3U-01–05 senaryoları VALIDATION_BACKLOG içinde. Kullanıcının staged/unstaged çalışması korunur; Tester/PO ve APK üretimi askıda.
+
+## SOURCE-RESULTS-003 — URL'den kaynak/sonuç ekranına
+
+2026-11-02 kullanıcı kararı: URL girişinden doğrudan oynatıcıya gidilmez. Normal site URL'si yeni Kaynak Sonuçları ekranını açar; inceleme/yükleniyor durumu, bulunan içerik kartı veya açık boş/hata/Retry gösterilir. Kart seçilince mevcut çözümleyici çalışır ve başarılıysa ayrı oynatıcı açılır. Internet Archive adresleri mevcut gerçek Archive kataloğuna gider; başka siteler Internet Archive olarak etiketlenmez.
+
+Mevcut belirli iframe kalıbından en fazla bir içerik adayı bulunur; sitenin tüm filmlerini tarayan genel crawler eklenmedi. Göreli iframe adresi, yönlendirme sonrası gerçek belge tabanına göre çözülür. Kaynak gösteriminde query/fragment değerleri gizlenir, geçmişte girilen sayfa URL'si korunur. Geri/stop iptal eder; eski cevap oynatıcı açamaz, ekrana dönüş veya yeniden oluşturma otomatik oynatmaz. Bu karar aşağıdaki URL-ENTRY-002'nin Main üzerinden doğrudan çözümleme/oynatıcı yönlendirmesini değiştirir.
+
+Developer derlemesi ve ilk34/34, dar düzeltmeler sonrası ilgili20/20 başarılı; toplam35 farklı testin geçerli kanıtı. Gerçek site/cihaz oynatma denenmedi; SOURCE-RESULTS senaryoları RESULT-01–05 olarak VALIDATION_BACKLOG içinde. Tester/PO ve APK üretimi askıda.
+
+## URL-ENTRY-002 — URL girişi, geçmiş ve ayrı oynatıcı
+
+2026-11-02: URL ile oynat ekranı giriş/geçmiş için düzenlendi; sürekli görünen boş oynatıcı ve10s kontrolleri kaldırıldı. Belirgin Geri ve sistem geri eylemi bekleyen isteği iptal/geçersiz kılar. Çözülmüş geçerli HTTP(S) video ayrı VideoPlayer ekranına aktarılır;10s ileri/geri, oynatma ve Geri oradadır. Mevcut Archive katalog yönlendirmesi korunur. Evrensel site çözümleme iddiası eklenmedi.
+
+Son girilen10 geçerli sayfa URL'si ayrı özel tercihte tekilleştirilerek saklanır; normal query/fragment korunur, kullanıcı/parola içeren adresler kabul edilmez. Yükle yalnızca giriş alanını doldurur; açmak için ana eylem gerekir. Sil yalnızca URL geçmişini değiştirir; kaynak/favori/ilerleme/gizli kayıtlar silinmez. Çözülmüş stream URL'leri ve çerezler geçmişe yazılmaz; scraper URL logları kaldırıldı. Kaydetme hatası gösterilir.
+
+Resolver tek sonuç/süre aşımı15s/iptal/WebView temizliği sağlar; stop sonrası eski sonuç oynatıcı açamaz. İptal edilen bloklayan Jsoup çağrısı mevcut10s sınırına kadar sürebilir; sonucu reddedilir. Developer derleme ve33/33 hedefli test, ardından dar Main6 ve yinelenen açılış kontrolü başarılı. Gerçek klavye/Geri/PiP ve site oynatma denenmedi; eski çıkış sorununun kesin cihaz nedeni doğrulanmadı. URL-01–05 senaryoları VALIDATION_BACKLOG içinde; Tester/PO ve APK üretimi askıda.
+
+## SOURCE-MANAGE-001 — Archive kaynak kısayolu yönetimi
+
+2026-11-02: Ana ekranın ortak başlığına48dp kaynak yönetimi simgesi eklendi. Açılan küçük pencere kayıt durumunu gösterir; açık eylemle Archive kaldırılır veya standart adresi yeniden eklenir. Pencere açma/kapatma ve zaten kayıtlı Archive kataloğunu açma tercih yazmaz. Ana düğme duruma göre Archive ekle / Archive aç olur; kaydetme başarısızsa hata/Retry gösterilir ve başarısız eklemeden sonra katalog açılmaz.
+
+Kaldırma yalnızca kaynak kısayolunu temizler; favorileri, izleme konumlarını, gizli kayıtları ve bunların oynatılabilirliğini silmez. Yeni provider veya keyfi URL yönetimi eklenmedi; şema/bağımlılık değişmedi. Developer derleme ve kapsamlı yerel kontrol kanıtı32 farklı başarılı test (ilk31/32, yönetim fixture düzeltmesi sonrası5/5); gerçek cihaz ve disk süreç yeniden açılışı doğrulanmadı. SOURCE-01–05 senaryoları VALIDATION_BACKLOG içinde; Tester/PO ve APK üretimi askıda.
+
+## DETAILS-COVER-001 — Detay kapağı ve uyarlanabilir yerleşim
+
+2026-11-02: Archive detayına dekoratif kapak eklendi. Telefonda96×140dp görsel başlık/tarih/sürenin yanında,600dp ve üzeri genişlikte220×280dp kapak bilgi sütununun solundadır. Devam et/Oynat ve diğer eylemler açıklama/lisans metninden önce gelir. Eylemler gerçekten kalan alan ve yazı büyüklüğüne göre dizilir;600dp tablette üst-alt düzen, yeterli geniş TV alanında yatay düzen kullanılabilir.
+
+Mevcut sınırlı Archive görsel yükleyicisi kullanılır; görsel yoksa yer tutucu kalır. Kapak yükleme metadata/favori hatalarından bağımsızdır; stop sırasında iptal edilir, dönüşte önbellekten/yeniden yüklenir; odak almaz. Demo detayın yerel görseli korunur. Developer kanıtı: ilk27/29, kapak düzeltmeleri sonrası ilgili3/3; toplam29 farklı testin başarılı sonucu. Gerçek cihaz/görsel servisi/bağımsız QA yapılmadı. Ayrıntılar COVER-01–04 altında; Tester/PO ve APK üretimi askıda.
+
+## MYLIST-SEARCH-001 — Listem içinde başlık araması
+
+2026-11-02: Listem'e kompakt arama alanı ve temizleme eylemi eklendi. Yazdıkça bellekteki favoriler filtrelenir; Ara/Uygula gerekmez, her tuşta veritabanı veya ağ isteği yapılmaz. Türkçe büyük/küçük harf ve boşluk normalizasyonuyla düz metin başlık eşleşmesi kullanılır. Listem boş, aramaya uygun sonuç yok ve depolama hatası ayrı durumlardır.
+
+Arama metni, imleç ve ilgili odak yeniden oluşturmada saklanır. Detaydan dönüşte favoriler yenilenir ve aynı arama uygulanır; çıkarılan kayıt sonuçlardan kalkar. Yazarken odak arama alanında kalır. Görsel+başlıklı kartlar ve detaydan çıkarma davranışı korunur. Developer derlemesi ve **24/24 hedefli test** başarılı; gerçek cihaz/bağımsız QA yapılmadı. Kontroller LIST-SEARCH-01–05 olarak VALIDATION_BACKLOG içinde takip edilir; Tester/PO ve APK üretimi askıda.
+
+## CONTINUE-HIDE-001 — İzlemeye devam et bölümünden gizleme
+
+2026-11-02: Kullanıcı seçimiyle kayıtlı konum/favori korunarak gizleme eklendi. Karttaki ayrı kaldırma hedefi yalnızca bu bölümden gizler; gövdeye basmak doğrudan devam ettirir. Daha sonra oynatıcı başarılı ilerleme kaydı yazınca film yeniden görünür. Listem/favori ve metadata satırı silinmez, ilerleme sıfırlanmaz.
+
+Gizleme uygulama özelinde saklanır ve izleme kayıtlarıyla aynı sıradan geçirilir; gizli kayıtlar görünen10 kartlık sınırı tüketmez. Hata halinde kart korunur ve Retry gösterilir. Kumandayla kart/kaldırma geçişi, dönüşte aynı hedef, kaldırma sonrası komşu kart veya güvenli ana ekran odağı ele alındı. Developer derleme ve **27/27 hedefli test** başarılı; gerçek cihaz/süreç sonlandırma/bağımsız QA yapılmadı. Kontroller HIDE-01–05 olarak VALIDATION_BACKLOG içinde; Tester/PO ve APK üretimi askıda.
+
+## DETAILS-ACTIONS-001 — Ortak detay eylemleri
+
+2026-10-30: Kullanıcının alt alta eylem düğmeleriyle ilgili geri bildirimi Analyst ve Developer tarafından uygulama öncesi değerlendirildi. Mevcut Devam et/Baştan başlat/Favori eylemleri ortak Archive detay ekranındadır; ana ekran, katalog ve Listem buraya aynı tasarımla ulaşır.
+
+Dar ekranda kırmızı Oynat/Devam et ana eylemi, altında eşit genişlikte daha sakin Baştan başlat ve liste eylemi bulunur.600dp ve üzerindeki tablet/TV genişliğinde tek yatay grup kullanılır. Ana hedef en az56dp, ikinciller48dp; yazılar iki satıra büyüyebilir. Gizli eylemler boş slot bırakmaz; odak/basılma/devre dışı durumları ayrıdır. Medya ve favori hataları/yeniden deneme alanları ayrıdır; favori medya yokken de kullanılabilir. İş kuralları değişmedi.
+
+Developer derlemesi ve **25/25 hedefli test** başarılı; gerçek cihaz görünümü ve fiziksel kumanda/dokunma doğrulanmadı. Test ayrıntıları ACTION-01–05 olarak VALIDATION_BACKLOG içindedir. Tester/PO ve APK üretimi askıda.
+
+## CATALOG-TV-003 — TV alanı, aşağı yükleme ve Listem başlıkları
+
+2026-10-30 kullanıcının TV ekran görüntüsüyle gösterdiği alan/kontrast sorunu sonrası Analyst ve Developer düzeni değiştirdi. TV kataloğu filtreler kapalı başlar; Ara/Filtreler düğmesiyle açılır, geçerli Uygula sonrası kapanır. Dikey TV boşluğu40dp yerine8dp; telefon dokunmatik düzende filtreler başlangıçta açıktır. Seçili ve açılan sıralama satırları beyaz yazılı koyu zemindir.
+
+Daha fazla yükle metin düğmesi kaldırıldı: kullanıcı aşağı kaydırınca veya kumandayla son kartlara ilerleyince sonraki sayfa yüklenir. Cam görünümlü yuvarlak aşağı ok, devam edilebildiğini anlatır ve erişilebilir alternatif eylem sağlar. Başlangıç/yerleşim/kart ekleme kendi kendine sayfa indirmez; mevcut beş sayfa sınırı, hata/yeniden deneme ve bekleme kuralları korunur.
+
+**Yeni kullanıcı kararı:** Listem kartlarında artık görselin altında isim bulunur; önceki yalnızca görsel kuralını değiştirir. Kart detay açar; listeden çıkarma detayda kalır. Developer kanıtı: ilk34/35, TV boşluk düzeltmesi sonrası ilgili19/19; değişmeyen16 testle toplam35 kontrol başarılı. Gerçek yeni TV görüntüsü/fiziksel kumanda doğrulanmadı. Tester/PO ve APK üretimi askıda; test ayrıntıları TV-UI-01–05 altında.
+
+## ARCHIVE-FILTER-UI-002 — Belirgin Uygula akışı
+
+2026-10-30 kullanıcı geri bildirimi sonrası Analyst ile düzen değerlendirildi: önceki Ara düğmesi tüm filtreleri uyguladığını anlatmıyordu. Başlık alanı genişletildi; Yıl ve Sıralama etiketli alanları birlikte gruplandı; tam genişlikte Uygula düğmesi tüm alanların altına taşındı. Tekrarlayan koleksiyon satırı kaldırıldı. Gösterilen sonuçların özeti iki satıra kadar açılır; taslak farklıysa Uygula'ya basılması gerektiğini belirten uyarı görünür.
+
+Seçim yapmak tek başına veri yüklemez; Uygula veya klavyenin arama eylemi gerekir. Geçersiz yıl eski sonuçları korur; Temizle varsayılanları uygular. Developer derlemesi ve **25/25 hedefli test** başarılı; gerçek cihaz görünümü ve kullanıcının canlı veri sorununun nedeni doğrulanmadı. Yeni APK oluşturulmadı; kaynak düzeltmeleri eski APK içinde bulunmaz. Ayrıntı FILTER-UI-01–04 senaryolarında; Tester/PO askıda.
+
+## ARCHIVE-FILTER-001 — Yıl ve sıralama filtreleri
+
+2026-10-30: Archive kataloğunda isteğe bağlı dört haneli yıl (1000–9999) ve Popüler / Tarih yeni→eski / Tarih eski→yeni sıralaması eklendi. Başlık, yıl ve sıralama Ara/IME ile birlikte uygulanır; alan düzenleme veya sıralama seçimi tek başına istek göndermez. Geçersiz yıl eski sonuçları korur. Temizle tüm ölçütleri varsayılanlara döndürür. Yeni ölçütler ilk sayfadan başlar; Daha fazla/Yeniden dene uygulanmış ölçütleri kullanır. Taslaklar, uygulanmış durum, sonuçlar ve bekleme süresi yeniden oluşturmada saklanır.
+
+Yıl filtresi [Archive tarih sorgusuna](https://archive.org/advancedsearch.php) dayanır; metadata tarihi eksik/yanlış olabilir, doğrulanmış yapım yılı değildir. Mevcut koleksiyon/medya/lisans koşulları korunur; eşitlikte kimliğe göre sıralanır. Developer derleme ve **23/23 hedefli test** başarılı; canlı sağlayıcı/cihaz/bağımsız QA yapılmadı. Test senaryoları FILTER-01–05 olarak VALIDATION_BACKLOG içinde; Tester/PO ve APK üretimi askıda.
+
+## MYLIST-002 — Yalnızca görsel kartlar ve odak dönüşü
+
+2026-10-30 kullanıcı kararı: Listem film kartlarında görünür isim, Aç veya Listemden çıkar düğmesi bulunmaz; yalnızca görsel/yer tutucu gösteren uyarlanabilir ızgara kullanılır. Kart, detay ekranını açar; listeden çıkarma detay ekranındaki favori eyleminden yapılır. Film adı erişilebilirlik etiketi olarak korunur. Bu karar, aşağıdaki FAVORITES-001 ve ARTWORK-001 bölümlerinin Listem Aç/Kaldır görünümünü geçersiz kılar.
+
+Odak düzeltmesi, kimliği saklanan görsel kartın ekrana bağlanıp hazır olmasını bekler; dokunmatik kullanımda odak zorlamaz. Bekleyen istek yalnızca doğru kart odağı alınca veya kullanıcı etkileşimiyle sonlanır. Eski Kaldır düğmesine odak testi, yeni davranışa uygun kesin film kimliği/kart odağı kontrolüyle değiştirildi. Developer derleme ve **29/29 hedefli test** başarılı; Listem sınıfının 14 testi dahil. Önceki yerel odak hatası bu yeni sözleşmede düzeltildi; aşağıdaki eski BLOCKED ifadeleri tarihsel durumdur. Gerçek cihaz ve bağımsız QA/PO henüz yapılmadı. Ayrıntılar VALIDATION_BACKLOG içindeki LIST-01–05 senaryolarında; APK üretimi askıda.
+
+## ARTWORK-001 — Tüm film kartlarında küçük görsel
+
+**Kalıcı kullanıcı gereksinimi:** Archive kataloğu, ana sayfa ve Listem dahil her film kartında küçük bir görsel alanı bulunur. Gerçek görsel alınamazsa yer tutucu gösterilir; metin tek başına kartın son hali değildir. Ana sayfadaki demo içerik yerel görsel, Archive içerikleri doğrulanmış kimliğe bağlı küçük görsel kullanır.
+
+Archive katalog ve Listem için eksik görsel yükleme tamamlandı. Mevcut boyut/ağ/bellek sınırları ve ekran/holder iptali korunur; görsel ayrı odak hedefi olmaz. Kart eylemleri değişmez: Archive/Listem detay açar, İzlemeye devam et doğrudan oynatıcıya gider. Developer derleme ve hedefli **8/8 testi** tamamladı; canlı görsel/cihaz testi yapılmadı. FAVORITES-001 odak testi ayrı açık konu olarak kalır; görsel geliştirmesi onun geçtiği anlamına gelmez. Doğrulama kaydı VALIDATION_BACKLOG içindedir.
+
+## FAVORITES-001 — Archive Favoriler ve Listem
+
+2026-10-30: Kullanıcı Archive içeriğini kaydetme, listeden açma ve kaldırma akışını seçti; kaynak uygulaması eklendi ancak bir odak testi çözülmediğinden tamamlanma BLOCKED. Mevcut Room `isFavorite` alanı ve Archive kimlik alanı kullanılıyor; şema ve bağımlılıklar değişmedi. Detaydaki favori eylemi medya oynatılabilirliğinden bağımsızdır. Favoriden kaldırmak ilerlemeyi silmez; oynatma kaydı da favoriyi korur.
+
+Developer derlemesi geçti; ilk hedefli çalıştırma 56/57, son etkilenen Listem sınıfı 6/7 başarılı. Ekran yeniden oluşturulunca ikinci kaydın Kaldır düğmesi yerine Geri odakta kalıyor; nedeni doğrulanmadı. Test beklentisi korunuyor, deneme üretim yaması geri alındı ve kör düzeltmelere devam edilmedi. Gerçek cihaz/bağımsız QA kanıtı yok; ayrıntı VALIDATION_BACKLOG içinde.
+
+Telefon/tablet/TV ana ekran düzenlerinden erişilen ayrı Listem ekranı, yerel Archive favorilerini Aç/Kaldır eylemleriyle gösterir. Aç, detay ekranına gider; İzlemeye devam et kartlarının doğrudan oynatıcıya gidişi korunur. Boş liste ve depolama hatası ayrı gösterilir; yazma başarısızlığı başarılı kayıt gibi sunulmaz. Listem bu aşamada metin ve eylemlerden oluşur; mevcut küçük görseller İzlemeye devam et bölümündedir. Kapsam ve doğrulama sonucu VALIDATION_BACKLOG içindeki FAV-01–05 senaryolarında takip edilir; Tester/PO ve APK üretimi askıda.
+
+## RESUME-004 — Küçük görseller ve doğrudan devam etme
+
+2026-10-30: Kullanıcı isteğiyle İzlemeye devam et kartlarına küçük görsel eklendi; kart artık detay yerine Archive oynatıcısını açar. Oynatıcı kimlikle güncel ilerlemeyi yükler; baştan başlatma uygulanmaz. Bu değişiklik RESUME-003 bölümündeki detay yönlendirmesini değiştirir.
+
+Ana ekranın yerel kayıt sorgusuna, yalnızca görünür kartlar için sınırlı görsel istekleri eklendi; metadata/video çözümleme ana ekrana taşınmadı. Görsel, doğrulanmış kimlikten sabit HTTPS Archive adresiyle türetilir. Servis yolu için kaynak: [Internet Archive proje belgesi](https://github.com/internetarchive/dweb-transports/blob/master/ARCHIVEINTEGRATION.md). Görsel alınamazsa yer tutucu ve başlık kalır. Canlı servis/gerçek cihaz doğrulaması yapılmadı; tamamlanmış test sonucu VALIDATION_BACKLOG içinde ayrıca kaydedilir.
+
+## RESUME-003 — Ana ekranda İzlemeye devam et
+
+2026-10-30: Ana sayfaya, pozitif ilerlemesi olan Archive videolarını gösteren yatay bir bölüm eklendi; boşken ve Film/Dizi sekmelerinde gizlenir. Başlık/kimlik sırasına göre en fazla 10 yerel kayıt gösterilir; mevcut şemada tarih olmadığından son izlenen sırası değildir. Karta basınca Archive detay ekranı açılır. Ana ekran ağ isteği yapmaz; güncel oynatılabilirlik detayda kontrol edilir.
+
+Oynatıcı gerçek başlığı ilerlemeyle birlikte saklar; eski kayıtlarda kimlik gösterilebilir. Tamamlanan videolar yenilemede çıkar. Liste mevcut katalog ızgarasından ayrıdır; dönüş odağı, kaldırılan kayıt için güvenli odak ve tekrar açılış koruması eklendi. Şema/bağımlılık değişmedi. Developer derleme ve hedefli **36/36 testi** tamamladı (Room sorgusu dahil); gerçek cihaz, disk yeniden açma ve süreç sonlandırma doğrulaması ertelendi. QA turu 0, PO askıda, yeni APK yok. Kontroller: VALIDATION_BACKLOG içindeki HOME-RESUME-01–05.
+
+## RESUME-002 — Detay ekranında Devam et / Baştan başlat
+
+2026-10-30: Oynatılabilir Archive içeriğinde kayıtlı ilerleme varsa **Devam et** ve **Baştan başlat**, yoksa **Oynat** gösterilir. Detay ve konum birlikte yüklenir; oynatıcıdan dönünce yalnızca ilerleme yenilenir. Yükleme/hata veya oynatılamaz içerikte eski eylemler gizlenir. Dar ekranlar için alt alta düğmeler ve ortak tekrar açılış koruması kullanılır.
+
+Baştan başlat seçimi yalnızca yeni oynatıcı açılışında uygulanır; yeniden oluşturma, arka plandan dönüş veya Retry ilerlemeyi tekrar sıfırlamaz. Video hazır olmadan çözümleme başarısız olursa önceki kalıcı kayıt korunur. Developer derleme ve hedefli **19/19 testi** tamamladı (Detay 5, oynatıcı 9, kayıt deposu 5); bunlar yerel fixture kontrolleridir. Gerçek cihaz/native oynatma ve veritabanı yeniden açma ertelendi. QA turu 0, PO askıda; yeni APK üretilmedi.
+
+## RESUME-001 — Archive videolarında kaldığın yerden devam etme
+
+2026-10-30: Archive oynatıcısı aynı video yeniden açıldığında kayıtlı konumdan devam edecek şekilde geliştirildi. `data/archive/ArchiveProgressStore.kt`, mevcut Room v1 geçmiş tablosunda `archive:<identifier>` anahtarları kullanır; farklı videoların ve eski URL geçmişinin kayıtları ayrıdır. Veritabanı şeması ve bağımlılıklar değişmedi.
+
+Konum, oynatıcı hazırken beş saniyede bir; duraklama, arka plana geçiş, kapanış ve oynatma hatası sırasında kaydedilir. Kayıt okunmadan medya çözümleme başlamaz; hazır olmayan oynatıcının geçici sıfır konumu eski ilerlemeyi ezmez. Tamamlanan video sıfırlanır; geçersiz veya bilinen süreyi aşan konum güvenli başlangıca döner. Bekleyen kayıtlar Activity yaşam döngüsü iptalinden bağımsızdır; ancak uygulama aniden sonlandırılırsa yalnızca tamamlanmış son disk kaydı garanti edilebilir. Yeni ana ekran rafı veya favori akışı eklenmedi.
+
+Developer ön kontrolü: derleme ve hedefli **12/12 test başarılı** (5 kayıt deposu, 7 oynatıcı testi). Bu, bağımsız QA veya gerçek cihaz kanıtı değildir. Gerçek veritabanını yeniden açma, süreç sonlandırma ve native oynatıcıda devam etme kontrolleri ertelendi; senaryolar [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) içinde RESUME-01–06 olarak kayıtlıdır. Tester/PO ve APK üretimi askıda; eski APK bu geliştirmeyi içermez.
+
 ## FULLSCREEN-001 — TV oynatma alanı ve görüntü oranı
 
 **2026-10-30, kaynak uygulaması tamamlandı; doğrulama bekliyor:** Kullanıcı TV'de filmi açınca video geniş olmasına rağmen kenarlarda siyah bant gördüğünü bildirdi. Bu kullanıcı gözlemidir; cihaz/API, kullanılan uygulama sürümü ve filmin oranı kaydedilmedi. Analyst `/root/fullscreen_analyst` mevcut Archive oynatıcısının 40dp TV boşluğu, kalıcı başlık/durum satırları ve sürekli açık kontrollerini saptadı. Boşluk ve satırlar video alanını küçültür; kontroller de görüntüyü örter. Film/ekran oranı farkı ayrıca doğal siyah bant oluşturabilir; kullanıcının gördüğü bantların kesin nedeni cihaz/film üzerinde doğrulanmadı.

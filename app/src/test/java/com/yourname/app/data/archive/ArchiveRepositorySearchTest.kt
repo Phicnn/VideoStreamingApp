@@ -11,6 +11,42 @@ import org.robolectric.annotation.Config
 class ArchiveRepositorySearchTest {
     private val filters = "collection:feature_films AND mediatype:movies AND licenseurl:*"
 
+    @Test fun yearParserAcceptsOnlyBlankOrFourAsciiDigitsInSupportedRange() {
+        assertNull(ArchiveRepository.parseYearFilter(" \t "))
+        for (year in listOf(1000, 1940, 9999)) assertEquals(year, ArchiveRepository.parseYearFilter(" $year "))
+        for (value in listOf("0999", "10000", "194", "-1940", "1940.0", "１９４０", "1940 OR date:*")) {
+            assertTrue(value, runCatching { ArchiveRepository.parseYearFilter(value) }.isFailure)
+        }
+    }
+
+    @Test fun everySortUsesDocumentedFieldAndIdentifierTieWithExactCalendarYearRange() {
+        for (year in listOf(1000, 1940, 9999)) for (sort in ArchiveSort.values()) {
+            val uri = ArchiveRepository.searchUri(2, "", year, sort)
+            assertEquals(filters + " AND date:[$year-01-01T00:00:00Z TO $year-12-31T23:59:59.999Z]", uri.getQueryParameter("q"))
+            assertEquals(listOf(sort.queryValue, "identifier asc"), uri.getQueryParameters("sort[]"))
+            assertEquals("2", uri.getQueryParameter("page"))
+            assertEquals("20", uri.getQueryParameter("rows"))
+            assertFalse(uri.getQueryParameters("sort[]").any { it.startsWith("year") })
+        }
+    }
+
+    @Test fun yearAndSortCannotMakeTitleOperatorsEscapeTheirLiteral() {
+        val title = "A\\B\" OR date:[* TO *]"
+        val escaped = "A\\\\B\\\" OR date:[* TO *]"
+        for (sort in ArchiveSort.values()) {
+            val uri = ArchiveRepository.searchUri(1, title, 1940, sort)
+            assertEquals(filters + " AND title:\"$escaped\" AND date:[1940-01-01T00:00:00Z TO 1940-12-31T23:59:59.999Z]", uri.getQueryParameter("q"))
+            assertEquals(listOf("q", "fl[]", "sort[]", "rows", "page", "output").toSet(), uri.queryParameterNames)
+        }
+    }
+
+    @Test fun invalidNumericYearsFailBeforeARequestExists() {
+        for (year in listOf(Int.MIN_VALUE, 999, 10000, Int.MAX_VALUE)) {
+            try { ArchiveRepository.searchUri(1, "", year, ArchiveSort.DATE_NEWEST); fail("Accepted $year") }
+            catch (failure: ArchiveFailure) { assertEquals(ArchiveErrorKind.UNAVAILABLE, failure.kind) }
+        }
+    }
+
     @Test fun normalizationCollapsesWhitespaceAndControlsPreservingUnicode() {
         assertEquals("İstanbul Türkçe Film", ArchiveRepository.normalizeTitleQuery(" \tİstanbul\u0000Türkçe\n Film\u007f "))
         assertEquals("", ArchiveRepository.normalizeTitleQuery("\r\n\t\u0000"))

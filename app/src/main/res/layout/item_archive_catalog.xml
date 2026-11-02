@@ -4,7 +4,7 @@
     android:layout_margin="4dp" android:orientation="vertical" android:padding="8dp"
     android:background="@drawable/catalog_card_background" android:focusable="true" android:clickable="true"
     android:minHeight="48dp" android:minWidth="48dp">
-    <ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    <ImageView android:id="@+id/archiveCardImage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:src="@drawable/catalog_movie_art" android:scaleType="centerCrop"
         android:contentDescription="@null" android:importantForAccessibility="no" />
     <TextView android:id="@+id/archiveCardTitle" android:layout_width="match_parent" android:layout_height="wrap_content"

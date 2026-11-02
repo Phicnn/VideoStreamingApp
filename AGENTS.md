@@ -2,6 +2,8 @@
 
 The primary Codex session is the **Orchestrator**; do not spawn a second orchestrator. Custom specialists are `analyst`, `developer`, `tester` and `po` in `.codex/agents/`. Before editing production code, follow `.codex/WORKFLOW.md`.
 
+On a non-Codex runtime (DeepSeek Harness), `.dsh/agent-adapters.md` maps these four roles onto the available tooling and states its limits; it does not replace `.codex/agents/`.
+
 ## Use specialists selectively and minimize token usage
 
 - Read `docs/CURRENT_STATE.md` for current user restrictions, latest evidence and pending work. It is the compact operational record; historical approvals do not override the latest user instruction.

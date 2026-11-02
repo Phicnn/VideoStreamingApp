@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="catalog_continue">İzlemeye devam et</string>
     <string name="catalog_brand">FilmHub</string>
     <string name="catalog_heading">Keşfet</string>
     <string name="catalog_navigation">Gezinme</string>

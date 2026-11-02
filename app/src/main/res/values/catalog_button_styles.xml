@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Buttons that paint an authored selector background (catalog_card_background,
+      archive_apply_background) must not be tinted. Under Theme.Material3 the <Button> tag is
+      inflated as MaterialButton, which reads the app-namespace backgroundTint from
+      Widget.Material3.Button (@color/m3_button_background_color_selector -> ?attr/colorPrimary)
+      and hands it to AppCompatButton as soon as a custom android:background overwrites its own
+      background (MaterialButtonHelper.setBackgroundOverwritten). AppCompat then tints the whole
+      selector flat colorPrimary, so the authored focused stroke and fill never render.
+      android:backgroundTint="@null" in a layout cannot clear that, because MaterialButton reads
+      the app-namespace attribute. This style clears both namespaces, so the selector's own
+      state_focused / state_pressed items render again.
+    -->
+    <style name="CatalogCardButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@null</item>
+        <item name="android:backgroundTint">@null</item>
+    </style>
+</resources>

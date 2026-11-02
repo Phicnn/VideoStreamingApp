@@ -1,0 +1,124 @@
+package com.yourname.app.data.archive
+
+import kotlinx.coroutines.*
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.net.SocketTimeoutException
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
+
+/** One card in a remote M3U movie/series catalogue. Logos are metadata only, never fetched here. */
+data class M3uCatalogItem(val title: String, val videoUrl: String, val posterUrl: String? = null)
+
+/** Ordinary .m3u catalogues; .m3u8 entries remain whole HLS streams. DASH is not installed. */
+class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,
+    private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) {
+    companion object {
+        internal const val MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
+        const val MAX_ITEMS = 2000
+        private val videoExtensions = setOf("mp4", "m4v", "mov", "webm", "mkv", "m3u8", "ts")
+        private val logoPattern = Regex("tvg-logo\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+        fun supports(url: String): Boolean = safeHttpUri(url)?.path?.endsWith(".m3u", true) == true
+        fun isHls(url: String): Boolean = safeHttpUri(url)?.path?.endsWith(".m3u8", true) == true
+        private fun safeHttpUri(text: String): URI? = SubmittedUrlHistoryStore.validUrl(text)?.let { URI(it) }
+        private fun resolveHttpUrl(base: URI, text: String): String? = runCatching {
+            if (text.length > 8192) null else SubmittedUrlHistoryStore.validUrl(base.resolve(text.trim()).toString())
+        }.getOrNull()
+        private fun titleDelimiter(metadata: String): Int {
+            var quote: Char? = null
+            for ((index, character) in metadata.withIndex()) {
+                if (quote != null) { if (character == quote) quote = null }
+                else if (character == '\"' || character == '\'') quote = character
+                else if (character == ',') return index
+            }
+            return -1
+        }
+        fun parse(playlistText: String, playlistUrl: String): List<M3uCatalogItem> {
+            val base = safeHttpUri(playlistUrl) ?: return emptyList()
+            require(playlistText.toByteArray(Charsets.UTF_8).size <= MAX_PLAYLIST_BYTES) { "Playlist too large" }
+            require(!playlistText.lineSequence().any { it.trim().removePrefix("\uFEFF").startsWith("#EXT-X", true) }) { "HLS manifests are not catalogues" }
+            val entries = ArrayList<M3uCatalogItem>()
+            val seen = HashSet<String>()
+            var pendingTitle: String? = null
+            var pendingPoster: String? = null
+            for (raw in playlistText.lineSequence()) {
+                val line = raw.trim().removePrefix("\uFEFF")
+                if (line.startsWith("#EXTINF:", true)) {
+                    val metadata = line.substringAfter(':')
+                    val delimiter = titleDelimiter(metadata)
+                    pendingTitle = if (delimiter < 0) null else metadata.substring(delimiter + 1)
+                        .map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(240).ifBlank { null }
+                    pendingPoster = logoPattern.find(metadata)?.groupValues?.getOrNull(1)
+                    continue
+                }
+                if (line.isBlank() || line.startsWith('#')) continue
+                val video = resolveHttpUrl(base, line)
+                if (video != null && URI(video).path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT) in videoExtensions && seen.add(video)) {
+                    entries.add(M3uCatalogItem(pendingTitle ?: "Video "+(entries.size + 1), video,
+                        pendingPoster?.let { resolveHttpUrl(base, it) }))
+                }
+                pendingTitle = null; pendingPoster = null
+                if (entries.size >= MAX_ITEMS) break
+            }
+            return entries
+        }
+    }
+    suspend fun load(playlistUrl: String): List<M3uCatalogItem> = withContext(Dispatchers.IO) {
+        require(supports(playlistUrl)) { "A .m3u catalogue URL is required" }
+        try {
+            withTimeout(timeoutMillis) {
+                coroutineScope {
+                    val active = AtomicReference<HttpURLConnection?>()
+                    val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+                        try { awaitCancellation() } finally { runCatching { active.get()?.disconnect() } }
+                    }
+                    try {
+                        var current = URI(requireNotNull(SubmittedUrlHistoryStore.validUrl(playlistUrl)))
+                        var redirects = 0
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val connection = connectionFactory(current.toURL())
+                            active.set(connection)
+                            connection.connectTimeout = 10_000; connection.readTimeout = 10_000
+                            connection.instanceFollowRedirects = false; connection.useCaches = false
+                            connection.setRequestProperty("Accept", "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain")
+                            connection.setRequestProperty("User-Agent", "FilmHub/1.0 (Android)")
+                            try {
+                                currentCoroutineContext().ensureActive()
+                                val status = connection.responseCode
+                                if (status in listOf(301, 302, 303, 307, 308)) {
+                                    check(redirects++ < 5) { "Too many redirects" }
+                                    val next = resolveHttpUrl(current, connection.getHeaderField("Location") ?: throw IOException("Missing redirect"))
+                                        ?: throw IOException("Invalid redirect")
+                                    val uri = URI(next)
+                                    if (current.scheme.equals("https", true) && uri.scheme.equals("http", true)) throw IOException("Unsafe redirect")
+                                    current = uri
+                                    continue
+                                }
+                                if (status !in 200..299) throw IOException("Playlist unavailable (HTTP "+status+")")
+                                if (connection.contentLengthLong > MAX_PLAYLIST_BYTES) throw IOException("Playlist too large")
+                                val bytes = ByteArrayOutputStream()
+                                connection.inputStream.use { input ->
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        if (bytes.size() + count > MAX_PLAYLIST_BYTES) throw IOException("Playlist too large")
+                                        bytes.write(buffer, 0, count)
+                                    }
+                                }
+                                currentCoroutineContext().ensureActive()
+                                return@coroutineScope parse(bytes.toString("UTF-8"), current.toString())
+                            } finally { runCatching { connection.disconnect() } }
+                        }
+                        @Suppress("UNREACHABLE_CODE") emptyList<M3uCatalogItem>()
+                    } finally { cancellation.cancel(); runCatching { active.get()?.disconnect() } }
+                }
+            }
+        } catch (_: TimeoutCancellationException) { throw SocketTimeoutException("Playlist deadline exceeded") }
+    }
+}

@@ -1,0 +1,51 @@
+package com.yourname.app.ui.archive
+
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.graphics.Bitmap
+import androidx.recyclerview.widget.RecyclerView
+import com.yourname.app.data.archive.ArchiveEntry
+import com.yourname.app.databinding.ItemArchiveMyListBinding
+import kotlinx.coroutines.CoroutineScope
+
+internal class ArchiveMyListAdapter(
+    private val items: List<ArchiveEntry>,
+    scope: CoroutineScope,
+    loadThumbnail: suspend (String) -> Bitmap?,
+    private val onFocused: (ArchiveEntry) -> Unit,
+    private val onOpen: (ArchiveEntry) -> Unit
+) : RecyclerView.Adapter<ArchiveMyListAdapter.Holder>() {
+    class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
+    private val images = ArchiveCardImages<Holder>(scope, loadThumbnail) { it.binding.myListImage }
+    private var busy = false
+
+    fun setImagesEnabled(enabled: Boolean) = images.setEnabled(enabled)
+
+    fun setBusy(value: Boolean) {
+        if (busy == value) return
+        busy = value
+        notifyItemRangeChanged(0, itemCount)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
+        ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+    )
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val item = items[position]
+        images.bind(holder, item.identifier)
+        holder.binding.myListTitle.text = item.title
+        holder.itemView.contentDescription = item.title
+        holder.itemView.isEnabled = !busy
+        holder.itemView.setOnFocusChangeListener { _, focused -> if (focused) onFocused(item) }
+        holder.itemView.setOnClickListener { if (!busy) onOpen(item) }
+        holder.itemView.tag = item.identifier
+    }
+
+    override fun onViewAttachedToWindow(holder: Holder) = images.attach(holder)
+    override fun onViewDetachedFromWindow(holder: Holder) = images.detach(holder)
+    override fun onViewRecycled(holder: Holder) = images.recycle(holder)
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) = images.clear()
+
+    override fun getItemCount() = items.size
+}

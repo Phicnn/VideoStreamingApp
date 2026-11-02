@@ -1,10 +1,10 @@
 package com.yourname.app.scraper
 
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import java.net.URI
 
 data class ScrapedContent(
     val title: String,
@@ -14,25 +14,20 @@ data class ScrapedContent(
 
 class ContentScraper {
 
-    suspend fun scrapeMoviePage(targetUrl: String): ScrapedContent? = withContext(Dispatchers.IO) {
-        try {
-            val doc = Jsoup.connect(targetUrl)
-                .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .timeout(10000)
-                .get()
-
-            val content = parseMovieDocument(doc)
-            val title = doc.select("h1.film-title, h1.entry-title").text()
-            val embedUrl = content.embedUrl
-
-            Log.d("Scraper", "Bulunan Film: $title -> Embed: $embedUrl")
-
-            return@withContext content
-        } catch (e: Exception) {
-            Log.e("Scraper", "Hata oluştu: ${e.localizedMessage}")
-            return@withContext null
-        }
+    suspend fun scrapeMoviePage(targetUrl: String): ScrapedContent = withContext(Dispatchers.IO) {
+        val doc = Jsoup.connect(targetUrl)
+            .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .timeout(10000)
+            .get()
+        parseFetchedMovieDocument(doc)
     }
+}
+
+internal fun parseFetchedMovieDocument(doc: Document): ScrapedContent {
+    val content = parseMovieDocument(doc)
+    if (content.embedUrl.isBlank()) return content
+    val absolute = runCatching { URI(doc.baseUri()).resolve(content.embedUrl).toString() }.getOrDefault(content.embedUrl)
+    return content.copy(embedUrl = absolute)
 }
 
 internal fun parseMovieDocument(doc: Document): ScrapedContent {

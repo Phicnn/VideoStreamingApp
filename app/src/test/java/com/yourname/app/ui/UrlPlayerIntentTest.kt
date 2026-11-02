@@ -1,0 +1,32 @@
+package com.yourname.app.ui
+
+import android.view.View
+import com.yourname.app.R
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UrlPlayerIntentTest {
+    @Test fun streamIntentOnlyAcceptsValidatedHttpUrls() {
+        val context = RuntimeEnvironment.getApplication()
+        for (url in listOf("file:///video", "javascript:video", "https://user:secret@cdn.invalid/video")) assertNull(VideoPlayerActivity.streamIntent(context, url))
+        val intent = VideoPlayerActivity.streamIntent(context, "https://cdn.invalid/video.m3u8?q=1#x")!!
+        assertEquals(VideoPlayerActivity::class.java.name, intent.component?.className)
+        assertEquals("https://cdn.invalid/video.m3u8?q=1#x", intent.getStringExtra(intent.extras!!.keySet().single()))
+    }
+    @Test fun existingPlayerKeepsEpisodeControlsAndVisibleBackFinishes() {
+        val controller = Robolectric.buildActivity(VideoPlayerActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.btnNextEpisode).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.btnPrevEpisode).visibility)
+        activity.findViewById<View>(R.id.videoBack).performClick()
+        assertTrue(activity.isFinishing)
+        controller.pause().stop().destroy()
+    }
+}

@@ -5,6 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ContentScraperTest {
+    @Test fun fetchedRelativeEmbedUsesFinalDocumentBaseWhileRawParserIsCompatible() {
+        val doc = Jsoup.parse("<h1 class='film-title'>Film</h1><iframe class='embed-player' src='../embed/player'></iframe>", "https://redirect.invalid/new/path/page")
+        assertEquals("../embed/player", parseMovieDocument(doc).embedUrl)
+        assertEquals("https://redirect.invalid/new/embed/player", parseFetchedMovieDocument(doc).embedUrl)
+    }
 
     @Test
     fun primaryMarkupExtractsNormalizedTitleAndUrls() {

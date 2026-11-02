@@ -1,0 +1,163 @@
+package com.yourname.app.data.archive
+
+import android.graphics.Bitmap
+import android.os.Looper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ArchiveThumbnailLoaderTest {
+    @Test fun fixedHttpsRequestDecodesOffMainAndReusesMemoryCache() = runBlocking {
+        val bytes = png(32, 16)
+        val calls = AtomicInteger()
+        lateinit var connection: FakeConnection
+        val loader = ArchiveThumbnailLoader { url ->
+            assertEquals("https://archive.org/services/img/film_1", url.toExternalForm())
+            assertNotSame(Looper.getMainLooper().thread, Thread.currentThread())
+            calls.incrementAndGet()
+            FakeConnection(url, bytes).also { connection = it }
+        }
+        val bitmap = loader.load("film_1")!!
+        assertEquals(32, bitmap.width)
+        assertEquals(16, bitmap.height)
+        assertSame(bitmap, loader.load("film_1"))
+        assertEquals(1, calls.get())
+        assertEquals(5_000, connection.connectTimeout)
+        assertEquals(5_000, connection.readTimeout)
+        assertFalse(connection.instanceFollowRedirects)
+        assertTrue(connection.disconnected.get())
+    }
+
+    @Test fun invalidIdentifiersNeverOpenConnectionsAndRedirectErrorsKeepPlaceholder() = runBlocking {
+        var calls = 0
+        val invalid = ArchiveThumbnailLoader { error("Must not open $it") }
+        for (id in listOf("", "../escape", "https://example.com", "bad:id")) assertNull(invalid.load(id))
+        for (code in listOf(301, 302, 404, 500)) {
+            val loader = ArchiveThumbnailLoader { url ->
+                calls++
+                object : FakeConnection(url, byteArrayOf()) {
+                    override fun getResponseCode() = code
+                    override fun getInputStream(): InputStream = error("Must not read failed/redirected response")
+                }
+            }
+            assertNull(loader.load("film"))
+        }
+        assertEquals(4, calls)
+        assertNull(ArchiveThumbnailLoader { throw java.io.IOException("Offline") }.load("film"))
+    }
+
+    @Test fun advertisedAndStreamingByteLimitsAndMalformedImagesAreRejected() = runBlocking {
+        val oversized = ByteArray(512 * 1024 + 1)
+        val advertised = ArchiveThumbnailLoader { url -> object : FakeConnection(url, oversized) {
+            override fun getInputStream(): InputStream = error("Advertised oversized body must not be read")
+        } }
+        assertNull(advertised.load("film"))
+        val streaming = ArchiveThumbnailLoader { url -> object : FakeConnection(url, oversized) {
+            override fun getContentLengthLong() = -1L
+        } }
+        assertNull(streaming.load("film"))
+        assertNull(ArchiveThumbnailLoader { url -> FakeConnection(url, "not an image".toByteArray()) }.load("film"))
+    }
+
+    @Test fun largeImagesAreSampledWithinDecodedPixelBudget() {
+        val loader = ArchiveThumbnailLoader()
+        val bitmap = loader.decode(png(2048, 1024))!!
+        assertTrue(bitmap.width <= 512 && bitmap.height <= 512)
+        assertTrue(bitmap.allocationByteCount <= 512 * 512 * 4)
+        assertNull(loader.decode(ByteArray(512 * 1024 + 1)))
+    }
+
+    @Test fun cancellationDisconnectsAnInflightBlockingRead() = runBlocking {
+        withTimeout(5_000) {
+            val entered = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            lateinit var connection: FakeConnection
+            val loader = ArchiveThumbnailLoader { url -> object : FakeConnection(url, byteArrayOf()) {
+                override fun getInputStream() = object : InputStream() {
+                    override fun read(): Int = -1
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                        entered.complete(Unit)
+                        check(release.await(4, TimeUnit.SECONDS))
+                        return -1
+                    }
+                }
+                override fun disconnect() { super.disconnect(); release.countDown() }
+            }.also { connection = it } }
+            val job = launch { loader.load("film") }
+            entered.await()
+            job.cancelAndJoin()
+            assertTrue(connection.disconnected.get())
+        }
+    }
+
+    @Test fun onlyTwoConnectionsCanRunAtOnce() = runBlocking {
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val entered = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val loader = ArchiveThumbnailLoader { url -> object : FakeConnection(url, png(8, 8)) {
+            private val counted = AtomicBoolean()
+            override fun getResponseCode(): Int {
+                counted.set(true)
+                peak.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                return 200
+            }
+            override fun disconnect() {
+                if (counted.compareAndSet(true, false)) active.decrementAndGet()
+                super.disconnect()
+            }
+        } }
+        val jobs = (1..3).map { async(Dispatchers.Default) { loader.load("film$it") } }
+        withContext(Dispatchers.IO) {
+            try { assertTrue(entered.await(5, TimeUnit.SECONDS)); assertEquals(2, active.get()) }
+            finally { release.countDown() }
+        }
+        assertTrue(jobs.awaitAll().all { it != null })
+        assertTrue(peak.get() <= 2)
+    }
+
+    private open class FakeConnection(url: URL, private val bytes: ByteArray) : HttpURLConnection(url) {
+        val disconnected = AtomicBoolean()
+        override fun connect() = Unit
+        override fun usingProxy() = false
+        override fun disconnect() { disconnected.set(true) }
+        override fun getResponseCode() = 200
+        override fun getContentLengthLong() = bytes.size.toLong()
+        override fun getInputStream(): InputStream = ByteArrayInputStream(bytes)
+    }
+
+    private fun png(width: Int, height: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        return ByteArrayOutputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            bitmap.recycle()
+            output.toByteArray()
+        }
+    }
+}

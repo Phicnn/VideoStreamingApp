@@ -4,6 +4,10 @@ data class ArchiveEntry(val identifier: String, val title: String, val date: Str
 
 data class ArchivePage(val entries: List<ArchiveEntry>, val hasMore: Boolean)
 
+enum class ArchiveSort(val queryValue: String) {
+    POPULAR("downloads desc"), DATE_NEWEST("date desc"), DATE_OLDEST("date asc")
+}
+
 data class ArchiveVideo(val filename: String, val format: String, val size: Long, val lengthSeconds: Double?)
 
 enum class ArchiveAvailability { AVAILABLE, NO_MP4, RESTRICTED, OUTSIDE_COLLECTION }

@@ -1,6 +1,422 @@
-# Deferred validation and development handoff
+﻿# Deferred validation and development handoff
 
-Last updated: 2026-10-30. This is a record and future checklist, not an executed test report.
+Last updated: 2026-11-02. This is a record and future checklist, not an executed test report. Executed gates recorded here: `## LOCAL GATE — QA-007` (build/tests/lint) and `## DEVICE GATE — QA-008 / QA-009 / QA-010 / QA-011 / QA-012` (emulator).
+
+## Current result and remaining checks (2026-11-02)
+
+- Subsequent source-only increment **CLEANUP-001** removed six unused string declarations; Developer resource compilation PASS, independent QA/PO deferred. The full-suite/lint/APK/runtime results below predate that cleanup and were not rerun for it.
+- Latest recorded local gate after FOCUS-FIX-001: compile PASS, **209 tests / 28 classes / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 39 warnings**. A subsequent read-only review confirmed the existing test/lint XML and APK hash `F2D907E0955A59BB99B64A93929BB4977777CF4097CA002E76715D1A2A2AEE8D`; it did not execute new tests.
+- Latest runtime round: **QA-012 F1–F4 PASS**, closing the measured button-focus defect and synthetic-tablet offline Retry gap. QA-008 through QA-011 retain evidence for their own APKs/scopes; they are not fresh regression checks on the post-fix APK.
+- Final recorded PO decision: **ACCEPTED for the requested validation deliverable**, not release approval. The user stopped the session afterward; no new QA/device/APK work is authorized by this documentation update.
+- Still NOT RUN/unverified: physical TV/remote and audible sound; clean-state install/upgrade; tablet rotation; process death beyond one force-stop; `+15 s` and D-pad seek on the fixed APK; offline Details entered from catalogue; TalkBack/large font; live Tilvids/M3U provider playback and redirect/codec/failure matrix; 4xx/5xx/cooldown/soak. DASH is currently unsupported (no DASH dependency), not a promised playback capability awaiting a PASS. Per-feature cases without later explicit evidence remain deferred.
+- The tablet evidence uses a phone emulator with `wm size/density` overrides, not independent tablet hardware. Original API30 connectivity root cause remains unproven, although later Archive access succeeded.
+- Source is uncommitted; reports/APK under `app/build/` are Git-ignored. A checkpoint commit would identify source, but would not by itself retain those artifacts or prove a reproducible build.
+
+The sections below are chronological evidence. Earlier NOT RUN/BLOCKED, pause and artifact statements apply to their named round; they do not override this current summary or erase remaining checks.
+
+## CLEANUP-001 — unused resource declarations (2026-11-02)
+
+User requested removal of unnecessary folders/files/code. Analyst used the existing lint report and reference tracing; Developer independently confirmed feasibility and removed only `archive_favorite_remove_description`, `archive_open_source`, `archive_source_opened`, `archive_collection`, `archive_year_hint`, `archive_more` from `app/src/main/res/values/archive_strings.xml`. No other file/folder was proven safe to delete; evidence folders, caches, local configuration, historical docs and staged/unstaged work were preserved. No Git index operations.
+
+Checks: no remaining source/test/resource references or dynamic `getIdentifier` callers; XML parse PASS. Developer ran `./gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:processDebugResources` with process-only JDK17/SDK settings and scoped host access: **BUILD SUCCESSFUL**,12 actionable tasks (5 executed,7 up-to-date). Existing SDK XML-version warning did not prevent resource compilation. Analyst's earlier lint attempt could not configure the SDK; it produced no fresh lint evidence, so the existing report was used only to nominate candidates.
+
+NOT RUN: unit suite/lint rerun (resource-only deletion, no behaviour change), new APK/device/runtime verification (paused), independent Tester/PO (paused). QA rounds0; no new PO decision. Existing APK/runtime/PO acceptance predates this cleanup; do not describe it as validation of the changed resource set.
+
+## LOCAL GATE — QA-007 (2026-11-02)
+
+The user explicitly ordered one Tester+PO round and asked for the unexecuted checks to be recorded here. Authorized scope was the **local verification gate only**: compile, full unit suite, lint. APK assembly/install, emulator/device, connected tests, live provider/network and physical input/audio were NOT authorized.
+
+Executed by a fresh Tester (`QA-007`), then re-verified independently by root and by PO from the artifacts:
+
+| Check | Result |
+| --- | --- |
+| `:app:compileDebugKotlin` | PASS — first run reported UP-TO-DATE, re-ran with `--rerun-tasks` (`31 actionable tasks: 31 executed`) |
+| `:app:testDebugUnitTest` | **209 tests / 28 classes / 0 failures / 0 errors / 0 skipped**, fresh XML at 2026-11-02 13:28:24 |
+| `:app:lintDebug` | **0 errors / 41 warnings** — Overdraw 7, HardcodedText 6, UnusedResources 6, Autofill 4, GradleDependency 4, DisableBaselineAlignment 4, ContentDescription 3. No baseline file, no `lint {}` block, no `tools:ignore` |
+| Hidden coverage | 0 `@Ignore` / `@Disabled` / `assume*` under `app/src/test` |
+| Tree integrity | `git status --porcelain=v1` = 83 entries before and after; no source/doc file written by the Tester |
+
+Evidence: `app/build/test-results/testDebugUnitTest/*.xml`, `app/build/reports/lint-results-debug.{xml,txt,html}`, `app/build/qa007-gradle.log`, `app/build/qa007-gradle2.log`.
+
+**Environment caveat (not a product defect):** the literal command cannot run under the current file sandbox — `~/.gradle/wrapper/dists/.../gradle-8.2.1-bin.zip.lck`, `~/.robolectric-download-lock` and `~/.android/analytics.settings` are denied; root reproduced the wrapper-lock denial with `gradlew.bat --version`. The Tester ran the same Gradle 8.2.1 tasks with `GRADLE_USER_HOME` and `-Duser.home` redirected to `%TEMP%`. Without the second redirect, 185/209 tests failed with only that lock error. Byte-identical reproducibility on the normal profile is unproven and must be recorded as an environment limit when reusing this PASS.
+
+**What the PASS does not mean:** nothing about TV/phone/tablet runtime, native Media3 decode/audio/seek, live providers, physical input, installability or APK identity. The worktree carries 83 uncommitted entries on top of `e23e682`, so this evidence is not tied to a commit and cannot be reproduced from `e23e682`.
+
+### Historical not-run scenarios at QA-007, per increment
+
+Every row below was NOT RUN in QA-007 for the same two reasons — (a) only the local gate was authorized, (b) APK/device work was paused at that time. Later authorization and QA-008–QA-012 supersede only the scenarios explicitly executed in those rounds. Use the current remaining-check list above for today's status; this table is preserved as historical evidence.
+
+| Increment | NOT RUN scenarios and reason |
+| --- | --- |
+| TILVIDS-001 | live Tilvids API/HLS/MP4 fetch, native playback, TV paging/arrow — no network or device authorized |
+| M3U-CATALOG-001 | real playlist fetch, codec/container support, live redirect chain — no network authorized |
+| SOURCE-RESULTS-003 | real site resolution, IME/Back, process recreation — no device authorized |
+| URL-ENTRY-002 | real IME/Back/PiP, physical keyboard, provider decode — no device authorized |
+| SOURCE-MANAGE-001 | disk process restart, physical input, dialog appearance — no device authorized |
+| DETAILS-COVER-001 | live artwork service, real device rendering, screenshots — no network/device authorized |
+| MYLIST-SEARCH-001 | physical keyboard, TV D-pad, real process recreation — no device authorized |
+| CONTINUE-HIDE-001 | process-kill persistence, native playback, physical inputs — no device authorized |
+| DETAILS-ACTIONS-001 | physical device appearance and D-pad order — no device authorized |
+| CATALOG-TV-003 | real TV layout/contrast, physical remote paging — no device authorized |
+| ARCHIVE-FILTER-UI-002 / FILTER-001 | device rendering; live provider year/sort behaviour — no device/network authorized |
+| MYLIST-002 | device/TV focus, process death — no device authorized; first-layout race suspicion still unproven |
+| ARTWORK-001 | live thumbnail endpoints, redirects, device rendering — no network/device authorized |
+| FAVORITES-001 | Room disk reopen, process restart, physical inputs — no device authorized |
+| RESUME-001..004 | native playback/seek, rotation, real DB reopen, process death — no device authorized |
+| ENV-TV-NET-001 | BLOCKED — original connectivity root cause remains unproven |
+| BUILD / APK | assembly, install, connected/instrumented tests — not authorized this round |
+
+### Corrections to earlier text in this record
+
+- `ArchiveMyListActivityTest.kt:145` is cited below (FAVORITES-001) as an open failing assertion. In the worktree, line 145 is `recreated.pause().stop().destroy()`; the Remove-button test `recreationRestoresFocusedRemoveActionByStableIdentity` exists only in the staged Git index (file is `AM`; 19 `@Test` in the worktree vs 7 in the staged blob). The poster contract (MYLIST-002) supersedes it.
+- MYLIST-002 `LIST-01` says the card carries no visible name. `res/layout/item_archive_my_list.xml:3` and `ArchiveMyListAdapter.kt:37` render a visible title, exactly as the later CATALOG-TV-003 `TV-UI-04` entry states.
+- The 2026-10-30 "40 tests" result further below is **not** the latest result; QA-007 supersedes it for the local gate. Accumulated worktree coverage is now 209 tests across 28 classes.
+
+## DEVICE GATE — QA-008 (2026-11-02, API30 TV emulator)
+
+The user authorized device access and APK generation. Root built the debug APK, installed it on `Television_720p_API_30` (`emulator-5554`, "AOSP TV on x86") and executed the device checks. **This phase was root-executed, not an independent Tester**, so it is evidence, not independent QA acceptance.
+
+Artifact: `app/build/outputs/apk/debug/app-debug.apk`, SHA256 `E0F857EDA114DBE42931607F1C30F5C3723C4C78A62F1C28D146BEED42B77740`, 9,470,838 bytes, from `:app:assembleDebug` (BUILD SUCCESSFUL, 36 tasks). A copy of the previous `0CF877…7059` artifact was attempted as `app-debug-prequa008.apk`, but Gradle's packaging task removed it during the rebuild, so **that older artifact is no longer recoverable** — only its recorded hash remains.
+
+**Artifact-identity trap found and corrected:** the first `adb install -r` did not take effect — `lastUpdateTime` remained at an older timestamp and the installed `base.apk` was 10,797,050 bytes. Every observation from that attempt was discarded and the whole matrix re-run after `lastUpdateTime` matched the install (`2026-11-02 10:44:23 GMT`). Installed `base.apk` bytes differ from the built APK because the platform re-packages on install, so **hash equality is not a valid identity check** on this API level; use `lastUpdateTime` plus a fresh build.
+
+Executed and observed (screenshots/XML in `app/build/qa008/`):
+
+| Check | Observed |
+| --- | --- |
+| Install + cold launch | Home: nav (Ana Sayfa/Filmler/Diziler/Listem), FilmHub, URL ile oynat, Archive action, demo catalogue |
+| Live Archive catalogue | "20 film", real titles and years, real thumbnails, collapsed TV filter panel, glass down-arrow |
+| Details | Title/year/duration `51:57`, Devam et + Baştan başlat + Listeme ekle in one TV row, "MP4 bulundu" |
+| Native playback | Real moving frames from the film; overlay shows `01:34 · 51:58` and "Oynatılıyor" |
+| Controls hide/recover | Overlay auto-hides while playing; DPAD_CENTER restores it |
+| D-pad pause | DPAD_CENTER on the control row paused playback; status changed to "Duraklatıldı" |
+| Back | Player → same Details screen; catalogue state retained |
+| Persistence | Room files on device (`video_app_database`, `-shm`, `-wal`); playback resumed from saved position |
+
+NOT RUN in this round:
+
+- Phone and tablet form factors — no second emulator was started.
+- Audible audio and physical hardware.
+- D-pad path to the top `Ekranı doldur` control: UP moved surface → seekbar, and top-row focus was not reached before the round ended; a direct touch at the button did not toggle it either. **INCONCLUSIVE, not a proven defect** — needs a paused-state step-by-step D-pad trace plus a phone touch check.
+- Media error/Retry, offline recovery, rotation, process death, clean-state install.
+- Measurement limit: `uiautomator dump` reports "could not get idle state" during active playback; use immediate `screencap` instead of XML while playing.
+
+## DEVICE GATE — QA-009 (2026-11-02, API30 TV, independent Tester)
+
+Fresh independent Tester (not root) on `emulator-5554` (AOSP TV on x86, 1280x720), same verified APK `E0F857…7740` (`lastUpdateTime 2026-11-02 10:44:23 GMT`). Evidence: `app/build/qa009/` (72 files).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| S1 | PASS | Catalogue `20 film`; `Sex Madness` / `51:57`; frames differ 6 s apart; overlay `01:00 → 01:04 / 51:58` |
+| S2 | PASS with caveat | `CENTER → UP×3 → CENTER` flips the top button to `Oranı koru` and crops to full width (2/2); restored to FIT. **Focus is never drawn** on the chrome buttons |
+| S3 | PASS | `svc wifi disable` → player shows `Ağ isteği tamamlanamadı…` + `Yeniden dene`; network restored → Retry → real playback; wifi restoration verified |
+| S4 | PASS | Killed at 02:16; after `force-stop` + relaunch overlay read **02:23 / 00:00 before the stream was ready** (stored position), then played on from 02:41; `Devam et` offered |
+| S5 | PASS | Player → same Details → catalogue still `20 film`, no empty/error state |
+
+Findings:
+
+1. **No visible focus on the player chrome buttons** (medium, TV accessibility). `activity_archive_player.xml:15,21,33` combine `android:background="@drawable/catalog_card_background"` with `android:backgroundTint="@null"`; the latter does not remove the AppCompat tint, so the drawable's focused stroke never renders and `Geri` / `Ekranı doldur` / `Retry` look identical focused or not. Root re-read the layout and confirmed the attributes. The navigation logic itself is correct (`ArchivePlayerActivity.kt:78-79` wires `nextFocusUpId`); only the visual state is missing. **Not yet fixed — no code authorization in this round.**
+2. Details screen with the network off replaces title/duration/progress with an error message plus Retry (observed while preparing S3); its Retry recovered correctly. Whether dropping metadata below the actions on an offline Details is acceptable product behaviour is a PO judgement, not a proven defect.
+
+Limits: player screens produce no UI XML (`could not get idle state`), so S2 is screenshot-only; the adb server restarted mid-round and dropped 3 key presses (renamed `*_nokey`); `svc data disable` is a no-op on this image (no telephony service); ICMP ping is blocked, so connectivity was proven with `dumpsys connectivity` plus successful app fetches.
+
+## DEVICE GATE — QA-010 (2026-11-02, Pixel 8a API35 phone + emulated tablet)
+
+Independent Tester, same APK `E0F857…7740` (installed `lastUpdateTime 2026-11-02 14:03:08`). Evidence: `app/build/qa010/` (36 files).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| P1 | PASS | Bottom navigation with 4 items, 2-column grid; Archive `20 film`; search `Chaplin` → `10 film`; Clear → `20 film` |
+| P2 | PASS | Playback `00:17 → 00:31` with changing frames; the top-right resize **is touch-activatable on phone** (`Ekranı doldur` ↔ `Oranı koru`, cropped), then back to FIT |
+| P3 | PASS | Landscape kept position (`01:12`), portrait returned `01:23` not `00:00`; seek-bar touch to `25:59`; rotation settings restored and verified |
+| P4 | PASS | Back → same Details with `Devam et` (progress saved) → catalogue still `20 film` |
+| P5 | PASS | `1600x2560 @320`: navigation rail replaces the bottom bar, 4 columns in home and catalogue; `wm size`/`wm density` reset verified |
+
+Risks: the position readout stays stale for ~10 s after each rotation re-buffer; fill mode resets to FIT on rotation (behaviour never specified); an estimated-coordinate tap on the `+15 s` button did not seek, so that single control is UNPROVEN, not failed.
+
+Not covered here: tablet details/playback/resize/navigation and phone offline/error-retry. QA-011 later covered the tablet flow and the phone retry; tablet offline/error-retry was NOT RUN at that point and was closed by **QA-012** (F3).
+
+## DEVICE GATE — QA-011 (2026-11-02, TV + phone + tablet, independent Tester)
+
+Closed two of the three gaps a PO review named — tablet offline/error-retry was NOT RUN in this round and was closed later by QA-012 (F3). Identity gate ran before any evidence: TV `lastUpdateTime 2026-11-02 10:44:23`, phone `14:03:08` — both on APK `E0F857…7740`. Evidence: `app/build/qa011/` (`QA011_NOTES.md` plus ~80 screenshots/XML).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| T1 | PASS | TV search by D-pad only: `20 film` → `Ara / Filtreler` expands (grid 570→313 px) → `input text Chaplin` + ENTER → **`10 film`**, panel auto-collapses; re-expand + Clear by D-pad → `20 film`; draft text survives re-expansion; focus returns to the toggle |
+| T2 | Retry PASS / **focus visibility FAIL** | Offline error surfaced; D-pad routing is exactly as declared (LEFT→`Geri`, RIGHT→`Ekranı doldur`, DOWN→`Yeniden dene`, UP→resize). A pixel diff shows the focused button differs by only **176 px of corner antialiasing** with identical bounding boxes, so the focused control cannot be identified visually. After wifi restore, D-pad Retry played real frames (`13:46 · 1:31:45`) |
+| H1 | PASS | Phone offline error shown, both wifi and cellular disabled (a cellular agent remained with `svc wifi disable` alone), restored to active network 104, touch Retry → real playback (`11:58 · 1:17:26`) |
+| B1 | PASS | `1600x2560@320` on the phone device: navigation rail, 4 columns, Archive `20 film`, search `10 film`, Details, playback `12:13 · 1:17:26`, touch resize → `Oranı koru` (video band 744–1936 → 608–2192), Back → same Details → catalogue with the search preserved; `wm size`/`wm density` reset verified |
+
+Notes and limits: offline Details is metadata-gated, so T2 reached the player through the app's own "İzlemeye devam et" rail — disclosed, not asserted as the only path. TV home leaves one unexplained unmarked focus step (`t1_01`, unscored). `uiautomator dump` still fails on a playing player (screencap used). Network and display overrides restored and re-verified on both devices (`airplane_mode_on=0`, `wifi_on=1`).
+
+**The focus-visibility defect is reproduced with measurement and is broader than the player:** QA-011's own frames show the same ring-less rendering on the focused Home `Archive aç` (`t1_03`) and catalogue `Ara / Filtreler` (`t1_07`). `@drawable/catalog_card_background` *does* define a 3dp white focused stroke, so the cause is the AppCompat Button tint overriding the drawable: `android:backgroundTint="@null"` appears in 22 places across layouts and styles, and the drawable is referenced from 13 files. A player-only patch would not fix TV navigation.
+
+Remaining NOT RUN after this round: tablet rotation; physical TV/remote and audible audio; clean install/upgrade; abrupt process death; `+15 s` and D-pad seek on this APK; offline Details entered from the catalogue (metadata-gated); TalkBack and large font; live Tilvids/M3U/DASH providers; 4xx/5xx/cooldown/soak.
+
+## FOCUS-FIX-001 — button focused state (2026-11-02)
+
+Root cause confirmed by Developer from the dependency sources, not by guesswork: under `Theme.Material3.DayNight.NoActionBar` with material 1.11.0 a `<Button>` inflates as **`MaterialButton`**. `MaterialButtonHelper.loadFromAttributes()` sees a custom `android:background`, calls `setBackgroundOverwritten()`, and forwards its own `backgroundTint` from `Widget.Material3.Button` (`@color/m3_button_background_color_selector` → `?attr/colorPrimary` = `app_primary` red) into `AppCompatButton.setSupportBackgroundTintList()`. AppCompat then applies **one PorterDuff `SRC_IN` colour filter over the whole selector**, which is not state-aware — solid *and* stroke go flat red, which is exactly the measured 176 px corner-antialiasing difference. `android:backgroundTint="@null"` cannot clear it because `MaterialButton` reads the **app-namespace** attribute, and `Widget.Material3.Button` never sets the framework one.
+
+Fix (Developer): new style `CatalogCardButton` (`values/catalog_button_styles.xml`) clearing both namespaces, applied to the 20 drawable-backed `Button`s across `activity_archive_player`, `catalog_home_content`, `activity_archive_catalog`, `activity_archive_details`, `activity_archive_my_list`, `activity_catalog_details` (+ television / w600dp / w600dp-television variants) and `activity_main`; `catalog_navigation_styles.xml` also clears the app namespace; the inert inline `android:backgroundTint="@null"` attributes were removed. No test, Gradle, string, logic or navigation file was touched.
+
+Accepted trade-off, stated up front: those buttons change from accent red to their authored dark surface on every form factor. The design already authors red-with-white-stroke for primary actions (`archive_apply_background`, `archive_action_primary`) and dark-with-white-stroke for card controls, so the authored selectors are now what renders.
+
+Root verification after the fix: `:app:compileDebugKotlin` PASS, **209 tests / 28 classes / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 39 warnings** (two fewer than the 41 before the change). New artifact `F2D907E0955A59BB99B64A93929BB4977777CF4097CA002E76715D1A2A2AEE8D` (14:48:04) installed on both emulators with verified identity (TV `lastUpdateTime 11:48:09` GMT, phone `14:48:10`).
+
+Status: **verified closed by QA-012** — the measured stroke and deltas are in the QA-012 section.
+
+## DEVICE GATE — QA-012 (2026-11-02, focus-fix verification + tablet retry)
+
+Fresh independent Tester on both devices, identity-gated before evidence (TV `lastUpdateTime 11:48:09` GMT, phone `14:48:10`) on the post-fix APK `F2D907…AE8D`. Evidence: `app/build/qa012/` (143 files, `QA-012-evidence.md`).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| F1 | PASS | The 3dp focused stroke now renders on Home `Archive aç`, catalogue `Ara / Filtreler` and Details `Baştan başlat`: exactly **4 px at 213 dpi**, pure `#FFFFFF`, all four edges. Deltas 26,585 px / 10,883 px / 12,441 px — against the pre-fix control value of ~176 px of corner antialiasing. Fill is `#292039` (authored dark violet), no longer accent red; text stays legible |
+| F2 | PASS | Player `Geri` 6,065 px and `Ekranı doldur` 9,535 px deltas with the ring visible; crop 936 → 1248 px and back to 936 px; label toggles `Ekranı doldur` ↔ `Oranı koru` within 150 ms |
+| F3 | PASS | The missing tablet cell: `1600x2560@320`, network off → localized error + `Yeniden dene` → network restored/VALIDATED → Retry → real playback; `wm` reset verified and the phone layout returned |
+| F4 | PASS | Catalogue still `20 film`, playback still starts, every labelled button remains visible and legible |
+
+**Measurement lesson worth keeping:** the Tester first reported that player D-pad navigation was broken and the resize label never changed, then retracted both after re-measuring. The seek bar holds focus as soon as the controls are revealed, so `LEFT`/`RIGHT` **seek** instead of moving focus; traversal needs `UP`/`DOWN`. With proper probes, `UP×4` reaches `Ekranı doldur`, and the offline error screen reproduces `LEFT→Geri / RIGHT→Ekranı doldur / DOWN→Yeniden dene` exactly as QA-011 recorded. Future player-input work should start from this knowledge rather than re-deriving it.
+
+QA-012 NOT RUN (reasons: physical hardware and audio unavailable; a single force-stop cycle was run; the provider matrix is outside this round) — physical TV/remote and audible audio; clean-state install/upgrade; tablet rotation; abrupt process death beyond one force-stop; `+15 s` and D-pad seek on the fixed APK; offline Details entered from the catalogue (metadata-gated); TalkBack and large-font; live Tilvids/M3U/DASH providers; 4xx/5xx/cooldown/soak.
+
+## TILVIDS-001 — PeerTube source adapter
+
+2026-11-02 user reports https://tilvids.com/ notloading. Root read homepage (PeerTube JavaScriptrequired), public listAPI `api/v1/videos?count=2&sort=-publishedAt` HTTP200,total3183, and one public non-live UUID detail with files1/playlists1 (no video downloaded). Current HTML parser only known iframe selectors, so lack of provider support explains absence of results; this is not a proven emulator outage. Primary API reference: [PeerTube](https://docs.joinpeertube.org/api-rest-reference.html). Analyst reviewed; Developer verified feasibility and implemented fixed TilvidsRepository, UUID/title adapter, provider Results mode, user-driven paging/arrow, fresh selected detail/play and error/cooldown/focus handling. Existing staged/unstaged M3u/HTML/Archive work/index preserved. Tester/PO/APK/device paused. Root's scoped live diagnosis is not independent QA or native playback proof.
+
+Developer offline `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest` with `--tests` scoped TilvidsRepositoryTest8 / SourceResultsActivityTest18 / UrlEntryActivityTest6 / M3uCatalogRepositoryTest7 / ContentScraperTest12 / StreamResolverTest3 / SubmittedUrlHistoryStoreTest4 / UrlPlayerIntentTest2. Initialcompile PASS, **59/60 PASS**; one strict Results recreation focus failure while selected card disabled for detail lookup. Corrected pending-restore capture before disabling; sameUUID assertion retained. Affected `:app:testDebugUnitTest --tests 'com.yourname.app.ui.SourceResultsActivityTest'` **18/18 PASS**, combined **60 distinct passing tests**. Latest XML onlyResults18. Diffcheck PASS. Fixtures cover route/URI/privacy/stream choice/error/cancel/bytes/timeout/cooldown/pages/cap, user-only paging, explicit tap/fresh detail, duplicate/stale guards/return/recreation and existingproviders; no further live calls. .m3u/API reachability is not codec/native/physicalTV proof. No QA/PO/APK/commit/push/index operations.
+
+- TIL-01: Fixed trusted Tilvids HTTPS root detection and list API; no arbitrary PeerTube host discovery. Bounded pages/cards, truthful empty/error/Retry/cap and actual title/id cards with fallback art.
+- TIL-02: Explicit selected UUID fetches fresh public video detail, chooses safe HLS/MP4 address and opens player; no HTML/WebView/autoplay, stream persistence or auth/password/private access bypass.
+- TIL-03: HTTP(S)/host/no-userinfo validation, byte/deadline/cancel bounds, stale/duplicate/navigation guards, failure/cooldown semantics; no changes to M3u/HLS/HTML/Archive paths.
+- TIL-04: Fixture parser/request/routing/lifecycle tests and compile; actual video decoding, physicalTV/touch and long/live/provider failure matrix deferred. Root probes above establish reachability only.
+
+## M3U-CATALOG-001 — User-supplied M3U catalogue integration
+
+2026-11-02 user supplied `C:/Users/berkay.kivrak/Downloads/M3uCatalogRepository.kt`, explicitly requesting M3U video reading/integration. Analyst reviewed attachment/current source routing/Media3 dependencies; Developer verified feasibility and integrated an adapted application copy, new M3uCatalogAdapter/card grid, SourceResults playlist/HLS mode and focused tests. Original Downloads file unchanged. User-staged and unstaged changes/index preserved; no staging/index commands. Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.M3uCatalogRepositoryTest' --tests 'com.yourname.app.ui.SourceResultsActivityTest' --tests 'com.yourname.app.ui.UrlEntryActivityTest' --tests 'com.yourname.app.scraper.ContentScraperTest' --tests 'com.yourname.app.scraper.StreamResolverTest' --tests 'com.yourname.app.data.archive.SubmittedUrlHistoryStoreTest' --tests 'com.yourname.app.ui.UrlPlayerIntentTest'`: BUILD SUCCESSFUL **47/47 PASS**,0 failures/errors (7+13+6+12+3+4+2), first invocation/no retries. Diffcheck PASS. Fake HTTP tests cover redirects/finalbase/HTTPerror/2MiB/30s deadline/cancellation; parser quotes/BOM/dedup/2000 bound and direct routing/noautoplay/noresolver/focus lifecycle/TVtargets regressions covered. No actual playlist/provider/codec/physical input proof, no independent QA/PO/APK/commit/push. .mpd excluded due missing DASH module; tvg-logo parsed but not fetched. Uploaded code's automatic redirects and original pre-dedup cap were bounded/corrected for integration.
+
+- M3U-01: Typed .m3u URL goes through existing history/source-results, loads bounded list, shows image-placeholder+title cards; click sends selected direct stream to player without iframe/WebView resolution. No autoplay or stream-URL persistence/history/logs. Archive and HTML routes preserved.
+- M3U-02: User parser retained with fixes: EXTINF commas outside quotes, BOM/comments/CRLF, fallback titles, safe HTTP(S)/no-userinfo validation, relative URL final redirect base, dedup before2000 cap,2MiB response bound. Existing HLS .m3u8 entries treated as one stream, not individual segments. Current player has no DASH module, so .mpd excluded from playable catalogue rather than falsely promising playback.
+- M3U-03: Finite validated redirects/no HTTPS downgrade, bounded timeouts, cancellation disconnect, truthful HTTP/empty/errorRetry/list-cap states. tvg-logo can parse but arbitrary logos not fetched in this increment; every card retains artwork fallback.
+- M3U-04: Results RecyclerView/focus/scroll/return/recreation remain bounded and never replay automatically; stale/duplicate callbacks rejected. Standalone .m3u8 may be a single native HLS result, never an M3U catalogue.
+- M3U-05: Pure parser/fake-HTTP/Results direct-routing/regression tests and compile only; actual codec/container/provider/network/native/physical-input validation deferred. No DRM/header/cookie bypass, schema or dependency change.
+
+## SOURCE-RESULTS-003 — URL to source/results before playback
+
+2026-11-02 user clarified typed siteURL should open common source/results flow, not immediate player. Analyst traced current parser: one candidate from specific iframe selectors, no site-wide crawling. Developer verified feasibility and implemented non-exported SourceResults screen for non-Archive pages, Main dispatch cleanup, separate empty/error/Retry, explicit result playback and final-document relative embed normalization. Actual Archive canonical URL retains real provider catalogue. Existing uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.UrlEntryActivityTest' --tests 'com.yourname.app.ui.SourceResultsActivityTest' --tests 'com.yourname.app.scraper.ContentScraperTest' --tests 'com.yourname.app.scraper.StreamResolverTest' --tests 'com.yourname.app.data.archive.SubmittedUrlHistoryStoreTest' --tests 'com.yourname.app.ui.UrlPlayerIntentTest'`: BUILD SUCCESSFUL **34/34 PASS**. Root integration corrections retained launching guard through pause/resume without stop, and normalized relative embeds against final fetched Document.baseUri; raw selector behavior unchanged. Affected results8/parser12 rerun **20/20 PASS**, combined **35 distinct passing tests across runs** (latest XML onlyaffected20), diffcheck PASS. Tests cover no Main network/player, result tap/empty/failure/Retry/cancel/stale/recreation/return/duplicate guard/relative URLs and existing history/resolver/player paths. One supported iframe candidate only; no catalogue crawl, direct-stream expansion, actual provider/network/physical decoding/input proof. Cancelled blocking fetch retains10s timeout. QA rounds0, PO deferred; no APK/commit/push.
+
+- RESULT-01: Main saves submitted history and routes; no scrape/resolver/directplayer there. Supported Archive keeps catalogue and source save-error handling. History Load remains field-only.
+- RESULT-02: Generic results screen owns source/title/pagefetch/loading; one valid existing-parser candidate or honest unsupported/empty message, networkerror+Retry and visible/systemBack. No invented movies or broad site compatibility.
+- RESULT-03: Player only after explicit candidate click and successful resolver result. Exactly-once/duplicate/stale/lifecycle guards; stop cancels work, recreation/return never auto-resolves/plays. Retry distinguishes page failure versus resolver failure.
+- RESULT-04: Validated HTTP(S) source/embed, safe relative URL resolution if included; source display hides query/fragment values, no resolved streams persisted/logged. Artwork fallback+48dp target, compact TV layout; existing Archive/favorite/progress data untouched.
+- RESULT-05: Focused Main routing, results/empty/error/Retry/cancel/latecallback/recreation/return and existing scraper/resolver/history/player tests. Actual provider/network/native/physicalinput validation deferred. No crawler/direct-stream/provider expansion.
+
+## URL-ENTRY-002 — Entry/history UI and Back/playback separation
+
+2026-11-02 user reports URL screen cannot exit and confusing10s controls; requests submitted URLs below with Load/Delete and redesigned UI. Analyst confirmed Main had no explicit Back interception, IME first-Back is plausible but unproven. Developer verified feasibility and separated entry/history from actual playback, implemented visible/systemBack cancellation, private SubmittedUrlHistoryStore+adapter, cancellable resolver, validated VideoPlayer handoff/Back/seek labels and removed scraper title/embed logging. Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.SubmittedUrlHistoryStoreTest' --tests 'com.yourname.app.ui.UrlEntryActivityTest' --tests 'com.yourname.app.scraper.StreamResolverTest' --tests 'com.yourname.app.ui.UrlPlayerIntentTest' --tests 'com.yourname.app.ui.catalog.CatalogActivitiesTest' --tests 'com.yourname.app.data.archive.ArchiveSourceStoreTest'`. Initial compilation stale renamed guard corrected before execution; scoped **33/33 PASS** (4+6+3+2+12+6). Narrow Main6 rerun PASS after canceled/restored-status correction; final single duplicate-handoff test PASS after pause/resume busy protection. Latest XML may contain only the final test, not all33. Diffcheck PASS. Original physical exit cause not proven; actual IME/Back/PiP/provider decoding/network NOT RUN. Blocking Jsoup cancel may wait existing10s timeout; stale-result generation guard prevents navigation. Independent QA rounds0, PO deferred; no APK/commit/push.
+
+- URL-01: Main URL entry/history only, visible Back and normal Back exit; pending scrape/resolver invalidated/canceled on exit/stop, no late playback navigation. Remove inline transport controls; actual playback via separate existing player with validated HTTP(S) stream intent and visible Back/clear seek labels.
+- URL-02: Private bounded10 deduplicated submitted-page URL history, HTTP(S)/host validation, no userinfo credentials; legitimate query/fragment accepted. Never save resolved stream URLs/cookies or log sensitive URLs. No Room/history schema reuse or modification of Archive progress/favorites/hidden/source preference by deletion.
+- URL-03: History Load populates field ONLY and communicates explicit open action; Delete only removes that entry. Clear empty/error/Retry, duplicate action guards, compact/TV48targets and appropriate focus after deletion/recreation. No autoplay on open/recreation.
+- URL-04: Existing Archive routing/source save errors preserved; history write failure visible, no false persistence success. Unsupported websites remain unsupported; no generic scraper/DRM expansion.
+- URL-05: Resolver timeout/cancel/exactly-once callback and WebView cleanup, generation/lifecycle guards; legacy player intent/error boundaries preserved. Fake store/UI/resolver/player tests; real IME/physicalBack/decoding/network site compatibility deferred.
+
+## SOURCE-MANAGE-001 — Remove/re-add Archive shortcut
+
+2026-11-02 user selected source management. Analyst traced single canonical `archive_source/last_source` preference, Home's unconditional save and Main's explicit URL save. Developer verified feasibility and implemented shared-header48dp manage icon/dialog, explicit Add/Remove/errorRetry, strict preference results, conditional Home add and Main failure handling. Existing uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer offline `:app:compileDebugKotlin :app:testDebugUnitTest` scoped to ArchiveSourceStoreTest / CatalogActivitiesTest / ArchiveContinueHomeTest / ArchiveSourceManagementTest. Production compilation PASS; initial unit compilation test helper visibility corrected before any test ran. First executed **31/32 PASS** (store6,catalog12,Continue9,management4/5). One management fixture measured label before queued dismissal listener; drained callback without relaxing label assertion. Affected management rerun **5/5 PASS**; combined **32 distinct passing tests across runs**, not a fresh complete suite. Latest XML contains management5 only. Diffcheck PASS. Storage/canonical/wrong-type/preservation/no-silent-readd/failure and management/open/cancel/label/focus checks covered; actual disk process-restart/physical input/new dialog appearance NOT RUN. No independent QA/PO/APK/commit/push.
+
+- SOURCE-01: Accessible compact management entry for phone/tablet/TV shows saved/absent canonical Archive shortcut and explicit Remove/Addagain. Removal deletes only preferencekey, never progress/favorites/hidden/Room data; shortcut removal is not playback access revocation.
+- SOURCE-02: Opening management, cancel/return, Home refresh and opening already-saved catalogue never write/re-add. Explicit Home Archiveekle and management Add save only canonicalURL. Home labels update correctly.
+- SOURCE-03: Add/remove commit failure visible; no false success or navigation on failedadd. Invalid/wrongtype/oversized preference reads remain nonmutating; explicitAdd repairs.
+- SOURCE-04: Saved/removed state survives store/recreation; correct manage return focus, duplicate-action guards and48dp targets; existing legacy/MyList/Continue unaffected.
+- SOURCE-05: Focused store/management/Home checks only; real disk/process restart/physicalinput/device appearance deferred. No arbitraryprovider/backend/schema/dependency change.
+
+## DETAILS-COVER-001 — Cover and adaptive Details layout
+
+2026-11-02 user selected cover/adaptive detail layout. Analyst traced Archive shared Details; demo Details already has local artwork. Developer verified feasibility and implemented shared layout, bounded decorative cover lifecycle and adaptive action width. Root's column-width concern resolved: row requires520dp available info width scaled by font size;600dp tablet may stack while844TV fits row. Existing uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer initial offline compile/unit selection: ArchiveDetailsActivityTest10 / ArchiveDetailsFavoritesTest7 / ArchivePlayerActivityTest9 / ArchiveDetailsCoverTest3. Compile PASS; **27/29 initially passed**. Cover-only corrections addressed immediate onStart cache-hit rejection (stop generation/job guards retained) and fixture paused-loop/visible-window/restart lifecycle assumptions. Final affected `gradlew.bat --offline :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveDetailsCoverTest'` PASS3/3. Combined **29 distinct tests passing across runs**; no fresh full-suite claim. Latest XML contains cover3 only. Diffcheck PASS. Measured fixtures cover320phone/600tablet/844TV/font1.5 action/cover bounds and before-synopsis action order; covers test success/failure/invalidID/cancel/reload/stale callbacks and focus. No live endpoint/device artwork or screenshot evidence, independent QA/PO/APK/commit/push.
+
+- COVER-01: Validated Archive identifier loads decorative cover through existing bounded thumbnail helper; placeholder on failure/absence/redirect. No arbitrary/stored URL/new image dependency/schema. Image request independent of metadata/favorites and canceled on stop, cached retry on return.
+- COVER-02: Compact phone has small cover beside title/date/runtime, actions then synopsis; wide tablet/TV has larger left cover and right content. Actual available width determines action fit; no clipped long/large-font labels,48dp targets retained.
+- COVER-03: Title and playback/favorite actions precede long synopsis/license; first-view TV usable action area. Cover not focusable/duplicate accessible title. Favorite stays available through metadata loading/error/restriction.
+- COVER-04: Existing resume/startover/favorite/status/Retry semantics unchanged, no stale cover callback after stop/recreation. Fake-loader lifecycle and compact/tablet/TV/enlarged-font bounds checks; actual artwork/provider/device appearance deferred.
+
+## MYLIST-SEARCH-001 — Local title search
+
+2026-11-02 user selected MyList title search. Analyst reviewed; Developer verified feasibility and implemented Activity full/visible favorite sets, local filter, compact field/clear, no-match strings and focused tests. Live in-memory filter over loaded Archive favorites; no per-query Room or network requests. Existing uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveMyListActivityTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImageActivitiesTest' --tests 'com.yourname.app.ui.archive.ArchiveThumbnailCardsTest'`: BUILD SUCCESSFUL, **24 tests,0 failures/errors** (MyList19,image Activity3,cards2), first scoped invocation/no retries. `git diff --check` PASS. Tests cover Turkish case/normalization/literal/length, unchanged read counts on typing, latest query after delayed load, no-match versus empty, clear/search focus, saved cursor/control/query, strict filtered selected-ID return/recreation and removal fallback, existing artwork/compact/tablet/TV card regressions. No independent QA/PO/device/network probe/APK/commit/push. Real process restart/native physical input remain unverified.
+
+- LIST-SEARCH-01: Compact field+clear, immediate literal title substring matching with normalized160char query/whitespace/control characters and Turkish casing. Cards/actions/artwork remain unchanged.
+- LIST-SEARCH-02: Empty favorites, no matching title and storage error are distinct. Clear resets only query; no favorite/progress change. No Room/network re-read per keystroke.
+- LIST-SEARCH-03: Query/cursor/focused-control survive recreation. Latest typed query applies after delayed load; user input not overwritten by stale callbacks.
+- LIST-SEARCH-04: Details return reloads favorites and reapplies query with exact selected-card/grid restoration when still present; unfavorite falls back safely. Editing query resets results position without stealing search/touch focus.
+- LIST-SEARCH-05: Compact/TV field targets and poster area preserved; strict local focus/artwork lifecycle regressions. Physical keyboard/TV/touch/real-process recreation remain deferred.
+
+## ENV-TV-NET-001 — User-requested API30 connectivity diagnosis
+
+2026-11-02 root-only environment diagnosis, not independent QA. User reported API30 TV no internet; emulator5554 had DNS, device Archive HTTP200 and host HTTPS search200/20docs. External ping failed but gateway succeeded; wifi_forwarder errors and stale Oct30 clock observed, insufficient to prove total outage. FilmHub remained loading for minutes. debuggerd required root; no root-mode change made.
+
+User explicitly approved app-only restart. First am command could not find activity service; UI dump crashed with unavailable accessibility service. Later system services were available and time was Nov02, indicating intervening emulator/system recovery; root issued no reboot/time/network-setting commands. Repeated approved force-stop/start and tapped existing Archive entry. UI then showed **20 films with real titles**, proving bounded application HTTPS catalogue success. Exact original cause remains unproven. No code/config/build/APK, Tester or PO; no data wipe. Prior QA suspensions remain effective.
+
+## CONTINUE-HIDE-001 — Remove from Continue, preserve progress
+
+2026-11-02 user selected Continue removal and explicitly chose to preserve position/favorites, hide only, reappear on later playback. Analyst revised from clearing progress to app-private persisted visibility; Developer verified feasibility and implemented store visibility, card removal target and Home retry/focus/lifecycle handling. No schema/dependency/business-row deletion. Prior uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.ArchiveProgressStoreTest' --tests 'com.yourname.app.ui.catalog.ArchiveContinueAdapterTest' --tests 'com.yourname.app.ui.catalog.ArchiveContinueHomeTest'`. Compile PASS; initial25/27 tests passed. Failed-commit fake returned delegated editor from putStringSet; corrected fake. Two-target native horizontal focus escaped card; explicit open/remove/next-card key routing fixed the affected path. Same scoped rerun **27/27 PASS** (store15,adapter3,Home9); diff check PASS. Tests cover preference recreation/ordered saves/position+favorite preservation/unhide/visible limit/storage errors/Retry/action separation/exact action focus/fallback and image lifecycle. Real process restart/native playback/physical inputs NOT RUN. Failed unhide remains hidden without preventing progress save. Independent QA rounds0; PO deferred; no APK/commit/push.
+
+- HIDE-01: Separate accessible48dp hide control never launches playback; card body still directly resumes. Hide persists validated Archive ID only; progress, favorite and metadata/legacy history untouched.
+- HIDE-02: Hidden state survives store/app recreation, filtered before ten-visible-card cap. Later genuine successful player progress save unhides; older queued saves cannot undo a later hide.
+- HIDE-03: Write/read errors never imply successful removal; failed hide retains card and offers Retry. Writes survive Activity teardown; callbacks guarded against stale/lifecycle state.
+- HIDE-04: Exact card/action focus retained on return/recreation; after removal deterministic next/previous-card focus or safe Home fallback; empty section hides. Touch and user interaction not overridden by deferred focus.
+- HIDE-05: Focused store/preferences/adapter/Home tests; actual disk process restart/native playback/TV/touch verification deferred. No erase-position behavior or row deletion permitted under this user choice.
+
+## DETAILS-ACTIONS-001 — Responsive action hierarchy
+
+2026-10-30 user requested agents discuss/rework stacked Continue/Start over/Remove across relevant modules. Analyst traced actual actions to shared Archive Details; demo Details has no playback/favorite actions and player overlays are separate. Developer independently reviewed feasibility before editing. Root resolved narrow-label issue: equal secondary widths rather than Analyst's2:1; wide >=600dp primary/secondary/favorite ~50/25/25. Developer implemented shared layout/responsive action spacing, reusable action styles/selectors and focused tests. Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveDetailsActivityTest' --tests 'com.yourname.app.ui.archive.ArchiveDetailsFavoritesTest' --tests 'com.yourname.app.ui.archive.ArchivePlayerActivityTest'`. Production compilation PASS; initial unit-test compilation found invalid JUnit integer-tolerance overload. Test-only assertion corrected; same scoped unit selection rerun PASS: **25 tests,0 failures/errors** (Details9,Favorites7,Player9). `git diff --check` PASS. Fixtures cover320dp/600dp/TV/enlargedfont text/bounds/focusability/missingactions and existing behavior; not physical-device visual acceptance. QA rounds0, PO deferred; no APK/commit/push.
+
+- ACTION-01: Compact red prominent Play/Continue (min56dp) above equal secondary Restart/Favorite row; wide tablet/TV one horizontal group. Min48dp secondary, wrap-content/two-line labels, no clipped large-font text or empty hidden-action slots.
+- ACTION-02: Muted/outlined restart and lighter favorite remain visibly focusable with consistent pressed/disabled states. Primary→Restart→Favorite D-pad order; single launch guard retained.
+- ACTION-03: Existing playback/resume/startOver/favorite semantics unchanged; favorite independent from metadata/media loading/availability. Media and favorite status/Retry paths remain distinct and adjacent to their relevant group.
+- ACTION-04: Shared existing IDs/layout rather than duplicate Details screens; controls reached from Home/Archive/MyList consistently. No invented actions for demo or unrelated player/nav changes.
+- ACTION-05: Focused local compact/tablet/TV/enlarged-font bounds, focus and behavior checks; actual new appearance/physical input remain unverified until authorized runtime QA.
+
+## CATALOG-TV-003 — TV space, scroll paging, titles and contrast
+
+2026-10-30 user supplied screenshot showing controls occupying most TV catalogue height with partial first movie row, unreadable dark sort text, and bottom More button. Explicit requests: compact TV UI, load while scrolling with glass down-arrow affordance, MyList titles below artwork, white sort text. Analyst reviewed actual code/screenshot; Developer verified feasibility and implemented collapsible panel/saved state, compact summary/TV padding, arrow/forward-gesture paging, white sort-row resource and MyList image+title root. No new screenshot/device/live/API/APK work; Tester/PO remain paused.
+
+Developer initial scoped compile PASS, tests **34/35 PASS**: one strict TV grid-height test failed (844x411 fixture grid180px with inherited40dp vertical padding). Fixed only TV catalogue vertical padding to8dp, retaining strict >200px grid assertion. Affected filter16 + image Activity3 rerun PASS; initial unchanged MyList14 + thumbnail cards2 PASS. Final relevant evidence **35 passing tests across runs**, not one full rerun or independent QA. Initial classes: ArchiveCatalogFiltersTest, ArchiveMyListActivityTest, ArchiveThumbnailCardsTest, ArchiveCardImageActivitiesTest. Final affected classes: ArchiveCatalogFiltersTest and ArchiveCardImageActivitiesTest, via offline `:app:compileDebugKotlin :app:testDebugUnitTest --tests ...`. XML of latest run contains only affected19. No live images/provider/physical UI proof. Prior strict selected-card focus retained under visible-title contract. QA rounds0; PO deferred; no APK/commit/push.
+
+Final small correction also collapses the TV panel when applying unchanged valid criteria; only `ArchiveCatalogFiltersTest.televisionStartsCompactAndRestoresExpandedDraftPanel` was rerun and PASS. Latest XML therefore contains that single test; the preceding affected19 and unchanged16 remain separately scoped evidence. Exact final grid height was not captured; strict >200px assertion passed. No additional execution required.
+
+- TV-UI-01: Actual TV mode starts with collapsed search/year/sort/Apply panel, compact toggle/summary preserves grid height; touch starts expanded. Expansion and draft/applied states saved; invalid year opens error, valid Apply explicit and reachable.
+- TV-UI-02: Replace text More with bounded user-forward-scroll/D-pad-near-end pagination and small glass-circle down-arrow hint/fallback. Initial layout/data insertion/restore do not auto-fetch or chain-load; one gesture at most one fetch. Loading/error/cooldown/stale-generation/page-cap behavior retained; retry explicit after failure, end hint truthful.
+- TV-UI-03: Selected and popup sort entries white on dark surfaces. Accessible focus/targets, not merely reduced text size.
+- TV-UI-04: MyList visible title BELOW image, whole-card focus/Details action, Details-only removal, bounded artwork lifecycle and strict selected-card focus retained. Supersedes prior poster-only title rule.
+- TV-UI-05: Targeted local compact/TV fixture layout, control, paging and focus checks; actual new-screen appearance/device interaction not proven by old screenshot or unit tests.
+
+## ARCHIVE-FILTER-UI-002 — Explicit Apply and grouped filters
+
+2026-10-30 user reports unclear/nonworking filters and poor UI; asked Analyst discussion/correction. Static review confirmed Ara was required after year/sort changes; live failure cause not established. Analyst refined narrow layout before Developer implementation: fullwidth title+clear, labeled 40/60 year/sort row, fullwidth Uygula below all fields, redundant tagline removed, two-line Gösterilen summary and normalized pending-versus-applied feedback. Tester/PO/APK/device/live probes paused.
+
+Developer ran `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.ArchiveRepositorySearchTest' --tests 'com.yourname.app.ui.archive.ArchiveCatalogFiltersTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImageActivitiesTest'`: BUILD SUCCESSFUL; **25 tests, 0 failures/errors** (9 repository, 13 filter, 3 image Activity), no retries. `git diff --check` passed. Tests cover pending/apply/clear/error/recreation and compact/TV layout/focus fixtures. No screenshot/device/live provider proof; no independent QA/PO/APK/commit/push. User must run a later authorized artifact to verify corrected UX; old APK does not contain these source edits.
+
+- FILTER-UI-01: Explicit Uygula after all criteria with persistent field labels; compact/TV controls avoid clipping and remain D-pad/touch accessible.
+- FILTER-UI-02: Draft edits show pending hint only when differing from normalized applied values; they never fetch automatically. Applied summary remains honest until submission.
+- FILTER-UI-03: Uygula/IME applies full criteria once, hides pending once applied; invalid year preserves results and shows error. Clear resets/applies defaults. In-flight changes, cooldown/generation safeguards preserved.
+- FILTER-UI-04: Recreated drafts retain correct pending/applied state; existing paging/Retry/image lifecycle unaffected. Static/fixture fit is not device screenshot or live provider proof.
+
+## ARCHIVE-FILTER-001 — Year and sort
+
+2026-10-30 user selected Archive year/sort filters. Analyst reviewed; Developer verified feasibility and implemented repository date range/finite sort, year/sort controls, explicit draft/application/reset/state handling, strings and focused tests. Existing uncommitted work preserved; Tester/PO/APK/device/live probes paused.
+
+Developer ran `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.ArchiveRepositorySearchTest' --tests 'com.yourname.app.ui.archive.ArchiveCatalogFiltersTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImageActivitiesTest'`: BUILD SUCCESSFUL, **23 tests, 0 failures/errors** (9 repository, 11 filter Activity, 3 existing image lifecycle). No retries. XML checked under `app/build/test-results/testDebugUnitTest/`. Local fake requests only; provider metadata/date sort and physical-device behavior NOT RUN. Independent QA rounds0, PO deferred; no APK/commit/push.
+
+- FILTER-01: Optional four-digit year 1000–9999; invalid input leaves current criteria/results untouched. Year maps to Archive metadata date calendar range, not a verified release-year claim. Source dates can be missing/inaccurate.
+- FILTER-02: Finite sorts Popular/downloads descending (existing default), date descending, date ascending; identifier ascending tie-break; fixed collection/media/license predicates and title escaping preserved. Primary query documentation: [Archive Advanced Search](https://archive.org/advancedsearch.php).
+- FILTER-03: Title/year/sort drafts applied together explicitly; no per-keystroke/selection fetch. Changed criteria resets page/list/selection/grid and rejects stale responses; More/Retry uses applied criteria. Existing cooldown retained.
+- FILTER-04: Clear resets all drafts/applied criteria to defaults coherently; same-criteria submission does not reset. Recreation/Details return preserves draft/applied state, results, pagination and appropriate control focus.
+- FILTER-05: Accessible narrow/TV controls; image loading lifecycle preserved. Targeted URI and Activity checks; actual provider behavior/physical-device validation deferred.
+
+## MYLIST-002 — Poster-only grid and selected-card focus correction
+
+2026-10-30 user explicitly requested poster-only MyList without visible title/Open/Remove, and correction of the known focus failure. Poster opens Details; existing Details favorite toggle handles removal. This supersedes FAVORITES-001 list-row removal/Remove-focus contract. Analyst reviewed; Developer implemented poster grid, removed obsolete list removal state and corrected event-driven selected-card focus. Earlier focus blocker is resolved at Developer-check level under the new contract; independent QA/PO/APK/device remain paused.
+
+Developer targeted compile/unit results: **29 tests, 0 failures/errors** (ArchiveMyListActivityTest14, ArchiveDetailsFavoritesTest7, ArchiveCardImagesTest3, ArchiveThumbnailCardsTest2, ArchiveCardImageActivitiesTest3). XML checked under `app/build/test-results/testDebugUnitTest/`; diff check passed. Strict tests require exact selected-card identity/focus after recreation/Details return and cover asynchronous loads, touch/user interaction, failed-focus pending retention, removed-selection fallback and compact/tablet/TV poster-only layout. Old Remove-button assertions were replaced to match explicitly changed UI, not relaxed to arbitrary focus. Source issue: provisional pre-attachment touch-mode check and one-shot layout attempt could leave pending restoration unresolved or clear it without successful focus; new attachment/layout/window events retain pending until correct holder takes focus. No physical device/native/network test, independent QA/PO, APK, commit or push.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveMyListActivityTest' --tests 'com.yourname.app.ui.archive.ArchiveThumbnailCardsTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImagesTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImageActivitiesTest' --tests 'com.yourname.app.ui.archive.ArchiveDetailsFavoritesTest'`. BUILD SUCCESSFUL on first scoped run. Synchronous fixture captured `attached=false, touch=true` during loading, confirming the premature input-mode decision; strict final selected-poster focus assertions passed.
+
+- LIST-01: Poster-only cards, immediate artwork fallback; title remains accessible through content description only. No per-card visible name or remove/open button. Compact/tablet/TV grid adapts without clipping. *(2026-11-02: superseded by CATALOG-TV-003 — `item_archive_my_list.xml:3` and `ArchiveMyListAdapter.kt:37` render a visible title below the poster; see `## LOCAL GATE — QA-007`.)*
+- LIST-02: Card opens correct Details once; removal via Details updates list on return without losing progress; empty/error/Retry preserved.
+- LIST-03: Exact selected identifier and focus restored after Details return/recreation, including delayed data/holder attachment. Restore is pending until successful, lifecycle/generation guarded. Removed selection falls back deterministically or Back when empty.
+- LIST-04: Touch mode/user interaction is not overridden by delayed focus restoration; callbacks do not leak/retry indefinitely. Existing artwork lifecycle guards retained.
+- LIST-05: Replace obsolete Remove-action assertions with strict selected-poster ID/focus assertions matching user requirement; do not relax to any-focus or hide unresolved failures. Targeted compile/unit only, actual physical input/native/device evidence deferred.
+
+## ARTWORK-001 — Artwork on every movie card
+
+2026-10-30 explicit user rule: Archive catalogue, Home and My List movie cards must show small artwork or a fallback when unavailable. Home demo art and Continue thumbnails existed; Analyst found Archive catalogue static-only and My List text-only. Developer completed those gaps using existing bounded thumbnail loader plus shared `ArchiveCardImages` holder helper. Catalogue/MyList adapter, Activity lifecycle and card layouts updated; action targets and destinations preserved. Known Favorites recreation-focus failure remains separately open; no focus PASS claim or speculative correction. Tester/PO/APK/device/live probes paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveCardImagesTest' --tests 'com.yourname.app.ui.archive.ArchiveThumbnailCardsTest' --tests 'com.yourname.app.ui.archive.ArchiveCardImageActivitiesTest'`: BUILD SUCCESSFUL, **8 tests, 0 failures/errors** (3 helper, 2 layout/action, 3 Activity). `git diff --check` passed. Fake images only; live/redirect/physical behavior NOT RUN. Known failing focus class excluded, its strict assertion retained; overall Favorites acceptance remains BLOCKED. QA rounds 0; PO deferred; no APK/commit/push.
+
+- ART-01: Every film card in these three surfaces has an image area; Archive IDs derive trusted thumbnails, immediate placeholder on absent/failed/redirected image.
+- ART-02: Attached/visible holder loading with rebind/detach/recycle/stop/hidden cancellation and ID checks; existing network/decode/cache limits retained.
+- ART-03: Catalogue/My List still open Details; My List Remove remains distinct; Continue still directly resumes playback. Image is not an extra focus target.
+- ART-04: Focused fake-loader adapter/layout checks plus compilation; actual rendering/network/physical input and known recreation-focus failure remain unverified/open.
+
+## FAVORITES-001 — Archive Favorites / My List
+
+2026-10-30: User selected save/open/remove. Analyst `/root/archive_resume_analyst` inspected existing Room favorite field; Developer `/root/archive_resume_developer` verified feasibility and implemented store/DAO, metadata-independent Details toggle, new MyList Activity/adapter/layouts, four Home entries and non-exported manifest registration. Prior uncommitted resume/thumbnail work preserved; no schema/dependency changes. **BLOCKED: one strict recreation-focus test remains failing.** Tester/PO/APK/device work paused.
+
+Developer initial command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest` scoped with `--tests` to ArchiveProgressStoreTest, ArchiveProgressDaoTest, ArchiveDetailsActivityTest, ArchiveDetailsFavoritesTest, ArchiveMyListActivityTest, ArchiveMyListHomeTest, ArchiveContinueHomeTest and CatalogActivitiesTest. Compile PASS, **56/57 tests PASS**. Final affected command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveMyListActivityTest'`: compile PASS, **6/7 tests PASS**. Same strict failure reproduced by focused diagnostics; successful initial checks were not broadly rerun.
+
+Unresolved `ArchiveMyListActivityTest.kt:145`: after recreation, second-row Remove should regain focus; Back retains focus. Saved identity/Remove flag correct; lifecycle RESUMED/non-touch and restoration pending. Cause unproven; early touch-mode check before attachment is a hypothesis. Traversal/frame diagnostics did not resolve it; speculative pre-draw production experiment reverted. Assertion remains strict. Further blind correction stopped; do not mark FAV-05 or the full increment PASS. No independent QA rounds/PO/APK/device/network probe or commit/push. Actual disk reopening/process restart and physical inputs remain unverified. *(2026-11-02: the `:145` reference above is obsolete — see `## LOCAL GATE — QA-007` corrections; the Remove-button test now exists only in the staged index.)*
+
+- FAV-01: Valid Archive identifier can be explicitly favorited/unfavorited from Details even when metadata fails or playback unavailable. Invalid identifiers cannot create rows; duplicate input guarded.
+- FAV-02: Archive-only favorites persist in existing schema; store serialization preserves position/metadata. Removal changes favorite state only; progress saves retain favorite state. No legacy favorite leakage.
+- FAV-03: Listem discoverable on compact/tablet/TV Home, with empty/error/Retry states. Rows open correct Details; removal updates list without deleting progress. Return refreshes list.
+- FAV-04: Read/write errors surfaced honestly; lifecycle/cancellation/stale updates cannot show false success or restore removed entries. Pending persistence survives Activity teardown, subject to abrupt process-death limit.
+- FAV-05: Home section/grid/focus and Continue direct resume preserved. List thumbnail loading, if used, remains bounded/cancelable; physical TV/touch/process restart and disk reopening deferred.
+
+## RESUME-004 — Thumbnails and direct playback
+
+2026-10-30, user explicitly requested thumbnails and direct resume instead of opening Details. Analyst `/root/archive_resume_analyst` reviewed; Developer `/root/archive_resume_developer` verified feasibility and implemented `ArchiveThumbnailLoader.kt`, artwork/title card+adapter, Home lifecycle integration and direct player intent. This supersedes RESUME-003's Details destination and local-only Home rule: bounded visible-card thumbnail requests are included; metadata/media resolution remains in the player. Tester/PO/APK/device paused.
+
+Developer prechecks: offline compileDebugKotlin PASS. Scoped testDebugUnitTest initially 25/27; two decoder assertions failed under Robolectric legacy graphics. Only the loader test class switched to native graphics; affected `ArchiveThumbnailLoaderTest` rerun 6/6 PASS. Unchanged adapter 2, Home 7 and catalogue 12 tests passed in the initial run: final relevant evidence **27 passing tests across two runs**, not a fresh full-suite result. No production workaround or weakened assertion. Decoder/HTTP/cache/concurrency/cancellation and adapter rebind checks use fixtures, not live service. XML for the latest run contains only the 6 loader tests. No independent QA rounds/PO/APK/device/network probe or commit/push; live images and actual native resume remain unverified. Redirects deliberately fall back to placeholder. `git diff --check` passed.
+
+- HOME-IMAGE-01: Validated identifier derives fixed Archive HTTPS thumbnail endpoint; placeholder for absent/failed images; no arbitrary stored URLs.
+- HOME-IMAGE-02: Bounded download bytes, decode pixels, memory cache, concurrency/timeouts; no main-thread network/decode. Recycling/rebinding cannot apply another item's image; stopped/hidden rail cancels requests.
+- HOME-IMAGE-03: Card opens identifier-only Archive player with startOver=false and fresh progress read, shared launch guard and restored rail focus.
+- HOME-IMAGE-04: Artwork/title card remains accessible as one action, fits bounded rail height and compact/TV input; actual image service/native seek/device behavior deferred.
+
+## RESUME-003 — Home Continue Watching
+
+2026-10-30: Analyst `/root/archive_resume_analyst` reviewed; Developer `/root/archive_resume_developer` verified feasibility and completed the bounded Home rail. Changed DAO query, progress listing/title saving, player title propagation, shared Home layout/strings and Home focus/lifecycle handling; added `ArchiveContinueAdapter.kt` and `item_archive_continue.xml`. Prior resume/Details edits preserved; Tester/PO/APK/device work paused.
+
+Developer executed `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.ArchiveProgressStoreTest' --tests 'com.yourname.app.data.archive.ArchiveProgressDaoTest' --tests 'com.yourname.app.ui.archive.ArchivePlayerActivityTest' --tests 'com.yourname.app.ui.catalog.ArchiveContinueHomeTest' --tests 'com.yourname.app.ui.catalog.CatalogActivitiesTest'`: BUILD SUCCESSFUL, **36 tests, 0 failures/errors** (store 8, actual Room DAO 1, player 9, Home rail 6, existing catalogue 12). XML: `app/build/test-results/testDebugUnitTest/`. `git diff --check` passed. No independent QA/PO, device/network, APK, commit or push. Offline rows are saved history, not proof of current availability. Process death, disk reopening and physical input/native playback remain unverified.
+
+- HOME-RESUME-01: Bounded deterministic title/id list of positive Archive progress only; no schema/timestamp/recency claim. Completed zero-progress items disappear on refresh.
+- HOME-RESUME-02: Resolved title saved with progress; older identifier-only rows remain usable. Metadata/favorites and legacy history preserved.
+- HOME-RESUME-03: Home performs local reads only; item opens correct Archive Details with launch guard. Current availability is checked by Details, not inferred from saved history.
+- HOME-RESUME-04: Rail visible only on Home with entries; refresh on return respects queued saves, lifecycle, generation and current focus. Existing category grid/scroll/selection/navigation retained.
+- HOME-RESUME-05: Bounded rail height, compact/tablet/TV touch and D-pad traversal/return focus. Actual device/native playback verification deferred.
+
+## RESUME-002 — Visible Continue / Start over actions
+
+2026-10-30, source complete; builds on uncommitted RESUME-001. Analyst `/root/archive_resume_analyst` reviewed the bounded extension; Developer `/root/archive_resume_developer` verified feasibility and implemented Details loading/actions/refresh, one-shot player intent, stacked layout and Turkish labels. Added `ArchiveDetailsActivityTest.kt` and expanded player tests. Tester/PO, device work and APK generation remain paused.
+
+Developer command: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.ui.archive.ArchiveDetailsActivityTest' --tests 'com.yourname.app.ui.archive.ArchivePlayerActivityTest' --tests 'com.yourname.app.data.archive.ArchiveProgressStoreTest'` BUILD SUCCESSFUL; **19 tests, 0 failures/errors** (Details 5, player 9, store 5). Local fixtures cover action states/intents/launch guard/refresh and pending restart recreation; they do not prove actual media seeking, physical inputs or database reopening. Independent QA rounds: 0; PO deferred; no APK/commit/push.
+
+- RESUME-UI-01: Available item with no positive progress shows Oynat only; positive progress shows Devam et and Baştan başlat. Unavailable/loading/error states do not expose stale playback actions.
+- RESUME-UI-02: Returning from the player refreshes progress/actions; asynchronous updates cannot overwrite a later details load or re-enable buttons during launch.
+- RESUME-UI-03: Continue loads saved progress. Start over begins at zero once on the intentional fresh launch, preserving previous durable progress if resolution fails before playback.
+- RESUME-UI-04: Start-over extra does not reset later Retry, background return or recreated playback; pending initial zero survives recreation before READY.
+- RESUME-UI-05: Both actions share a rapid-launch guard; D-pad and touch can reach them at compact/TV widths without clipping. Actual native seek and device interaction remain deferred.
+
+## RESUME-001 — Archive persistent playback progress
+
+User-selected increment, 2026-10-30; baseline `e23e682`. Analyst `/root/archive_resume_analyst` inspected the current player and existing Room v1 history. Developer `/root/archive_resume_developer` confirmed feasibility and implemented `data/archive/ArchiveProgressStore.kt`, player integration and focused store/activity tests. No Home shelf, favorites, schema or dependency changes. Tester/PO, device work and APK generation remain paused.
+
+Developer prechecks: `gradlew.bat --offline :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.archive.ArchiveProgressStoreTest' --tests 'com.yourname.app.ui.archive.ArchivePlayerActivityTest'` BUILD SUCCESSFUL: 12 tests, 0 failures/errors (5 store, 7 activity); result XML under `app/build/test-results/testDebugUnitTest/`. Tests cover in-memory DAO ordering/isolation/metadata/error/bounds and player fixture lifecycle/control behavior; they do not prove disk reopening or native decoding. Independent QA rounds: 0; PO deferred. No new APK. Abrupt process death preserves the last completed database sample; queued writes are not guaranteed on immediate termination.
+
+Deferred independent/runtime acceptance checklist:
+
+- RESUME-01: Leave and reopen the same Archive identifier; resume its saved position after fresh metadata/stream resolution.
+- RESUME-02: Different identifiers have separate progress; Archive keys do not overwrite legacy history or favorite metadata.
+- RESUME-03: Periodic saves, pause/background, configuration recreation and process recreation preserve valid progress. Writes already queued before Activity destruction are not canceled with its lifecycle.
+- RESUME-04: Missing/invalid progress starts safely; completed playback restarts from zero; positions beyond a known duration do not trap playback at the end.
+- RESUME-05: Failed resolution, pre-ready playback failure, Retry and stale callbacks do not erase or regress saved progress; storage failures do not prevent playback.
+- RESUME-06: Existing TV D-pad/touch controls, FIT/ZOOM and Back remain usable. Live-device and native-decoding claims require later authorized runtime evidence.
 
 ## Current user direction
 
@@ -80,7 +496,7 @@ The rows below describe the accumulated acceptance targets, not observed passes.
 
 ## Resumed validation result — 2026-10-30
 
-**Overall: BLOCKED for full product acceptance. Local executable gate: PASS.** This is the latest result; it supersedes historical execution statuses without erasing them.
+**Overall: BLOCKED for full product acceptance. Local executable gate: PASS.** This was the latest 2026-10-30 result; QA-007 (above) supersedes it for the local gate and leaves full product acceptance BLOCKED. It superseded the historical execution statuses without erasing them.
 
 Independent Tester `/root/resumed_qa_003` ran the existing wrapper with JDK17 and the installed SDK, using scoped normal-Windows access to avoid sandbox cache/SDK restrictions:
 
@@ -174,3 +590,4 @@ QA005 verdict: PASS for executed emulator criteria; physical hardware and audibl
 | 2026-10-30 | RESUMED-QA / QA-006 | Fresh `/root/runtime_qa_006` receives verified sameAPK on new read-only TVAPI30 session (normal audio enabled); targets bounded remote seek and native media failure/Retry, available audio-path evidence | In progress; no new source/build result claimed |
 | 2026-10-30 | RESUMED-QA / QA-006 result | Actual Tester confirmed remote seek00:12→00:27→00:22; offline media seek30:11 produced localized error/Retry; connectivity restoration and Retry produced video. AudioTrack and44.1kHz speaker route observed | PASS for executed emulator criteria; no source changes. Human-audible/physical hardware NOT VERIFIED. `.gradle/runtime-qa006-evidence/report.md` |
 | 2026-10-30 | Pause and cost-control guidance | User paused Tester/PO/APK again and requested economical Markdown workflow. Compact CURRENT_STATE and evidence-reuse/session/checklist rules added | Documentation only; no specialist invocation, test/build/APK/device actions. Final PO/owned TV cleanup remain pending |
+| 2026-11-02 | QA-007 local gate + PO | User explicitly ordered one Tester+PO round and asked for unexecuted checks to be recorded. Fresh Tester ran compile/full unit suite/lint on the uncommitted worktree using a redirected Gradle home; root reproduced the sandbox lock denial and re-verified every count; PO accepted the local gate, required this record, and returned full product BLOCKED for absent runtime evidence | Gate: 209/209 tests, lint 0 errors/41 warnings, tree unchanged. Device/APK/live provider NOT RUN. Docs corrected for the `:145` reference, MYLIST-002 title rule, stale 40-test claim and the on-disk APK hash |

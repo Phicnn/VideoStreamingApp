@@ -22,8 +22,8 @@ import java.net.URL
 import java.util.Locale
 
 class ArchiveRepository {
-    suspend fun search(page: Int, titleQuery: String = ""): ArchivePage {
-        val json = requestJson(searchUri(page, titleQuery), 512 * 1024)
+    suspend fun search(page: Int, titleQuery: String = "", year: Int? = null, sort: ArchiveSort = ArchiveSort.POPULAR): ArchivePage {
+        val json = requestJson(searchUri(page, titleQuery, year, sort), 512 * 1024)
         return withContext(Dispatchers.IO) {
             try {
                 val response = json.getJSONObject("response")
@@ -150,21 +150,29 @@ class ArchiveRepository {
     companion object {
         const val MAX_TITLE_QUERY_LENGTH = 160
 
-        internal fun searchUri(page: Int, titleQuery: String): Uri {
-            if (page !in 1..ArchiveSource.MAX_PAGES) throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+        internal fun searchUri(page: Int, titleQuery: String, year: Int? = null, sort: ArchiveSort = ArchiveSort.POPULAR): Uri {
+            if (page !in 1..ArchiveSource.MAX_PAGES || year != null && year !in 1000..9999) throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
             val title = normalizeTitleQuery(titleQuery)
-            val query = "collection:feature_films AND mediatype:movies AND licenseurl:*" +
-                if (title.isEmpty()) "" else {
-                    val literal = title.replace("\\", "\\\\").replace("\"", "\\\"")
-                    " AND title:\"$literal\""
-                }
+            val titleFilter = if (title.isEmpty()) "" else {
+                val literal = title.replace("\\", "\\\\").replace("\"", "\\\"")
+                " AND title:\"$literal\""
+            }
+            val yearFilter = if (year == null) "" else " AND date:[$year-01-01T00:00:00Z TO $year-12-31T23:59:59.999Z]"
+            val query = "collection:feature_films AND mediatype:movies AND licenseurl:*" + titleFilter + yearFilter
             return Uri.Builder().scheme("https").authority("archive.org").path("advancedsearch.php")
                 .appendQueryParameter("q", query)
                 .appendQueryParameter("fl[]", "identifier").appendQueryParameter("fl[]", "title")
                 .appendQueryParameter("fl[]", "year").appendQueryParameter("fl[]", "date")
-                .appendQueryParameter("sort[]", "downloads desc").appendQueryParameter("sort[]", "identifier asc")
+                .appendQueryParameter("sort[]", sort.queryValue).appendQueryParameter("sort[]", "identifier asc")
                 .appendQueryParameter("rows", ArchiveSource.PAGE_SIZE.toString())
                 .appendQueryParameter("page", page.toString()).appendQueryParameter("output", "json").build()
+        }
+
+        fun parseYearFilter(value: String): Int? {
+            val text = value.trim()
+            if (text.isEmpty()) return null
+            require(Regex("[0-9]{4}").matches(text) && text.toInt() in 1000..9999)
+            return text.toInt()
         }
 
         fun normalizeTitleQuery(value: String): String = value.map {

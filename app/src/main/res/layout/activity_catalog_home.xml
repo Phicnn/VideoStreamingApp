@@ -15,5 +15,8 @@
         <Button android:id="@+id/catalogNavSeries" style="@style/CatalogNavigationItem"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_margin="4dp" android:text="@string/catalog_nav_series" android:drawableTop="@drawable/catalog_nav_series" />
+        <Button android:id="@+id/catalogNavMyList" style="@style/CatalogNavigationItem"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_margin="4dp" android:text="@string/archive_my_list" android:drawableTop="@drawable/catalog_nav_list" />
     </LinearLayout>
 </LinearLayout>
