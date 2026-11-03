@@ -14,9 +14,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w320dp-h640dp-mdpi-finger")
@@ -122,6 +124,24 @@ class SubmittedUrlAdapterTest {
         assertTrue(screen.list.computeVerticalScrollOffset() > 0)
         for (index in 0 until screen.list.childCount) assertFalse((screen.list.getChildAt(index) as SubmittedUrlRow).actionsVisible)
         assertTrue(screen.loaded.isEmpty() && screen.deleted.isEmpty())
+        screen.close()
+    }
+
+    @Test @Config(qualifiers = "tvdpi")
+    fun historyLoadAndDeleteTargetsStayAtLeastFortyEightDpAtTvdpi() {
+        val screen = Screen()
+        val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
+        // tvdpi is exactly 213 dpi; the old toInt() rounding produced 63 px for 48 dp.
+        assertEquals(213, metrics.densityDpi)
+        val minimum = (48 * metrics.density).roundToInt()
+        assertEquals(64, minimum)
+        val row = screen.holder(0).row
+        for (action in listOf(row.load, row.delete)) {
+            assertTrue("History action width ${action.width}px is below 48 dp (${minimum}px)",
+                action.width >= minimum)
+            assertTrue("History action height ${action.height}px is below 48 dp (${minimum}px)",
+                action.height >= minimum)
+        }
         screen.close()
     }
 }

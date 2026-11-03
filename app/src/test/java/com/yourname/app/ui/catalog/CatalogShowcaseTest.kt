@@ -108,7 +108,7 @@ class CatalogShowcaseTest {
         val actionMetrics = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.catalogFeatureDetails)
         val metrics = activity.resources.displayMetrics
         assertTrue("Feature=${feature.height}, density=${metrics.density}, scaled=${metrics.scaledDensity}, fontScale=${activity.resources.configuration.fontScale}; title[h=${titleMetrics.height},size=${titleMetrics.textSize},line=${titleMetrics.lineHeight},layout=${titleMetrics.layout.height},fontPad=${titleMetrics.includeFontPadding},min=${titleMetrics.minimumHeight},pad=${titleMetrics.paddingTop}/${titleMetrics.paddingBottom}]; metadata[h=${metadataMetrics.height},size=${metadataMetrics.textSize},line=${metadataMetrics.lineHeight},layout=${metadataMetrics.layout.height},fontPad=${metadataMetrics.includeFontPadding},min=${metadataMetrics.minimumHeight},pad=${metadataMetrics.paddingTop}/${metadataMetrics.paddingBottom}]; action[h=${actionMetrics.height},min=${actionMetrics.minimumHeight},insets=${actionMetrics.insetTop}/${actionMetrics.insetBottom}]", feature.height <= 128)
-        assertEquals(demos.first().title, activity.findViewById<TextView>(R.id.catalogFeatureTitle).text.toString())
+        assertEquals(activity.getString(R.string.home_sources_feature_title), activity.findViewById<TextView>(R.id.catalogFeatureTitle).text.toString())
         val visible = Rect()
         assertTrue(activity.findViewById<RecyclerView>(R.id.catalogContinueRail).getGlobalVisibleRect(visible))
         assertTrue(visible.height() >= 48)
@@ -145,8 +145,7 @@ class CatalogShowcaseTest {
         val feature = activity.findViewById<View>(R.id.catalogFeatureDetails)
         feature.performClick(); feature.performClick()
         val target = shadowOf(activity).nextStartedActivity
-        assertEquals(CatalogDetailsActivity::class.java.name, target.component?.className)
-        assertEquals(demos.first().id, target.getStringExtra(CatalogDetailsActivity.EXTRA_ITEM_ID))
+        assertEquals(MainActivity::class.java.name, target.component?.className)
         assertNull(shadowOf(activity).nextStartedActivity)
         home.pause().stop().restart().start().resume().visible(); layout(activity)
         val card = list(activity, R.id.catalogFavoritesRail).findViewHolderForAdapterPosition(0)!!.itemView
@@ -196,7 +195,7 @@ class CatalogShowcaseTest {
     }
     @Test fun shelfSelectionAndBothScrollAxesSurviveDetailsReturnAndRecreation() {
         val home = screen(); val activity = home.get()
-        val rail = list(activity, R.id.catalogMovieRail)
+        val rail = realRail(activity)
         val manager = rail.layoutManager as LinearLayoutManager
         manager.scrollToPositionWithOffset(3, -12); layout(activity)
         val card = rail.findViewHolderForAdapterPosition(3)!!.itemView
@@ -212,7 +211,7 @@ class CatalogShowcaseTest {
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
         val recreated = screen(state)
-        val restored = list(recreated.get(), R.id.catalogMovieRail).layoutManager as LinearLayoutManager
+        val restored = realRail(recreated.get()).layoutManager as LinearLayoutManager
         assertEquals(selected, recreated.get().window.decorView.findFocus()?.tag)
         assertEquals(vertical, recreated.get().findViewById<ScrollView>(R.id.catalogHomeScroll).scrollY)
         assertEquals(first, restored.findFirstVisibleItemPosition())
@@ -295,6 +294,7 @@ class CatalogShowcaseTest {
         assertTrue("Fixture requires a focused window", controller.get().window.decorView.hasWindowFocus())
         return controller
     }
+    private fun realRail(activity: Activity) = (activity.findViewById<LinearLayout>(R.id.catalogSourceShelves).getChildAt(0) as LinearLayout).getChildAt(3) as RecyclerView
     private fun list(activity: Activity, id: Int) = activity.findViewById<RecyclerView>(id)
     private fun layout(activity: Activity) {
         val decor = activity.window.decorView
@@ -317,6 +317,11 @@ class CatalogShowcaseTest {
 }
 
 class ShowcaseFixture : LocalCatalogHomeFixture() {
+    override fun readHomeSources() = listOf(com.yourname.app.data.catalog.HomeSource("fixture", "https://example.org/videos.m3u", com.yourname.app.data.catalog.HomeProvider.M3U))
+    override suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = (0..9).map {
+        com.yourname.app.data.catalog.HomeSourceItem("video$it", "Real source title $it", null, "https://example.org/video$it.mp4")
+    }
+    override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
     override suspend fun loadContinueItems() = continuing
     override suspend fun loadHomeFavorites(): List<ArchiveEntry> {
         if (favoriteFailure) error("local favorites read failure")

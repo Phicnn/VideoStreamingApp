@@ -304,6 +304,7 @@ class CatalogActivitiesTest {
 }
 
 open class LocalCatalogHomeFixture : CatalogHomeActivity() {
+    override fun readHomeSources() = emptyList<com.yourname.app.data.catalog.HomeSource>()
     override suspend fun loadContinueItems() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override suspend fun loadHomeFavorites() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override suspend fun loadContinueThumbnail(identifier: String): android.graphics.Bitmap? = null

@@ -2,6 +2,117 @@
 
 Last updated: 2026-11-02. This is a record and future checklist, not an executed test report. Executed gates recorded here: `## LOCAL GATE — QA-007` (build/tests/lint) and `## DEVICE GATE — QA-008 / QA-009 / QA-010 / QA-011 / QA-012` (emulator).
 
+## DEVICE GATE — QA-015 (2026-11-03, HOME-SOURCES-002, TV + phone)
+
+Fresh independent Tester on both emulators, identity-gated before evidence (TV `lastUpdateTime 07:20:43` GMT, phone `10:20:48`) on APK `C3D81DC9…C959`. Evidence: `app/build/qa015/` (`SUMMARY.md` plus 65 screenshots/XML).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| H1 | PASS | Three TV shelves: `Internet Archive · feature_films` (10 cards), `Tilvids` (10), `M3U · raw.githubusercontent.com/onlinem3u/publicdomainm3u/main/series.m3u` (1 card). Loading `Kaynak yükleniyor…` visible at 0.77 s. Demo feature replaced by the `KAYNAKLARINIZ / Kaynaklardan içerikler / Kaynaklar` CTA; demo rails gone; Discover still reads `Çevrimdışı demo`. A duplicate Archive history entry did **not** create a fourth shelf |
+| H2 | PASS | White focus stroke; traversal Continue → Archive; reopening card 8 and returning restored the same focused card (`Reefer Madness`) with identical bounds; **no autoplay across 6 launches/returns** |
+| H3 | PASS | Archive card → Details (1938, `1:08:17`); M3U card → shared player; Tilvids → `Video hazırlanıyor…` then the player |
+| H4 | PASS | Offline: per-shelf `Sayfa yüklenemedi…` plus a full-width `YENİDEN DENE` reachable by D-pad; after Wi-Fi restore, Retry recovered Archive then Tilvids until all three loaded; network verified restored (VALIDATED) |
+| H5 | PASS | Phone keeps the 4-destination bottom nav plus the shelves, no clipping, Archive → Details, Tilvids → player |
+| H6 | PASS | Phone offline shows honest per-shelf errors, no hang; restored and verified |
+
+**Absent by data, not assumed working:** neither device had an HLS shelf, because URL history contained no HLS entry. The HLS shelf path therefore remains unproven.
+
+Minor findings (none blocking): an errored shelf keeps a ~220 dp empty rail (large blank block); TV focus quirks — one DOWN press landed in the navigation rail, UP from the bottom shelf jumped to the top, and RIGHT escaped the rail; the M3U shelf resolving to a single card has an INCONCLUSIVE cause.
+
+**NOT RUN:** the 10-source / 10-card / 2-concurrent-job caps, 429 and cooldown behaviour, generic-site exclusion in practice, physical TV remote, TalkBack/large font, tablet form factor, process death, and the HLS shelf.
+**PO (2026-11-03): BLOCKED on the HLS leg only.** Shelves, provider labels, loading/empty/error/Retry, saved-Archive precedence, generic-site exclusion, Continue/MyList retention, the Discover-demo boundary and the Archive → Details / M3U → shared player / Tilvids fresh-resolve destinations all PASS on the identity-gated build; the unit gate (35 classes / 272 tests) and lint (0 errors) were independently re-checked. The HLS provider path was never exercised because no HLS entry existed in URL history, so the contract is unproven for that one source. Filed as **Minor tickets**: the ~220 dp blank rail left by an errored shelf; three TV focus quirks (ONE DOWN landed in the nav rail, UP from the bottom shelf jumped to the top, RIGHT escaped the rail); and the M3U single-card cause as an investigation. Not sign-off for the increment until one targeted HLS check passes.
+## LOCAL GATE LEDGER — 2026-11-03 (root, three successive gates)
+
+The ticket round ran three build/test gates; only the last was previously recorded. All were executed by root, not by an independent Tester.
+
+| Gate | Scope | Result | Artifact |
+| --- | --- | --- | --- |
+| 273 tests | Five-ticket round (T1 rail visibility, T2/T4 Home-owned D-pad, T5 `tvdpi` 48 dp guard) | compile PASS, **35 classes / 273 tests / 0 failures / 0 errors / 0 skipped**, lint 0 errors / 44 warnings | `A3F5EC58…5A5D` |
+| 274 tests | T6 (no-focus launch claims DOWN) + `syncRail` rail-visibility guard | same shape, **274 tests**, lint 0 errors / 44 warnings | `68227B9A…0991` |
+| 275 tests | Vertical-traversal regression fix + `downFromARailRevealsAndFocusesTheClippedNextShelfRow` | same shape, **275 tests**, lint 0 errors / 44 warnings | `CC150492…F979` |
+
+Logs: `app/build/gate-20261103d.log` (273), `app/build/gate-20261103e.log` (274), `app/build/gate-20261103f.log` (275).
+
+**User decision (2026-11-03):** the root-executed device evidence for T6 and for the vertical-traversal regression fix was **accepted by the user**. This is an explicit acceptance of root-executed evidence, **not** independent QA and **not** a release sign-off; the Tester stages for these two rounds never completed (QA-018 and QA-019 subagents died mid-run), so an independent re-check remains outstanding if it is ever required.
+## DEVICE GATE — QA-019 (2026-11-03, root-executed: vertical traversal regression and fix)
+
+Two Tester subagents (`QA-018`, `QA-019`) died mid-run leaving inconsistent evidence, so root executed this verification directly. **This is not independent QA** and must not be reported as such.
+
+- Artifacts: `68227B9A…0991` (T6 fix) for discovering the regression; `CC150492…F979` (regression fix) for the re-trace.
+- **Regression found:** with the T6 fix, pure `DPAD_DOWN` from the MyList card wrapped to the top `Kaynaklar` CTA and never reached the source shelves. `moveHomeFocusVertically` only saw already laid-out rows, so the `|| focusHomeDefault()` fallback fired while the next row was merely clipped inside `catalogHomeScroll`. Pre-fix (QA-015) the framework search had scrolled and reached Archive, so the new Home shelves had become unreachable by D-pad.
+- **Fix (Developer):** `claimHomeFocusDown` always claims DOWN over a rail; `moveHomeFocusVertically` reveals the nearest clipped row (`offsetDescendantRectToMyCoords` → `requestChildRectangleOnScreen(immediate = true)`) and then focuses it; `nearestHomeRow` searches content space ignoring viewport clipping; the CTA fallback now applies only to the no-focus launch claim and to UP with nothing above. Guard test: `HomeSourceShelvesTest.downFromARailRevealsAndFocusesTheClippedNextShelfRow`.
+- **Gate after the fix:** 35 classes / **275 tests** / 0 failures / 0 errors / 0 skipped; lint 0 errors / 44 warnings; APK `CC150492…F979` installed on the TV (`lastUpdateTime 10:42:47` GMT).
+- **Re-trace (TV):** CTA `Kaynaklar` → Continue `Charlie Chaplin Festival` → `Tümünü gör` → MyList `His Girl Friday` → Archive `CUKESIM's New Job!` → HLS shelf → Tilvids shelf → M3U `The Beverly Hillbillies` → footer `URL ile oynat`, where it then stays (no wrap to the top).
+- **No-focus DOWN, 3 trials:** content every time (Continue card, `Tümünü gör`, Continue card) — never `catalogNavHome`/nav rail.
+- **RIGHT inside the Archive shelf:** `CUKESIM's New Job!` → `Sex Madness` → `Charlie Chaplin Festival` → `His Girl Friday`, monotonic and within the same rail.
+
+**NOT RUN:** physical remote, TalkBack/large font, process death, key-repeat ownership, phone/tablet traversal, provider matrix, player traversal.
+## DEVICE GATE — QA-017 (2026-11-03, five-ticket fix verification, TV + phone)
+
+Fresh independent Tester, identity-gated (TV `lastUpdateTime 08:08:45` GMT, phone `11:08:47`) on APK `A3F5EC58…5A5D`. Evidence: `app/build/qa017/` (136 files incl. `QA017_REPORT.md`).
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| V1 | PASS | Offline, the errored Archive shelf block measures **149 px** (heading 58 + status 27 + Retry 64) against **378 px** when loaded; the 220 dp rail (293 px @213 dpi) is genuinely **absent from the hierarchy**, not just transparent. Tilvids and M3U behave identically. Status + a focusable 64 px `YENİDEN DENE` remain; after the network was restored, D-pad `DOWN×4` + `CENTER` recovered the shelf to 293 px with 10 cards. TV network verified restored (VALIDATED) |
+| V2 | PASS | DOWN from the feature CTA landed on the Continue card (`Charlie Chaplin Festival`), not the navigation rail |
+| V3 | PASS | UP from the bottom M3U card went to the Tilvids card (previous row), neither page top nor nav rail |
+| V4 | PASS | RIGHT at the last card stays on the rail for Continue, MyList and the Archive shelf (10 cards walked, ending on a fully visible card); LEFT at the first card falls through to the nav rail on Continue/Archive — allowed by design — and stays in-rail on MyList |
+| V5 | PASS | Continue's card→Remove two-stop walk intact; all four nav destinations open and Back returns; zero player activities and zero `PlaybackState=3` on cold entry, on Archive card→Details and on return; phone Home renders its two shelves without clipping |
+
+Risk recorded by the Tester: one of six launches (not reproducible when re-tried twice) dumped with no focused node, so the first DOWN entered the nav rail — treated as a UIAutomator timing artifact, not filed.
+
+**NOT RUN:** player seek/traversal, physical remote, TalkBack/large font, process death.
+**PO (2026-11-03): ACCEPTED for this fix round only.** T1, T3 and T5 closed; T2/T4 closed for the three named repros (DOWN → Continue card, UP → previous row, RIGHT stays in rail); the old movie→series jump is unreachable because both demo rails are `GONE` without an adapter.
+
+PO corrections worth keeping: (a) the claim "no existing assertion modified" is true for **this round's** diff — the three files changed here are `HomeSourceShelves.kt`, `CatalogHomeActivity.kt` and a new test in `SubmittedUrlAdapterTest.kt` — but false **versus HEAD**, because `CatalogShowcaseTest.kt` and `CatalogActivitiesTest.kt` had already been adapted by HOME-SOURCES-002 before this round started (root verified they were already listed as modified at 10:15, before the fix); (b) V1's "DOWN×4 from the CTA" actually described D-pad travel to the Retry button, not travel from the CTA; (c) the no-focus launch occurred in **two** launches, not one.
+
+**New Minor ticket T6 (non-blocking):** Home can start with no focused node; `handleHomeDpad` then declines DOWN and the framework lands focus in the navigation rail. `repeatCount > 0` is also untested. T1 additionally has **no automated `syncRail` guard**, so a future edit could reintroduce the blank rail.
+
+**Still NOT RUN:** physical remote, TalkBack/large font, process death, key repeat, tablet, phone rotation, HLS on phone, provider caps/429, player traversal.
+## DEVICE GATE — QA-016 (2026-11-03, HLS shelf, TV)
+
+Targeted round that closed the single gap PO blocked on. Fresh independent Tester on `emulator-5554`, identity-gated (TV `lastUpdateTime 07:20:43` GMT). Evidence: `app/build/qa016/` (`SUMMARY.md` + screenshots/overlays). The phone was not touched.
+
+| ID | Result | Observation |
+| --- | --- | --- |
+| S1 | PASS | `https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8` seeded through the app's own flow (Home → Kaynaklar → URL field → Aç); routed to `SourceResultsActivity` with one "HLS video" card; the URL became history row #1 and is present in `submitted_url_history.xml` |
+| S2 | PASS | Back on Home the shelf appears as `HLS · test-streams.mux.dev/x36xhzz/x36xhzz.m3u8`, status "Kaynaktan en fazla 10 içerik", 1 card, order Archive → HLS → Tilvids → M3U |
+| S3 | PASS | The card opens the shared `ArchivePlayerActivity` and **really plays**: ExoPlayer + H.264 decode, **47.6% of pixels changed over ~3 s**, overlay `00:24 → 00:28` of `10:35`, status "Oynatılıyor" |
+| S4 | PASS | Cold Home entry and player return both stayed on `CatalogHomeActivity` for 5 s with no player activity or ExoPlayer init; the return screenshot is byte-identical to the pre-play capture |
+
+Limits stated by the Tester: the HLS shelf holds 1 card by design for a single URL; no HLS-specific loading label was observable because that list is local; one `logcat -c` failed, so the no-autoplay proof rests on the activity stack and screenshot identity rather than log inspection.
+**PO re-review (2026-11-03): ACCEPTED — HOME-SOURCES-002 only, not a release sign-off.** The HLS criterion was independently re-verified: the `.m3u8` is entry #1 of the persisted `submitted_url_history.xml`, the Home heading reads `HLS · test-streams.mux.dev/x36xhzz/x36xhzz.m3u8` with "Kaynaktan en fazla 10 içerik" and 1 card, the card opens the shared `ArchivePlayerActivity` with real HLS playback (`00:24 → 00:28` of `10:35`, ExoPlayer init 07:47:38.072 → release 07:47:49.284), and no player/ExoPlayer init occurred between the Home start (07:47:06) and the manual CENTER (07:47:37.974); the return screenshot is byte-identical to the pre-play capture. One evidence correction: S4's "cold entry" was a **warm Activity relaunch** (the app process had been alive since 07:44:14), not a process-cold start — the verdict is unaffected, but the SUMMARY wording should be corrected when next edited. The three Minor tickets stay open and non-blocking.
+## LOCAL GATE — 2026-11-03b (root, full suite including HOME-SOURCES-002)
+
+First tree-level measurement after `56e4602` and the HOME-SOURCES-002 work. Until now that increment had only scoped Developer evidence (25/25 and 10/10), so the combined tree had not been run.
+
+Executed by root, not an independent Tester:
+
+| Check | Result |
+| --- | --- |
+| `:app:compileDebugKotlin` | PASS |
+| `:app:testDebugUnitTest` | **35 classes / 272 tests / 0 failures / 0 errors / 0 skipped** |
+| `:app:lintDebug` | **0 errors / 44 warnings** (43 before this increment) |
+
+Command output: `app/build/gate-20261103c.log`. The unit suite grew from 259 to 272 tests with the new `HomeSourcesTest` and `HomeSourceShelvesTest` classes, all green, and no existing test regressed.
+
+**NOT RUN:** any device/emulator run of the new Home shelves, live provider shelves (Archive/Tilvids/M3U/HLS), native playback, physical input, TalkBack/large font, and any independent Tester or PO review of HOME-SOURCES-002. A green unit suite is still not runtime evidence, and the shelves are the first Home surface that fetches live catalogues.
+## HOME-SOURCES-002 — Developer precheck PASS (2026-11-03)
+
+- Analyst read-only proposal and Developer feasibility/implementation completed. No independent Tester/PO called. New HomeSources data mapping, HomeSourceShelves controller, Activity/adaptive horizontal adapter wiring, source strings and focused tests implement the checklist below; Discover still uses explicitly labeled demo data.
+- Executed by Developer: `./gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.yourname.app.data.catalog.HomeSourcesTest' --tests 'com.yourname.app.ui.catalog.HomeSourceShelvesTest' --tests 'com.yourname.app.ui.catalog.CatalogShowcaseTest'` — BUILD SUCCESSFUL, **25/25 PASS**. Process-only JDK17 and explicit AppData SDK; scoped host access used because SDK/cache unavailable in sandbox. Initial SDK visibility failure was environmental, not a product failure.
+- Initial6-class run:48 tests/47 passed; sole failure was old demo-feature destination expectation (new source CTA correctly opens Sources). Corrected assertion, strengthened actual read-error/Retry and focus assertions, added removal/missing-card fallback and hidden-Home cancellation checks. Unchanged initial CatalogActivities12 +ContinueHome9 +SourceManagement5 =26 PASS retained as earlier evidence.
+- Final programmatic Retry styling correction reuses catalog card selector with tint cleared and rounded48dp target sizing. Same compile/test tasks filtered only to `com.yourname.app.ui.catalog.HomeSourceShelvesTest` — **10/10 PASS**. Total **51 distinct passing tests across scoped runs**, not a single final full-suite rerun. Root read preserved XML25 +final10 with zero failures/errors/skips; did not rerun tests. Evidence/logs under `.gradle/home-sources-correction-evidence/` and `.gradle/home-sources-*.log` are Git-ignored, not committed artifacts. `git diff --check` PASS.
+- Covered: eligibility/dedup/caps/raw encoded URL distinction;2 simultaneous loads; independent empty/error/Retry/cooldown; Archive identifier Details/M3U direct shared-player/Tilvids fresh-click resolution; no autoplay/stale launch; source removal/read failure; Search focus retention, removed selection fallback; real M3U exact selected card plus horizontal/vertical return/recreation state. Physical rendering/provider success/accessibility are not established by these unit tests.
+
+### Acceptance checklist and deferred manual checks
+
+- Replace Home demo shelves/feature with real provider-labeled source rails and a compact honest source prompt. Keep explicitly demo-attributed Discover separate. Source boundary: saved Archive plus supported Tilvids/M3U/HLS URL-history entries, deduplicated; removing saved Archive overrides any lingering Archive history entry. Never crawl arbitrary history websites.
+- Bound eligible sources to10, displayed items to10 per source and catalogue concurrency to2. Reuse existing repositories/cover validation and existing Archive Details/shared player flows. Resolve Tilvids playback only after an explicit click; never autoplay or invent movie/series metadata.
+- Distinguish loading/empty/error; expose per-source Retry and honor provider cooldown. Cancel on stop and reject stale/source-removed callbacks. Reconcile on return; retain valid card/rail/vertical state without stealing touch or D-pad focus. Preserve Continue/MyList and navigation.
+- Manual follow-up when authorized: add supported source and check Home title/cover, scroll and D-pad traversal; click and return to same card/position; remove history URL/Archive and verify disappearance; offline failure/Retry/cooldown; mobile touch focus and enlarged text. No new provider fault matrix, APK or device round was executed here.
+- Independent QA rounds:0; PO deferred. APK, device/live-provider, physical remote, mobile gestures and visual acceptance: NOT RUN while suspended. User-reported DeepSeek tests are not newly executed evidence for this increment.
+
 ## Current result and remaining checks (2026-11-02)
 
 - Latest **HOME-SHOWCASE-001 resumed Developer gate PASS**: user authorized correction;6 local focus failures resolved with proven test input-mode setup, no production changes in resumed round. Compile +Showcase12/12 PASS, root verified XML. Earlier36 unaffected passes are previous evidence, not a fresh48-test rerun. QA0/PO/APK/device/live paused; actual runtime/independent acceptance remains unverified. Historical BLOCKED record below is superseded for these6 failures.

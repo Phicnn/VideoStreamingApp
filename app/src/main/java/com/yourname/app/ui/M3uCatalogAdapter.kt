@@ -11,7 +11,7 @@ import com.yourname.app.data.archive.M3uCatalogItem
 import com.yourname.app.databinding.ItemArchiveMyListBinding
 
 internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
-    private val selected: (Int) -> Unit) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
+    private val selected: (Int) -> Unit, private val horizontal: Boolean = false) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
     private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
         { SubmittedUrlHistoryStore.validUrl(it) != null }) { it.binding.myListImage }
@@ -19,7 +19,14 @@ internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, scope:
     private var busy = false
     private val attached = mutableSetOf<Holder>()
     fun setBusy(value: Boolean) { busy = value; attached.forEach { it.itemView.isEnabled = !value } }
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { holder ->
+        if (horizontal) {
+            val density = parent.resources.displayMetrics.density
+            holder.itemView.layoutParams = RecyclerView.LayoutParams((112 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * density).toInt() }
+            holder.binding.myListImage.layoutParams.height = (144 * density).toInt()
+            holder.binding.myListTitle.textSize = 14f
+        }
+    }
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
         images.bind(holder, item.posterUrl)
