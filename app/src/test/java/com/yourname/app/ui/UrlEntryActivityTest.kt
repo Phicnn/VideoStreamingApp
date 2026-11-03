@@ -27,6 +27,7 @@ class UrlEntryActivityTest {
         UrlEntryFixture.failWrites = false
         RuntimeEnvironment.getApplication().getSharedPreferences("submitted_url_history", Context.MODE_PRIVATE).edit().clear().commit()
         RuntimeEnvironment.getApplication().getSharedPreferences("archive_source", Context.MODE_PRIVATE).edit().clear().commit()
+        RuntimeEnvironment.getApplication().getSharedPreferences("source_registry", Context.MODE_PRIVATE).edit().clear().commit()
     }
     @Test fun historyReturnPreservesTextRowsFocusAndActionsWhenCoverMetadataChanges() {
         val store = SubmittedUrlHistoryStore(RuntimeEnvironment.getApplication())
@@ -172,6 +173,21 @@ class UrlEntryActivityTest {
         activity.findViewById<View>(R.id.btnStartStreaming).performClick()
         assertEquals(ArchiveCatalogActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
         assertEquals(listOf(ArchiveSource.CANONICAL_URL), SubmittedUrlHistoryStore(activity).read())
+        assertNull(SavedArchiveSourceStore(activity).getSavedUrl())
+        assertTrue(com.yourname.app.data.catalog.SourceRegistryStore(activity).read().isEmpty())
+        controller.pause().stop().destroy()
+    }
+    @Test fun explicitManagerRoutePrefillsWithoutBrowsingOrRegisteringAndGuardsLaunch() {
+        val controller=screen(); val activity=controller.get()
+        field(activity).setText("https://example.org/list.m3u?token=private")
+        activity.findViewById<View>(R.id.urlManageSources).performClick()
+        activity.findViewById<View>(R.id.urlManageSources).performClick()
+        val intent=shadowOf(activity).nextStartedActivity
+        assertEquals(SourceManagementActivity::class.java.name,intent.component?.className)
+        assertEquals("https://example.org/list.m3u?token=private",intent.getStringExtra("source.registry.url"))
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertTrue(SubmittedUrlHistoryStore(activity).read().isEmpty())
+        assertTrue(com.yourname.app.data.catalog.SourceRegistryStore(activity).read().isEmpty())
         controller.pause().stop().destroy()
     }
     @Test fun corruptHistoryIsDistinctErrorAndRetryDoesNotScrape() {

@@ -28,7 +28,7 @@
     <string name="url_failed">Video bulunamadı veya çözümleme tamamlanamadı.</string>
     <string name="url_rewind">10 sn geri</string>
     <string name="url_forward">10 sn ileri</string>
-    <string name="archive_source_manage">Archive kaynağını yönet</string>
+    <string name="archive_source_manage">Kayıtlı kaynakları yönet</string>
     <string name="archive_source_saved">Archive kısayolu kayıtlı</string>
     <string name="archive_source_absent">Archive kısayolu kayıtlı değil</string>
     <string name="archive_source_remove">Kısayolu kaldır</string>

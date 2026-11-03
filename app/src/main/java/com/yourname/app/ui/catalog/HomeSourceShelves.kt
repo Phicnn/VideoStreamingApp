@@ -36,7 +36,8 @@ internal class HomeSourceShelves(
     private val resolve: suspend (String) -> String,
     private val selected: (String) -> Unit,
     private val launch: (Intent, String) -> Unit,
-    saved: Bundle?
+    saved: Bundle?,
+    private val index: CatalogIndexStore?
 ) {
     private class Shelf(val source: HomeSource, val root: LinearLayout, val status: TextView, val retry: Button, val rail: RecyclerView) {
         var items = emptyList<HomeSourceItem>()
@@ -44,6 +45,7 @@ internal class HomeSourceShelves(
         var ready = false
         var retryAt = 0L
         var pending: HomeSourceItem? = null
+        var capture: Job? = null
     }
     private val shelves = linkedMapOf<String, Shelf>()
     private val permits = Semaphore(2)
@@ -53,6 +55,7 @@ internal class HomeSourceShelves(
     private var visible = true
     private var launching = false
     private var pendingFocus: String? = null
+    private var reconciliation: Job? = null
     private fun token(source: HomeSource, id: String) = "real:" + source.key + "\n" + id
     private fun current(value: Int) = active && value == generation && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     fun resume() {
@@ -66,11 +69,21 @@ internal class HomeSourceShelves(
             container.addView(retry); return
         }
         val keys = sources.map { it.key }
+        reconciliation?.cancel()
+        reconciliation = activity.lifecycleScope.launch { index?.reconcile() }
         shelves.keys.filter { it !in keys }.toList().forEach { key ->
-            shelves.remove(key)?.let { it.request?.cancel(); (it.rail.adapter as? M3uCatalogAdapter)?.setImagesEnabled(false); container.removeView(it.root) }
+            shelves.remove(key)?.let { it.request?.cancel(); it.capture?.cancel(); (it.rail.adapter as? M3uCatalogAdapter)?.setImagesEnabled(false); container.removeView(it.root) }
             states.remove(key)
         }
         for ((index, source) in sources.withIndex()) {
+            shelves[source.key]?.takeIf { it.source != source }?.let {
+                states.putParcelable(source.key, it.rail.layoutManager?.onSaveInstanceState())
+                it.request?.cancel()
+                it.capture?.cancel()
+                (it.rail.adapter as? M3uCatalogAdapter)?.setImagesEnabled(false)
+                container.removeView(it.root)
+                shelves.remove(source.key)
+            }
             val shelf = shelves[source.key] ?: create(source).also { shelves[source.key] = it }
             if (container.indexOfChild(shelf.root) != index) {
                 container.removeView(shelf.root); container.addView(shelf.root, index)
@@ -141,6 +154,11 @@ internal class HomeSourceShelves(
                 shelf.status.setText(if (items.isEmpty()) R.string.home_sources_no_items else R.string.home_sources_ready)
                 syncRail(shelf, items.isNotEmpty())
                 updateImages(); restoreFocus()
+                // The optional metadata commit never blocks card actions or supplies cached launch records.
+                shelf.capture?.cancel()
+                shelf.capture = activity.lifecycleScope.launch {
+                    if (current(version) && shelves[shelf.source.key] === shelf) index?.capture(shelf.source, items)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { if (current(version) && shelves[shelf.source.key] === shelf) failed(shelf, failure) }
         }
@@ -164,7 +182,8 @@ internal class HomeSourceShelves(
         val target = token(shelf.source, item.id)
         selected(target); saveStates()
         if (shelf.source.provider == HomeProvider.ARCHIVE) {
-            launching = true; launch(ArchiveDetailsActivity.intent(activity, item.id), target); return
+            val identifier = item.identity.legacyArchiveAlias?.let(ContentId::fromLegacyArchiveAlias)?.archiveIdentifier ?: return
+            launching = true; launch(ArchiveDetailsActivity.intent(activity, identifier), target); return
         }
         if (shelf.source.provider != HomeProvider.TILVIDS) {
             ArchivePlayerActivity.streamIntent(activity, item.playbackUrl.orEmpty(), item.title)?.let { launching = true; launch(it, target) }
@@ -175,7 +194,9 @@ internal class HomeSourceShelves(
         val version = generation
         shelf.request = activity.lifecycleScope.launch {
             try {
-                val url = permits.withPermit { resolve(item.id) }
+                val uuid = item.identity.takeIf { it.provider == ContentProvider.TILVIDS }?.providerLocalId
+                    ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+                val url = permits.withPermit { resolve(uuid) }
                 if (!current(version) || shelves[shelf.source.key] !== shelf) return@launch
                 val intent = ArchivePlayerActivity.streamIntent(activity, url, item.title) ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
                 shelf.pending = null; launching = true; launch(intent, target)
@@ -220,7 +241,11 @@ internal class HomeSourceShelves(
         states.putLong(shelf.source.key + ":retry", shelf.retryAt)
     } }
     fun save(out: Bundle) { saveStates(); out.putBundle("home.sources.states", states) }
-    fun stop() { saveStates(); active = false; generation++; shelves.values.forEach { it.request?.cancel() }; updateImages() }
+    fun stop() {
+        saveStates(); active = false; generation++; reconciliation?.cancel()
+        shelves.values.forEach { it.request?.cancel(); it.capture?.cancel() }
+        updateImages()
+    }
     private fun retryButton() = Button(activity).apply {
         setText(R.string.archive_retry)
         minHeight = dp(48)

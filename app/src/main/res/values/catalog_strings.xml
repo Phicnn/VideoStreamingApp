@@ -13,7 +13,7 @@
     <string name="catalog_legacy">URL ile oynat</string>
     <string name="catalog_archive_add">Archive ekle</string>
     <string name="catalog_archive_open">Archive aç</string>
-    <string name="catalog_archive_add_description">Internet Archive Feature Films kaynağını ekle ve gerçek film kataloğunu aç</string>
+    <string name="catalog_archive_add_description">Internet Archive kaynağını analiz edip onaylamak için kaynak yönetimini aç</string>
     <string name="catalog_archive_open_description">Kaydedilmiş Internet Archive Feature Films film kataloğunu aç</string>
     <string name="catalog_empty">Katalog şu anda boş. URL ile oynatma ekranını açabilirsiniz.</string>
     <string name="catalog_movie">Film</string>

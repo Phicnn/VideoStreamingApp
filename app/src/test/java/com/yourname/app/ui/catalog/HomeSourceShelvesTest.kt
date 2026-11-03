@@ -21,6 +21,7 @@ import com.yourname.app.ui.archive.ArchivePlayerActivity
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -30,15 +31,17 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+@Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi", shadows = [com.yourname.app.data.catalog.AndroidAtomicRenameShadow::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class HomeSourceShelvesTest {
+    @get:Rule val temporary=org.junit.rules.TemporaryFolder()
     private fun source(key: String, provider: HomeProvider = HomeProvider.M3U) = HomeSource(key, "https://example.org/$key.m3u", provider)
     @Before fun reset() {
         SourcesFixture.sources = listOf(source("one"))
         SourcesFixture.loaders.clear(); SourcesFixture.starts.clear(); SourcesFixture.resolves.clear()
         SourcesFixture.failure = null; SourcesFixture.resolvePending = null; SourcesFixture.readFailure = false
-        SourcesFixture.contents = (0..14).map { HomeSourceItem("id$it", "Source title $it", null, "https://example.org/$it.mp4") }
+        SourcesFixture.index=null
+        SourcesFixture.contents = (0..14).map { HomeSourceItem("id$it", "Source title $it", null, "https://example.org/$it.mp4", SourceContentIdentity.pending(ContentProvider.M3U)) }
     }
     private fun screen(): org.robolectric.android.controller.ActivityController<SourcesFixture> {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -69,18 +72,69 @@ class HomeSourceShelvesTest {
     }
     @Test fun archiveOpensIdentifierDetailsAndDoesNotResolve() {
         SourcesFixture.sources = listOf(source("archive", HomeProvider.ARCHIVE))
+        SourcesFixture.contents = listOf(HomeSourceItem("transient-ui-row", "Archive film", null, identity = SourceContentIdentity.archiveFeatureFilm("id0")!!))
         val screen = screen(); val a = screen.get(); click(a)
         val intent = shadowOf(a).nextStartedActivity
         assertEquals(ArchiveDetailsActivity::class.java.name, intent.component?.className)
         assertEquals("id0", intent.getStringExtra("com.yourname.app.archive.IDENTIFIER"))
         assertTrue(SourcesFixture.resolves.isEmpty()); screen.pause().stop().destroy()
     }
+    @Test fun archiveNeverUsesTransientUiKeyWhenValidatedAliasIsAbsent() {
+        SourcesFixture.sources=listOf(source("archive",HomeProvider.ARCHIVE))
+        val screen=screen(); val a=screen.get(); click(a)
+        assertNull(shadowOf(a).nextStartedActivity)
+        assertTrue(SourcesFixture.resolves.isEmpty())
+        screen.pause().stop().destroy()
+    }
+    @Test fun persistedMetadataCannotPopulateCardsOrLaunchAndFreshResultIsCapturedSeparately() {
+        val directory=temporary.newFolder()
+        val source=SourcesFixture.sources.single()
+        val index=CatalogIndexStore(directory,{SourcesFixture.sources})
+        val old=SourcesFixture.contents.map { it.copy(title="Cached title") }
+        runBlocking { assertTrue(index.capture(source,old,1)) }
+        SourcesFixture.index=index
+        val pending=CompletableDeferred<List<HomeSourceItem>>(); SourcesFixture.loaders[source.key]=pending
+        val screen=screen(); val a=screen.get()
+        assertTrue(rail(a).adapter==null || rail(a).adapter!!.itemCount==0)
+        assertNull(shadowOf(a).nextStartedActivity)
+        pending.complete(SourcesFixture.contents); layout(a)
+        assertEquals("Source title 0",rail(a).findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.myListTitle).text)
+        awaitIndex(a) { runBlocking { index.read().singleOrNull()?.rows?.firstOrNull()?.title=="Source title 0" } }
+        assertNull(shadowOf(a).nextStartedActivity)
+        screen.pause().stop().destroy()
+    }
+    @Test fun optionalMetadataFailureDoesNotFailFreshUiOrBlockSharedPlayer() {
+        SourcesFixture.index=CatalogIndexStore(temporary.newFile(),{SourcesFixture.sources})
+        val screen=screen(); val a=screen.get()
+        assertEquals(a.getString(R.string.home_sources_ready),status(a))
+        click(a)
+        assertEquals(ArchivePlayerActivity::class.java.name,shadowOf(a).nextStartedActivity.component?.className)
+        screen.pause().stop().destroy()
+    }
+    @Test fun stoppingHomeCancelsMetadataWriteWithoutReplacingLastSnapshot() {
+        val directory=temporary.newFolder(); val source=SourcesFixture.sources.single()
+        val original=CatalogIndexStore(directory,{SourcesFixture.sources})
+        runBlocking { assertTrue(original.capture(source,SourcesFixture.contents.map { it.copy(title="Previous metadata") },1)) }
+        val entered=java.util.concurrent.CountDownLatch(1); val release=java.util.concurrent.CountDownLatch(1)
+        SourcesFixture.index=CatalogIndexStore(directory,{SourcesFixture.sources}) { output,bytes ->
+            output.write(bytes); entered.countDown(); check(release.await(5,java.util.concurrent.TimeUnit.SECONDS))
+        }
+        val screen=screen()
+        try { assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS)); screen.pause().stop() }
+        finally { release.countDown() }
+        assertEquals("Previous metadata",runBlocking { original.read().single().rows.first().title })
+        screen.destroy()
+    }
+    private fun awaitIndex(a:SourcesFixture,condition:()->Boolean) {
+        repeat(200) { layout(a); if(condition()) return; Thread.sleep(5) }
+        fail("Timed out awaiting optional metadata capture")
+    }
     @Test fun tilvidsResolvesFreshOnEachExplicitSelectionAndStopDiscardsOldResolution() {
         SourcesFixture.sources = listOf(source("tilvids", HomeProvider.TILVIDS))
         SourcesFixture.resolvePending = CompletableDeferred()
         val screen = screen(); val a = screen.get()
         assertTrue(SourcesFixture.resolves.isEmpty()); click(a)
-        assertEquals(listOf("id0"), SourcesFixture.resolves)
+        assertEquals(listOf(SourcesFixture.UUID), SourcesFixture.resolves)
         screen.pause().stop()
         val old = SourcesFixture.resolvePending!!; SourcesFixture.resolvePending = null
         screen.restart().start().resume().visible(); layout(a)
@@ -88,7 +142,7 @@ class HomeSourceShelvesTest {
         assertNull(shadowOf(a).nextStartedActivity)
         assertEquals(a.getString(R.string.home_sources_ready), status(a))
         click(a)
-        assertEquals(listOf("id0", "id0"), SourcesFixture.resolves)
+        assertEquals(listOf(SourcesFixture.UUID, SourcesFixture.UUID), SourcesFixture.resolves)
         assertEquals(ArchivePlayerActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
         screen.pause().stop().destroy()
     }
@@ -172,7 +226,7 @@ class HomeSourceShelvesTest {
         val screen = screen(); val a = screen.get()
         assertTrue(rail(a).findViewHolderForAdapterPosition(0)!!.itemView.requestFocus())
         val state = Bundle(); screen.pause().saveInstanceState(state).stop().destroy()
-        SourcesFixture.contents = listOf(HomeSourceItem("replacement", "New item", null, "https://example.org/new.mp4"))
+        SourcesFixture.contents = listOf(HomeSourceItem("replacement", "New item", null, "https://example.org/new.mp4", SourceContentIdentity.pending(ContentProvider.M3U)))
         val recreated = Robolectric.buildActivity(SourcesFixture::class.java).create(state).start().resume().visible()
         layout(recreated.get())
         assertTrue(recreated.get().findViewById<View>(R.id.catalogFeatureDetails).hasFocus())
@@ -250,6 +304,7 @@ class HomeSourceShelvesTest {
 }
 
 class SourcesFixture : LocalCatalogHomeFixture() {
+    override fun createCatalogIndexStore()=index
     override fun readHomeSources(): List<HomeSource> {
         if (readFailure) error("unreadable source store")
         return sources
@@ -257,7 +312,8 @@ class SourcesFixture : LocalCatalogHomeFixture() {
     override suspend fun loadHomeSource(source: HomeSource): List<HomeSourceItem> {
         starts += source.key
         failure?.let { throw it }
-        return loaders[source.key]?.let { withContext(NonCancellable) { it.await() } } ?: contents
+        val loaded = loaders[source.key]?.let { withContext(NonCancellable) { it.await() } } ?: contents
+        return if (source.provider == HomeProvider.TILVIDS) loaded.map { it.copy(identity = SourceContentIdentity.tilvids(UUID)!!) } else loaded
     }
     override suspend fun resolveHomeTilvids(uuid: String): String {
         resolves += uuid
@@ -265,6 +321,8 @@ class SourcesFixture : LocalCatalogHomeFixture() {
     }
     override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
     companion object {
+        const val UUID = "12345678-1234-1234-1234-123456789abc"
+        var index:CatalogIndexStore?=null
         var sources = emptyList<HomeSource>()
         var contents = emptyList<HomeSourceItem>()
         val starts = mutableListOf<String>()

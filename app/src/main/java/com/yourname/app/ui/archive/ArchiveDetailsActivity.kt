@@ -22,6 +22,7 @@ import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
 import com.yourname.app.data.archive.ArchiveSource
 import com.yourname.app.data.archive.ArchiveThumbnailLoader
+import com.yourname.app.data.catalog.ContentId
 import com.yourname.app.databinding.ActivityArchiveDetailsBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -34,7 +35,7 @@ import kotlinx.coroutines.isActive
 open class ArchiveDetailsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityArchiveDetailsBinding
     private val repository = ArchiveRepository()
-    private val progressStore by lazy { ArchiveProgressStore.get(applicationContext) }
+    private val progressStore by lazy { createProgressStore() }
     private var shownDetails: ArchiveDetails? = null
     private var displayedSnapshot: ArchiveDetailsSnapshot? = null
     private var refreshPending = false
@@ -55,13 +56,16 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
     private var coverGeneration = 0
     private var horizontalActions = false
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
+    private val contentId: ContentId? get() = ContentId.archiveFeatureFilm(identifier)
 
+    protected open fun createProgressStore() = ArchiveProgressStore.get(applicationContext)
     protected open suspend fun loadArchiveDetails(): ArchiveDetails = repository.details(identifier)
     protected open suspend fun loadSnapshot(): ArchiveDetailsSnapshot? = snapshotStore.load(identifier)
     protected open suspend fun saveSnapshot(details: ArchiveDetails) = snapshotStore.save(details)
     protected open suspend fun loadCachedCover(id: String): Bitmap? = snapshotStore.loadCover(id)
     protected open suspend fun saveCachedCover(id: String, bitmap: Bitmap) = snapshotStore.saveCover(id, bitmap)
-    protected open suspend fun loadFavorite(): Boolean = progressStore.isFavorite(identifier)
+    protected open suspend fun loadFavorite(): Boolean = progressStore.isFavorite(contentId)
+    protected open suspend fun loadProgress(): Long = progressStore.load(contentId)
     protected open suspend fun loadCover(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
     protected open fun setFavorite(desired: Boolean): Deferred<Result<Unit>> =
         progressStore.setFavorite(identifier, desired, displayedSnapshot?.entry?.title ?: shownDetails?.entry?.title)
@@ -124,7 +128,7 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
                     return@launch
                 }
                 val (details, position) = coroutineScope {
-                    val progress = async { progressStore.load(identifier) }
+                    val progress = async { loadProgress() }
                     loadArchiveDetails() to progress.await()
                 }
                 if (current != generation) return@launch
@@ -244,7 +248,7 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         val current = ++generation
         hidePlaybackActions()
         request = lifecycleScope.launch {
-            val position = progressStore.load(identifier)
+            val position = loadProgress()
             if (current == generation) showDetails(details, position)
         }
     }

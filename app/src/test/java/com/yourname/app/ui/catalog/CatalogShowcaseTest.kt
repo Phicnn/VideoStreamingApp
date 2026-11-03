@@ -319,7 +319,7 @@ class CatalogShowcaseTest {
 class ShowcaseFixture : LocalCatalogHomeFixture() {
     override fun readHomeSources() = listOf(com.yourname.app.data.catalog.HomeSource("fixture", "https://example.org/videos.m3u", com.yourname.app.data.catalog.HomeProvider.M3U))
     override suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = (0..9).map {
-        com.yourname.app.data.catalog.HomeSourceItem("video$it", "Real source title $it", null, "https://example.org/video$it.mp4")
+        com.yourname.app.data.catalog.HomeSourceItem("video$it", "Real source title $it", null, "https://example.org/video$it.mp4", com.yourname.app.data.catalog.SourceContentIdentity.pending(com.yourname.app.data.catalog.ContentProvider.M3U))
     }
     override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
     override suspend fun loadContinueItems() = continuing

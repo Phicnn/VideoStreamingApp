@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.yourname.app.database.AppDatabase
 import com.yourname.app.database.HistoryDao
 import com.yourname.app.database.WatchHistoryEntity
+import com.yourname.app.data.catalog.ContentId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -42,6 +43,9 @@ class ArchiveProgressStore internal constructor(private val hiddenPreferences: S
     }
 
     // Favorite operations deliberately propagate storage failures to their user-visible Retry flows.
+    /** Read-only compatibility bridge. Only the validated feature_films namespace can access legacy rows. */
+    suspend fun isFavorite(contentId: ContentId?): Boolean = contentId?.archiveIdentifier?.let { isFavorite(it) } ?: false
+
     suspend fun isFavorite(identifier: String): Boolean {
         require(ArchiveSource.validIdentifier(identifier))
         return mutex.withLock { withContext(Dispatchers.IO) { dao().getById(key(identifier))?.isFavorite ?: false } }
@@ -78,6 +82,8 @@ class ArchiveProgressStore internal constructor(private val hiddenPreferences: S
             }
         }
     }
+
+    suspend fun load(contentId: ContentId?): Long = contentId?.archiveIdentifier?.let { load(it) } ?: 0L
 
     suspend fun load(identifier: String): Long {
         if (!ArchiveSource.validIdentifier(identifier)) return 0

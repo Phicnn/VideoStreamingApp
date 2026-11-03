@@ -1,8 +1,8 @@
 <resources>
     <string name="home_sources_feature_label">KAYNAKLARINIZ</string>
     <string name="home_sources_feature_title">Kaynaklardan içerikler</string>
-    <string name="home_sources_origin">Kayıtlı Archive ve desteklenen URL geçmişi adresleri</string>
-    <string name="home_sources_empty">İçerik için Kaynaklar bölümünden Archive, Tilvids veya M3U adresi ekleyin.</string>
+    <string name="home_sources_origin">Yalnızca onaylı ve etkin kayıtlı kaynaklar</string>
+    <string name="home_sources_empty">İçerik için kaynak yönetiminden adresi analiz edip onaylayın.</string>
     <string name="home_sources_read_error">Kaynaklar okunamadı · Yeniden dene</string>
     <string name="home_sources_loading">Kaynak yükleniyor…</string>
     <string name="home_sources_no_items">Bu kaynakta gösterilecek içerik bulunamadı.</string>

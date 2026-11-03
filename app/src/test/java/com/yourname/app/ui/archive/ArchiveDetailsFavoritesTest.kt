@@ -9,6 +9,14 @@ import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveDetails
 import com.yourname.app.data.archive.ArchiveErrorKind
 import com.yourname.app.data.archive.ArchiveFailure
+import com.yourname.app.data.archive.ArchiveProgressStore
+import com.yourname.app.data.archive.ArchiveEntry
+import com.yourname.app.data.archive.ArchiveAvailability
+import com.yourname.app.data.archive.ArchiveDetailsSnapshot
+import com.yourname.app.database.HistoryDao
+import com.yourname.app.database.WatchHistoryEntity
+import android.content.Context
+import android.graphics.Bitmap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
@@ -28,6 +36,39 @@ import org.robolectric.annotation.LooperMode
 @Config(sdk = [34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class ArchiveDetailsFavoritesTest {
+    @Test fun actualDetailsReadsTypedLegacyProgressAndFavoriteWithoutRewritesAndWritesKeepLegacyKey() {
+        val app=RuntimeEnvironment.getApplication()
+        val prefs=app.getSharedPreferences("details-identity-hidden",Context.MODE_PRIVATE)
+        prefs.edit().clear().putStringSet("hidden",setOf("identity-film")).commit()
+        val dao=IdentityDetailsHistory()
+        val expected=WatchHistoryEntity("archive:identity-film","Existing title","poster",42_000,2,3,true)
+        dao.rows[expected.id]=expected
+        IdentityDetailsFixture.store=ArchiveProgressStore(prefs) { dao }
+        val hidden=prefs.all.toMap()
+        val controller=Robolectric.buildActivity(IdentityDetailsFixture::class.java,
+            ArchiveDetailsActivity.intent(app,"identity-film")).setup().visible()
+        val a=controller.get()
+        awaitIdentity { a.findViewById<Button>(R.id.archiveFavorite).isEnabled && a.findViewById<View>(R.id.archivePlay).visibility==View.VISIBLE }
+        assertEquals(a.getString(R.string.archive_resume),a.findViewById<Button>(R.id.archivePlay).text.toString())
+        assertEquals(a.getString(R.string.archive_favorite_remove),a.findViewById<Button>(R.id.archiveFavorite).text.toString())
+        assertEquals(expected,dao.rows[expected.id]); assertEquals(0,dao.inserts)
+        assertEquals(hidden,prefs.all)
+        assertEquals(listOf("archive:identity-film","archive:identity-film"),dao.readIds.toList())
+        a.findViewById<Button>(R.id.archiveFavorite).performClick()
+        awaitIdentity { dao.rows[expected.id]?.isFavorite==false && a.findViewById<Button>(R.id.archiveFavorite).isEnabled }
+        assertEquals(expected.copy(isFavorite=false,title="Current title"),dao.rows[expected.id])
+        assertEquals(setOf("archive:identity-film"),dao.rows.keys)
+        assertEquals(hidden,prefs.all)
+        controller.pause().stop().destroy()
+    }
+    private fun awaitIdentity(condition:()->Boolean) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if(condition()) return
+            Thread.sleep(5)
+        }
+        fail("Timed out awaiting real legacy read/write through Details")
+    }
     @Before fun reset() {
         FavoriteDetailsFixture.saved = false
         FavoriteDetailsFixture.readFailure = false
@@ -135,6 +176,28 @@ class ArchiveDetailsFavoritesTest {
 
     private fun details(id: String = "film") = Robolectric.buildActivity(FavoriteDetailsFixture::class.java,
         Intent(RuntimeEnvironment.getApplication(), FavoriteDetailsFixture::class.java).putExtra(EXTRA_ARCHIVE_IDENTIFIER, id)).setup()
+}
+
+class IdentityDetailsFixture : ArchiveDetailsActivity() {
+    override fun createProgressStore()=store
+    override suspend fun loadArchiveDetails()=ArchiveDetails(ArchiveEntry("identity-film","Current title",null),null,null,null,emptyList(),ArchiveAvailability.AVAILABLE)
+    override suspend fun loadSnapshot():ArchiveDetailsSnapshot?=null
+    override suspend fun saveSnapshot(details:ArchiveDetails)=true
+    override suspend fun loadCachedCover(id:String):Bitmap?=null
+    override suspend fun saveCachedCover(id:String,bitmap:Bitmap)=true
+    override suspend fun loadCover(identifier:String):Bitmap?=null
+    companion object { lateinit var store:ArchiveProgressStore }
+}
+class IdentityDetailsHistory : HistoryDao {
+    val rows=java.util.concurrent.ConcurrentHashMap<String,WatchHistoryEntity>()
+    val readIds:MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    @Volatile var inserts=0
+    override suspend fun getById(contentId:String):WatchHistoryEntity? { readIds+=contentId; return rows[contentId] }
+    override suspend fun insertOrUpdate(history:WatchHistoryEntity) { inserts++; rows[history.id]=history }
+    override suspend fun getArchiveFavorites()=rows.values.filter { it.id.startsWith("archive:") && it.isFavorite }
+    override suspend fun getArchiveProgress(limit:Int)=rows.values.filter { it.id.startsWith("archive:") && it.currentPosition>0 }.take(limit)
+    override suspend fun getAllHistory()=rows.values.toList()
+    override suspend fun getFavorites()=rows.values.filter { it.isFavorite }
 }
 
 class FavoriteDetailsFixture : ArchiveDetailsActivity() {

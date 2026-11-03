@@ -304,6 +304,7 @@ class CatalogActivitiesTest {
 }
 
 open class LocalCatalogHomeFixture : CatalogHomeActivity() {
+    override fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? = null
     override fun readHomeSources() = emptyList<com.yourname.app.data.catalog.HomeSource>()
     override suspend fun loadContinueItems() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override suspend fun loadHomeFavorites() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()

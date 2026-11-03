@@ -9,8 +9,6 @@ import android.view.View
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import com.yourname.app.data.archive.ArchiveSource
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -22,7 +20,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.yourname.app.R
-import com.yourname.app.data.archive.SavedArchiveSourceStore
+import com.yourname.app.data.catalog.SourceRegistryStore
+import com.yourname.app.data.catalog.HomeProvider
+import com.yourname.app.ui.SourceManagementActivity
 import com.yourname.app.data.archive.ArchiveEntry
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveThumbnailLoader
@@ -54,8 +54,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var catalogue: List<CatalogItem>
     private lateinit var navigation: Map<CatalogSection, Button>
     private lateinit var categoryBack: OnBackPressedCallback
-    private lateinit var sourceStore: SavedArchiveSourceStore
-    private var sourceDialog: AlertDialog? = null
+    private val sourceRegistry by lazy { createRegistryStore() }
     private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }.apply {
         getValue(CatalogSection.HOME).focusTarget = FEATURE_FOCUS
     }
@@ -90,8 +89,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var favoritesRailState: Parcelable? = null
     private var focusEpoch = 0
     private lateinit var sourceShelves: HomeSourceShelves
-    protected open fun readHomeSources() = com.yourname.app.data.catalog.HomeSources.eligible(
-        sourceStore.getSavedUrl() != null, com.yourname.app.data.archive.SubmittedUrlHistoryStore(this).read())
+    protected open fun createRegistryStore() = SourceRegistryStore(this)
+    protected open fun readHomeSources() = sourceRegistry.enabledSources()
+    protected open fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? =
+        com.yourname.app.data.catalog.CatalogIndexStore(this) { readHomeSources() }
     protected open suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = com.yourname.app.data.catalog.HomeSources.load(source)
     protected open suspend fun resolveHomeTilvids(uuid: String) = com.yourname.app.data.archive.TilvidsRepository().playback(uuid)
     protected open suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? {
@@ -110,7 +111,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding = ActivityCatalogHomeBinding.inflate(layoutInflater)
         content = binding.catalogContent
         setContentView(binding.root)
-        sourceStore = createSourceStore()
         content.catalogManageSource.setOnClickListener { showSourceManagement() }
         refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
@@ -167,15 +167,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         content.catalogArchive.setOnClickListener {
             if (!archiveLaunchInProgress) {
-                if (sourceStore.getSavedUrl() == null && sourceStore.save().isFailure) {
-                    Toast.makeText(this, R.string.archive_source_write_error, Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
                 captureSectionState()
                 sectionStates.getValue(activeSection).focusTarget = SOURCE_FOCUS
                 archiveLaunchInProgress = true
                 content.catalogArchive.isEnabled = false
-                startActivity(ArchiveCatalogActivity.intent(this))
+                val saved = runCatching { sourceRegistry.read().any { it.source.provider == HomeProvider.ARCHIVE } }.getOrDefault(false)
+                startActivity(if (saved) ArchiveCatalogActivity.intent(this) else SourceManagementActivity.intent(this, ArchiveSource.CANONICAL_URL))
             }
         }
         grid = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
@@ -193,7 +190,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                     demoLaunchInProgress = true
                     startActivity(intent)
                 }
-            }, savedInstanceState)
+            }, savedInstanceState, createCatalogIndexStore())
         categoryBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { navigateTo(CatalogSection.HOME) }
         }
@@ -647,46 +644,20 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun refreshArchiveAction() {
-        val saved = sourceStore.getSavedUrl() != null
+        val saved = runCatching { sourceRegistry.read().any { it.source.provider == HomeProvider.ARCHIVE } }.getOrDefault(false)
         val label = getString(if (saved) R.string.catalog_archive_open else R.string.catalog_archive_add)
         val description = getString(if (saved) R.string.catalog_archive_open_description else R.string.catalog_archive_add_description)
         if (content.catalogArchive.text.toString() != label) content.catalogArchive.text = label
         if (content.catalogArchive.contentDescription?.toString() != description) content.catalogArchive.contentDescription = description
     }
 
-    protected open fun createSourceStore() = SavedArchiveSourceStore(this)
-
     private fun showSourceManagement() {
-        if (sourceDialog != null || archiveLaunchInProgress) return
+        if (sourcesLaunchInProgress) return
         captureSectionState()
         sectionStates.getValue(activeSection).focusTarget = "source-management"
-        val remove = sourceStore.getSavedUrl() != null
-        val state = getString(if (remove) R.string.archive_source_saved else R.string.archive_source_absent)
-        val message = "$state\n${ArchiveSource.CANONICAL_URL}\n\n${getString(R.string.archive_source_preserved)}"
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.archive_source_manage).setMessage(message)
-            .setPositiveButton(if (remove) R.string.archive_source_remove else R.string.archive_source_add_again, null)
-            .setNegativeButton(R.string.archive_source_close, null).create()
-        sourceDialog = dialog
-        dialog.setOnDismissListener {
-            sourceDialog = null
-            refreshArchiveAction()
-            sourceShelves.resume()
-            if (!content.catalogManageSource.isInTouchMode && !isFinishing) content.catalogManageSource.requestFocus()
-        }
-        dialog.show()
-        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE).forEach {
-            dialog.getButton(it).minHeight = (48 * resources.displayMetrics.density).roundToInt()
-        }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val result = if (remove) sourceStore.remove() else sourceStore.save()
-            if (result.isSuccess) dialog.dismiss()
-            else {
-                dialog.setMessage("${getString(R.string.archive_source_write_error)}\n\n$message")
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(R.string.archive_retry)
-            }
-        }
+        sourcesLaunchInProgress = true
+        startActivity(SourceManagementActivity.intent(this))
     }
-
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
         // Focusing navigation, or activating the current destination, must not reset its grid.
         if (section == activeSection) return
@@ -807,7 +778,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
             content.catalogArchive.hasFocus() -> SOURCE_FOCUS
-            sourceDialog != null || content.catalogManageSource.hasFocus() -> "source-management"
+            content.catalogManageSource.hasFocus() -> "source-management"
             content.catalogLegacy.hasFocus() -> LEGACY_FOCUS
             content.catalogGrid.hasFocus() -> GRID_FOCUS
             else -> state.focusTarget
@@ -875,13 +846,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         favoritesGeneration++
         favoritesRequest?.cancel()
         super.onStop()
-    }
-
-    override fun onDestroy() {
-        sourceDialog?.setOnDismissListener(null)
-        sourceDialog?.dismiss()
-        sourceDialog = null
-        super.onDestroy()
     }
 
     private fun CatalogSection.titleResource() = when (this) {

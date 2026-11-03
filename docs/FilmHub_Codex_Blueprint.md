@@ -1,13 +1,39 @@
 # FilmHub — Android TV, Tablet ve Telefon için Codex Ürün ve Mimari Blueprint'i
 
-> **Belge türü:** Codex geliştirme talimatı / ürün ve teknik mimari şartnamesi  
-> **Sürüm:** 2.0 — 27.10.2026  
+> **Belge türü:** Ürün/mimari giriş belgesi ve tarihsel başlangıç planı
+>
+> **Sürüm:** 3.0 — 03.11.2026; güncel kararlar proje içindeki V3 belgesine bağlandı
+>
 > **Hedef platformlar:** Android TV / Google TV, Android tablet ve Android telefon  
 > **Uygulama dili:** Türkçe (sonradan yerelleştirmeye uygun)  
 > **Başlangıç koşulu:** Mevcut Android TV projesi üzerinden ilerleme; mevcut kodu incelemeden mimariyi yıkıp yeniden kurma.  
 > **Kaynak:** `FilmHub_AndroidTV_Mimari_Blueprint_v1 (1).pdf` (11 sayfa, v1.0, 27.10.2026).
 
-## 0. Codex için öncelikli çalışma talimatı
+## Güncel V3 kararları ve belge önceliği
+
+**Güncel ürün tasarımının asıl kaydı [FilmHub_V3_Urun_ve_Teknik_Tasarim.md](FilmHub_V3_Urun_ve_Teknik_Tasarim.md) dosyasıdır.** Kullanıcı, görüşmede toparlanan kararların 03.11.2026 tarihinde belgelere işlenmesini istedi. Bu belge güncellemesi kalan V3 özelliklerini geliştirme/test izni veya tamamlanma beyanı değildir.
+
+- **Hedef:** Ortak, tekilleştirilmiş, güncel oynatılabilir içerik kataloğu; hazır adaptörler ve açık analiz/onayla kaynak ekleme. URL geçmişi, onaylı kaynak kaydı değildir.
+- **Ekranlar:** Ana Sayfa / Filmler / Diziler / Videolar / Listem; TV sol menü, mobil alt menü + Diğer. Kaynak/oynatma yönetimi ilgili Ayarlar/Diğer alanından erişilir.
+- **Ana sayfa:** Kısa/kompakt üst alan; İzlemeye Devam Et, **Keşfet**, Son Eklenenler, tür rafları. İlk sürümde kişisel öneri algoritması yok.
+- **Filmler ve Diziler:** Üstte kalıcı filtre satırı yerine tür rafları ve arama. Tür başlığı/Tümünü gör ilgili kataloğu açar; Geri aynı kart/raf/kaydırmaya döner. **Arama sonuçlarında** içerik tipi ve tür filtreleri korunur.
+- **Kartlar:** TV/geniş yerleşimde sağ kısa önizleme; doğru kaynaklı puan, varsa yıl/süre/tür/açıklama. Film/dizi kartı detay, devam kartı ve video kartı doğrudan oynatıcı açar.
+- **Oynatma:** Mevcut Media3 korunur; desteklenen kalite/kaynak/ses/altyazı/görüntü seçenekleri, cihazda hatırlanan dil/altyazı ve aynı edition için tek uygun alternatif denemesi hedeflenir.
+- **Metadata:** TMDB koşulları değerlendirilerek adaydır; TMDB puanı IMDb diye gösterilmez. Belirsiz kimlik eşleşmesi otomatik birleştirilmez; kullanıcı incelemesine bırakılır.
+- **Koruma:** Mevcut favori, Archive ilerleme/gizleme, URL geçmişi, adaptörler, odak ve oynatıcı sıfırdan yazılmaz. Yeni ortak kimliğe geçiş sürümlü ve veri kaybını önleyen plan gerektirir.
+- **Teknoloji:** Gerçek uygulama Kotlin + Activity/XML + ViewBinding'dir. V3 için Compose'a geçiş, modül taşıma veya backend zorunluluğu yoktur. QR temel katalog/oynatıcı sonrasındadır.
+
+### Şu anda gerçekte ne uygulanmış durumda?
+
+SOURCE-REGISTRY-001 ile ayrı onaylı kaynak deposu/analiz/yönetim ve etkin-kayıt Home bağlantısı uygulanmıştır. Ardından V3-DATA-001 ile kartlarda tür/sağlayıcı ayrımlı kimlik temeli ve mevcut Archive favori/konumunu okuyan salt okunur eski-anahtar köprüsü eklenmiştir; yazma anahtarları/Room şeması değişmemiştir. V3-CATALOG-STORE-001 başarılı canlı yüklemelerin sınırlı metadata'sını ayrı AtomicFile indeksinde tutar; bu kayıtlar kart/oynatma üretmez. **Bunlar güncel oynatılabilirlik doğrulaması, tam ortak Content/Availability kataloğu veya TMDB entegrasyonu değildir.** Diğer ekran taslakları otomatik olarak uygulanmış sayılmaz.
+
+Güncel kanıt ve kısıtlamalar için [CURRENT_STATE.md](CURRENT_STATE.md); gerçek dosyalar ve davranış için [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md); testler ve yapılmayan kontroller için [VALIDATION_BACKLOG.md](VALIDATION_BACKLOG.md) okunur. Son kullanıcı talimatı bu dosyalardan önce gelir.
+
+## Tarihsel v2 başlangıç planı — 27.10.2026
+
+**Aşağıdaki içerik önceki tasarımın izlenebilirliği için korunmuştur. Güncel V3 ile çelişen kısımları yürürlükte değildir.** Özellikle demo-first P0, Compose önerisi, büyük TV hero, eski menüler ve aşama sırası güncel uygulama veya zorunlu geçiş şartı olarak okunmamalıdır. Tekrarlanan “ilk görev/onay” ifadeleri tamamlanmış işleri yeniden başlatmaz; geçerli çalışma kapsamı kullanıcının son talimatıdır.
+
+### v2 — Codex için öncelikli çalışma talimatı
 
 **Bu belgeyi projenin hedef mimarisi ve ürün davranışı için esas al.** Bu bir sıfırdan proje oluşturma emri değildir. İlk yanıtında mevcut repository'yi incele, eksikleri değerlendir ve uygulama planını üret. **Kullanıcı onaylamadan büyük refactor, modül taşıma, kapsamlı dosya silme veya dış veri kaynağı/scraper/backend geliştirmesi yapma.** Küçük değişiklikler gerektiğinde mevcut davranışı bozma; hangi dosyaya neden dokunacağını belirt.
 

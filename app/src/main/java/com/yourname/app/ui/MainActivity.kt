@@ -40,6 +40,9 @@ open class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { back() }
         })
         binding.btnStartStreaming.setOnClickListener { submit() }
+        binding.urlManageSources.setOnClickListener {
+            if (!busy) { setBusy(true); startActivity(SourceManagementActivity.intent(this, binding.etUrlInput.text.toString())) }
+        }
         binding.etUrlInput.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_GO) { submit(); true } else false
         }
@@ -66,9 +69,6 @@ open class MainActivity : AppCompatActivity() {
         if (match == ArchiveSourceMatch.INVALID_ARCHIVE || match == ArchiveSourceMatch.OTHER && SubmittedUrlHistoryStore.validUrl(submitted) == null) {
             binding.tvStatus.setText(if (match == ArchiveSourceMatch.INVALID_ARCHIVE) R.string.archive_invalid_source else R.string.url_invalid)
             return
-        }
-        if (match == ArchiveSourceMatch.SUPPORTED && source.save().isFailure) {
-            binding.tvStatus.setText(R.string.archive_source_write_error); return
         }
         val historyUrl = if (match == ArchiveSourceMatch.SUPPORTED) ArchiveSource.CANONICAL_URL else submitted
         val recorded = history.add(historyUrl)

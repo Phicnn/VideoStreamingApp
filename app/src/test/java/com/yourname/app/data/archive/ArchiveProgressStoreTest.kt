@@ -14,10 +14,40 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import android.content.Context
 import android.content.SharedPreferences
+import com.yourname.app.data.catalog.ContentId
+import com.yourname.app.data.catalog.ContentIdentity
+import com.yourname.app.data.catalog.ContentKind
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ArchiveProgressStoreTest {
+    @Test fun contentIdBridgeReadsExactLegacyRowWithoutRewritingRowsOrHiddenState() = runBlocking {
+        val prefs=RuntimeEnvironment.getApplication().getSharedPreferences("identity-read",Context.MODE_PRIVATE)
+        prefs.edit().clear().putStringSet("hidden",setOf("film")).commit()
+        val dao=MemoryHistory()
+        val expected=row("archive:film",42_000).copy(title="Saved title",posterUrl="poster",isFavorite=true,seasonIndex=2,episodeIndex=3)
+        dao.rows[expected.id]=expected
+        dao.rows["film"]=row("film",900)
+        val before=dao.rows.toMap(); val hidden=prefs.all.toMap()
+        val store=ArchiveProgressStore(prefs) { dao }
+        val identity=ContentId.archiveFeatureFilm("film")!!
+        assertEquals("archive:film",identity.legacyArchiveAlias)
+        assertEquals(42_000L,store.load(identity)); assertTrue(store.isFavorite(identity))
+        assertEquals(listOf("archive:film","archive:film"),dao.readIds)
+        assertEquals(before,dao.rows); assertEquals(hidden,prefs.all); assertEquals(0,dao.inserts)
+        assertTrue(store.continuing().isEmpty())
+    }
+    @Test fun malformedAliasesAndExternalKeysCannotReadOtherLegacyRows() = runBlocking {
+        val dao=MemoryHistory(); dao.rows["archive:film"]=row("archive:film",12_000).copy(isFavorite=true)
+        val store=ArchiveProgressStore { dao }
+        val keys=listOf(ContentIdentity.shared("tmdb","film",ContentKind.MOVIE).id,
+            ContentIdentity.shared("archive.feature_films","film",ContentKind.MOVIE).id) +
+            listOf("archive:archive:film","archive:../film","archive:film?key=other","other:film").map { ContentId.fromLegacyArchiveAlias(it) }
+        for (key in keys) { assertEquals(0L,store.load(key)); assertFalse(store.isFavorite(key)) }
+        assertTrue(dao.readIds.isEmpty()); assertEquals(0,dao.inserts)
+        assertEquals(12_000L,store.load(ContentId.fromLegacyArchiveAlias("archive:film")))
+        assertTrue(store.isFavorite(ContentId.fromLegacyArchiveAlias("archive:film")))
+    }
     @Test fun hiddenIdsSurviveStoreRestartPreserveRowsAndFilterBeforeLimit() = runBlocking {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("hidden-restart", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
@@ -262,13 +292,15 @@ class ArchiveProgressStoreTest {
 
     private open class MemoryHistory : HistoryDao {
         val rows = mutableMapOf<String, WatchHistoryEntity>()
+        val readIds=mutableListOf<String>()
+        var inserts=0
         override suspend fun getArchiveFavorites() = rows.values.filter { it.id.startsWith("archive:") && it.isFavorite }
             .sortedWith(compareBy<WatchHistoryEntity> { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.id })
         override suspend fun getArchiveProgress(limit: Int) = rows.values.filter { it.id.startsWith("archive:") && it.currentPosition > 0 }
             .sortedWith(compareBy<WatchHistoryEntity> { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.id }).take(limit)
         override suspend fun getAllHistory() = rows.values.toList()
-        override suspend fun getById(contentId: String) = rows[contentId]
-        override suspend fun insertOrUpdate(history: WatchHistoryEntity) { rows[history.id] = history }
+        override suspend fun getById(contentId: String): WatchHistoryEntity? { readIds+=contentId; return rows[contentId] }
+        override suspend fun insertOrUpdate(history: WatchHistoryEntity) { inserts++; rows[history.id] = history }
         override suspend fun getFavorites() = rows.values.filter { it.isFavorite }
     }
 
