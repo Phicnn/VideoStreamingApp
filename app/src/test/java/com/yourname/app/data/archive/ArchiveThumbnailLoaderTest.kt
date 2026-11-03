@@ -142,6 +142,67 @@ class ArchiveThumbnailLoaderTest {
         assertTrue(peak.get() <= 2)
     }
 
+    @Test fun urlArtworkUsesValidatedBoundedRedirectsAndSeparatePolicyCaches() = runBlocking {
+        val calls = mutableListOf<String>()
+        val connections = mutableListOf<FakeConnection>()
+        val loader = ArchiveThumbnailLoader { url ->
+            calls.add(url.toString())
+            object : FakeConnection(url, png(16, 8)) {
+                override fun getResponseCode() = if (url.path == "/start") 302 else 200
+                override fun getHeaderField(name: String?) = if (name == "Location") "/art.png?sig=one" else null
+            }.also { connections.add(it) }
+        }
+        val bitmap = loader.loadUrl("https://images.invalid/start")!!
+        assertSame(bitmap, loader.loadUrl("https://images.invalid/start"))
+        assertEquals(listOf("https://images.invalid/start", "https://images.invalid/art.png?sig=one"), calls)
+        assertTrue(connections.all { !it.instanceFollowRedirects && it.disconnected.get() })
+        assertTrue(connections.all { it.getRequestProperty("Authorization") == null && it.getRequestProperty("Cookie") == null })
+        assertNotNull(loader.loadUrl("https://images.invalid/start", sameOriginOnly = true))
+        assertEquals(4, calls.size)
+    }
+
+    @Test fun invalidArtworkAndUnsafeRedirectsNeverFetchTargets() = runBlocking {
+        val invalid = ArchiveThumbnailLoader { error("Invalid URL opened: $it") }
+        for (url in listOf("", "file:///art", "https://user:secret@images.invalid/art", "https://images.invalid:0/art", "https://images.invalid:99999/art"))
+            assertNull(invalid.loadUrl(url))
+        for (target in listOf("http://images.invalid/art", "file:///art", "https://user@other.invalid/art", "https://other.invalid:0/art", "bad path")) {
+            var calls = 0
+            val loader = ArchiveThumbnailLoader { url ->
+                calls++
+                object : FakeConnection(url, byteArrayOf()) {
+                    override fun getResponseCode() = 302
+                    override fun getHeaderField(name: String?) = target
+                    override fun getInputStream(): InputStream = error("Redirect body read")
+                }
+            }
+            assertNull(loader.loadUrl("https://images.invalid/start"))
+            assertEquals(1, calls)
+        }
+        var calls = 0
+        val offOrigin = ArchiveThumbnailLoader { url -> calls++; object : FakeConnection(url, byteArrayOf()) {
+            override fun getResponseCode() = 302
+            override fun getHeaderField(name: String?) = "https://other.invalid/art"
+        } }
+        assertNull(offOrigin.loadUrl("https://tilvids.com/art", sameOriginOnly = true))
+        assertEquals(1, calls)
+    }
+
+    @Test fun redirectLoopsAndNonImagesKeepPlaceholderWithinSharedByteLimits() = runBlocking {
+        var calls = 0
+        val loop = ArchiveThumbnailLoader { url -> calls++; object : FakeConnection(url, byteArrayOf()) {
+            override fun getResponseCode() = 302
+            override fun getHeaderField(name: String?) = "/loop"
+        } }
+        assertNull(loop.loadUrl("https://images.invalid/start"))
+        assertEquals(6, calls)
+        for (bytes in listOf("<html>not artwork</html>".toByteArray(), ByteArray(512 * 1024 + 1))) {
+            val loader = ArchiveThumbnailLoader { url -> object : FakeConnection(url, bytes) {
+                override fun getContentLengthLong() = -1L
+            } }
+            assertNull(loader.loadUrl("https://images.invalid/art"))
+        }
+    }
+
     private open class FakeConnection(url: URL, private val bytes: ByteArray) : HttpURLConnection(url) {
         val disconnected = AtomicBoolean()
         override fun connect() = Unit

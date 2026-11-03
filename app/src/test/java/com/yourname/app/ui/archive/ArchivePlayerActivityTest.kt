@@ -35,6 +35,108 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ArchivePlayerActivityTest {
+    @Test fun directStreamFactoryValidatesUrlsAndRejectsAmbiguousArchiveExtras() {
+        val context = RuntimeEnvironment.getApplication()
+        for (url in listOf("https://cdn.invalid/movie.mp4?sig=one", "http://cdn.invalid/live.m3u8")) {
+            val target = ArchivePlayerActivity.streamIntent(context, url, "Video")!!
+            assertEquals(ArchivePlayerActivity::class.java.name, target.component?.className)
+            assertEquals(url, ArchivePlayerActivity.validatedStream(target))
+            assertFalse(target.hasExtra(EXTRA_ARCHIVE_IDENTIFIER))
+            assertFalse(target.hasExtra(ArchivePlayerActivity.EXTRA_START_OVER))
+            target.putExtra(EXTRA_ARCHIVE_IDENTIFIER, "film")
+            assertNull(ArchivePlayerActivity.validatedStream(target))
+        }
+        for (url in listOf("", "file:///video", "javascript:alert(1)", "https://user:secret@cdn.invalid/video", "https://cdn.invalid:0/video", "https://cdn.invalid:99999/video"))
+            assertNull(ArchivePlayerActivity.streamIntent(context, url, "Video"))
+        val target = ArchivePlayerActivity.streamIntent(context, "https://cdn.invalid/video", "Video")!!
+            .putExtra(ArchivePlayerActivity.EXTRA_START_OVER, false)
+        assertNull(ArchivePlayerActivity.validatedStream(target))
+    }
+
+    @Test fun invalidDirectStreamCannotFallBackToArchiveIdentifier() {
+        val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "film")
+            .putExtra(ArchivePlayerActivity.EXTRA_STREAM, "file:///video")
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).setup()
+        val activity = controller.get()
+        assertTrue(ReflectionHelpers.getField<Boolean>(activity, "failed"))
+        assertNull(ReflectionHelpers.getField<ExoPlayer?>(activity, "player"))
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.archiveRetry).visibility)
+        assertStoreUnused(activity)
+        controller.pause().stop().destroy()
+        assertStoreUnused(activity)
+    }
+
+    @Test fun directStreamRetryCreatesSamePlayerWithoutArchiveLookupAndReleasesOnStop() {
+        val intent = ArchivePlayerActivity.streamIntent(RuntimeEnvironment.getApplication(), "https://cdn.invalid/video.m3u8?sig=private", "Stream title")!!
+        val state = Bundle().apply { putBoolean("failed", true); putLong("position", 18_000); putBoolean("playWhenReady", false) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(state).start().resume()
+        val activity = controller.get()
+        activity.findViewById<View>(R.id.archiveRetry).performClick()
+        val instance = ReflectionHelpers.getField<ExoPlayer>(activity, "player")
+        assertSame(instance, activity.findViewById<PlayerView>(R.id.archivePlayerView).player)
+        assertEquals("https://cdn.invalid/video.m3u8?sig=private", instance.currentMediaItem!!.localConfiguration!!.uri.toString())
+        assertEquals("Stream title", instance.currentMediaItem!!.mediaMetadata.title)
+        assertEquals(18_000L, instance.currentPosition)
+        assertFalse(instance.playWhenReady)
+        assertStoreUnused(activity)
+        controller.pause().stop()
+        assertNull(ReflectionHelpers.getField<ExoPlayer?>(activity, "player"))
+        assertNull(activity.findViewById<PlayerView>(R.id.archivePlayerView).player)
+        assertStoreUnused(activity)
+        controller.destroy()
+    }
+
+    @Test fun directPositionsStayInBundleWithoutArchivePersistenceIncludingCompletionReset() {
+        for (ended in listOf(false, true)) {
+            val intent = ArchivePlayerActivity.streamIntent(RuntimeEnvironment.getApplication(), "https://cdn.invalid/movie.mp4?private=one", "Movie")!!
+            val state = Bundle().apply { putBoolean("failed", true); putLong("position", 3_000) }
+            val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(state).start().resume()
+            val activity = controller.get()
+            val instance = ExoPlayer.Builder(activity).build()
+            instance.seekTo(12_000)
+            ReflectionHelpers.setField(activity, "player", instance)
+            ReflectionHelpers.setField(activity, "positionReady", true)
+            ReflectionHelpers.setField(activity, "playbackEnded", ended)
+            // Both STATE_ENDED reset branches use this same guarded write entry.
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "saveArchivePosition", ClassParameter.from(Long::class.javaPrimitiveType, 0L))
+            val saved = Bundle()
+            controller.pause().saveInstanceState(saved).stop().destroy()
+            assertEquals(if (ended) 0L else 12_000L, saved.getLong("position"))
+            assertFalse(saved.keySet().any { it.contains("stream", true) || it.contains("url", true) })
+            assertStoreUnused(activity)
+            val recreated = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(saved).start().resume()
+            assertEquals(saved.getLong("position"), ReflectionHelpers.getField<Long>(recreated.get(), "resumePosition"))
+            assertStoreUnused(recreated.get())
+            recreated.pause().stop().destroy()
+        }
+    }
+
+    @Test fun directFailureKeepsSharedResizeFocusAndBackControlsAcrossRecreation() {
+        val intent = ArchivePlayerActivity.streamIntent(RuntimeEnvironment.getApplication(), "https://cdn.invalid/movie.mp4", "Movie")!!
+        val state = Bundle().apply { putBoolean("failed", true); putLong("position", 42_000) }
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(state).start().resume().visible()
+        val activity = controller.get(); layout(activity)
+        val resize = activity.findViewById<Button>(R.id.archiveResize)
+        resize.requestFocus(); key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, activity.findViewById<PlayerView>(R.id.archivePlayerView).resizeMode)
+        assertTrue(activity.findViewById<View>(R.id.archiveRetry).isShown)
+        val saved = Bundle()
+        controller.pause().saveInstanceState(saved).stop().destroy()
+        val recreated = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(saved).start().resume().visible()
+        layout(recreated.get())
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, recreated.get().findViewById<PlayerView>(R.id.archivePlayerView).resizeMode)
+        assertEquals(42_000L, ReflectionHelpers.getField<Long>(recreated.get(), "resumePosition"))
+        recreated.get().findViewById<View>(R.id.archiveBack).performClick()
+        assertTrue(recreated.get().isFinishing)
+        assertStoreUnused(recreated.get())
+        recreated.pause().stop().destroy()
+    }
+
+    private fun assertStoreUnused(activity: ArchivePlayerActivity) {
+        val store = ReflectionHelpers.getField<Lazy<*>>(activity, "progressStore" + 36.toChar() + "delegate")
+        assertFalse("Direct streams must never initialize Archive persistence", store.isInitialized())
+    }
+
     @Test fun freshStartOverKeepsPendingZeroThroughFailureAndRecreation() {
         val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "invalid:id", true)
         val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create().start().resume()

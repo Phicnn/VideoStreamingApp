@@ -1,0 +1,7 @@
+<resources>
+    <string name="url_history_swipe_hint">İşlemler için sola kaydırın veya ⋮ simgesine dokunun.</string>
+    <string name="url_history_actions_show">İşlemleri göster</string>
+    <string name="url_history_actions_hide">İşlemleri gizle</string>
+    <string name="url_history_actions_open">İşlemler açık</string>
+    <string name="url_history_actions_closed">İşlemler kapalı</string>
+</resources>

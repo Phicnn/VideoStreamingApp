@@ -41,6 +41,19 @@ class TilvidsRepositoryTest {
         assertEquals(ArchiveErrorKind.PARSE, failure { TilvidsRepository.parsePage(json.toString(), 0) }.kind)
         assertEquals(ArchiveErrorKind.PARSE, failure { TilvidsRepository.parsePage("not json", 0) }.kind)
     }
+    @Test fun optionalArtworkIsResolvedLocallyAndMalformedArtworkNeverDropsVideos() {
+        val json = JSONObject(pageJson(20))
+        val rows = json.getJSONArray("data")
+        rows.getJSONObject(0).put("thumbnailPath", "/static/thumbnails/one.jpg")
+        val bad = listOf<Any>("https://evil.invalid/a.jpg", "//evil.invalid/a.jpg", "http://tilvids.com/a.jpg",
+            "https://user@tilvids.com/a.jpg", "https://tilvids.com:8443/a.jpg", "bad path", 42, JSONObject.NULL)
+        bad.forEachIndexed { index, value -> rows.getJSONObject(index + 1).put("thumbnailPath", value) }
+        val items = TilvidsRepository.parsePage(json.toString(), 0).items
+        assertEquals(20, items.size)
+        assertEquals("https://tilvids.com/static/thumbnails/one.jpg", items.first().posterUrl)
+        assertTrue(items.drop(1).all { it.posterUrl == null })
+        assertEquals("https://tilvids.com/art.jpg", TilvidsRepository.thumbnailUrl("https://tilvids.com/art.jpg"))
+    }
     @Test fun publicDetailPrefersHlsThenMp4AndKeepsSignedQuery() = runBlocking {
         val json = detail()
         val path = mutableListOf<String>()

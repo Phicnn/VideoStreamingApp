@@ -5,6 +5,7 @@
 <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/url_ready" android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
 <ProgressBar android:id="@+id/progressBar" android:layout_width="24dp" android:layout_height="24dp" android:visibility="gone" />
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/url_history" android:textSize="20sp" android:textColor="@color/app_text_primary" />
+<TextView android:id="@+id/urlHistoryHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="8dp" android:text="@string/url_history_swipe_hint" android:textSize="12sp" android:textColor="@color/app_text_secondary" />
 <Button android:id="@+id/urlHistoryRetry" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/archive_retry" android:visibility="gone" />
 <androidx.recyclerview.widget.RecyclerView android:id="@+id/urlHistoryItems" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 </LinearLayout>

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URI
 
 internal class ArchiveThumbnailLoader(
     private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
@@ -30,17 +31,26 @@ internal class ArchiveThumbnailLoader(
 
     suspend fun load(identifier: String): Bitmap? {
         if (!ArchiveSource.validIdentifier(identifier)) return null
-        cache.get(identifier)?.let { return it }
+        return loadImage("archive:$identifier", URL("https://archive.org/services/img/$identifier"), false, true)
+    }
+
+    suspend fun loadUrl(value: String, sameOriginOnly: Boolean = false): Bitmap? {
+        val safe = SubmittedUrlHistoryStore.validUrl(value) ?: return null
+        return loadImage("url:$sameOriginOnly:$safe", URI(safe).toURL(), true, sameOriginOnly)
+    }
+
+    private suspend fun loadImage(key: String, url: URL, redirects: Boolean, sameOriginOnly: Boolean): Bitmap? {
+        cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             requests.withPermit {
-                cache.get(identifier)?.let { return@withPermit it }
+                cache.get(key)?.let { return@withPermit it }
                 try {
                     withTimeout(12_000) {
-                        val bytes = fetch(identifier) ?: return@withTimeout null
+                        val bytes = fetch(url, redirects, sameOriginOnly) ?: return@withTimeout null
                         currentCoroutineContext().ensureActive()
                         val bitmap = decode(bytes) ?: return@withTimeout null
                         currentCoroutineContext().ensureActive()
-                        cache.put(identifier, bitmap)
+                        cache.put(key, bitmap)
                         bitmap
                     }
                 } catch (_: TimeoutCancellationException) {
@@ -54,34 +64,57 @@ internal class ArchiveThumbnailLoader(
         }
     }
 
-    private suspend fun fetch(identifier: String): ByteArray? = coroutineScope {
-        val connection = openConnection(URL("https://archive.org/services/img/$identifier"))
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 5_000
-        connection.instanceFollowRedirects = false
-        connection.useCaches = false
-        connection.setRequestProperty("Accept", "image/*")
-        val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { runCatching { connection.disconnect() } }
-        }
-        try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK || connection.contentLengthLong > MAX_BYTES) return@coroutineScope null
-            val bytes = ByteArrayOutputStream()
-            connection.inputStream.use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
+    private suspend fun fetch(url: URL, redirects: Boolean, sameOriginOnly: Boolean): ByteArray? {
+        var current = url.toURI()
+        repeat(if (redirects) 6 else 1) { hop ->
+            var next: URI? = null
+            val bytes = coroutineScope {
+                currentCoroutineContext().ensureActive()
+                val connection = openConnection(current.toURL())
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 5_000
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.setRequestProperty("Accept", "image/*")
+                val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { runCatching { connection.disconnect() } }
+                }
+                try {
                     currentCoroutineContext().ensureActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (bytes.size() + count > MAX_BYTES) return@coroutineScope null
-                    bytes.write(buffer, 0, count)
+                    val status = connection.responseCode
+                    if (redirects && status in listOf(301, 302, 303, 307, 308)) {
+                        if (hop == 5) return@coroutineScope null
+                        val location = connection.getHeaderField("Location") ?: return@coroutineScope null
+                        val target = runCatching { current.resolve(location) }.getOrNull() ?: return@coroutineScope null
+                        val safe = SubmittedUrlHistoryStore.validUrl(target.toString()) ?: return@coroutineScope null
+                        val uri = URI(safe)
+                        if (current.scheme.equals("https", true) && uri.scheme.equals("http", true)) return@coroutineScope null
+                        if (sameOriginOnly && (!uri.scheme.equals(url.protocol, true) || !uri.host.equals(url.host, true) ||
+                            (if (uri.port == -1) uri.toURL().defaultPort else uri.port) != (if (url.port == -1) url.defaultPort else url.port))) return@coroutineScope null
+                        next = uri
+                        return@coroutineScope null
+                    }
+                    if (status != HttpURLConnection.HTTP_OK || connection.contentLengthLong > MAX_BYTES) return@coroutineScope null
+                    val bytes = ByteArrayOutputStream()
+                    connection.inputStream.use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (bytes.size() + count > MAX_BYTES) return@coroutineScope null
+                            bytes.write(buffer, 0, count)
+                        }
+                    }
+                    bytes.toByteArray()
+                } finally {
+                    cancellation.cancel()
+                    runCatching { connection.disconnect() }
                 }
             }
-            bytes.toByteArray()
-        } finally {
-            cancellation.cancel()
-            runCatching { connection.disconnect() }
+            current = next ?: return bytes
         }
+        return null
     }
 
     internal fun decode(bytes: ByteArray): Bitmap? {

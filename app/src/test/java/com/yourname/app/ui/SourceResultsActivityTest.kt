@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
+import com.yourname.app.ui.archive.ArchivePlayerActivity
 import com.yourname.app.R
 import com.yourname.app.scraper.ScrapedContent
 import com.yourname.app.scraper.StreamResolver
@@ -34,6 +35,8 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 class SourceResultsActivityTest {
     @Before fun reset() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("submitted_url_history", Context.MODE_PRIVATE).edit().clear().commit()
+        ResultsFixture.imageCalls.clear(); ResultsFixture.imageCancelled = 0; ResultsFixture.pendingImage = null
         ResultsFixture.fetches = 0; ResultsFixture.resolves = 0; ResultsFixture.cancels = 0
         ResultsFixture.result = ScrapedContent("Found film", "unused", "../embed/player")
         ResultsFixture.failure = false; ResultsFixture.pending = null; ResultsFixture.callback = null
@@ -46,6 +49,59 @@ class SourceResultsActivityTest {
         ResultsFixture.listError = null; ResultsFixture.detailError = null
         ResultsFixture.pendingTilvids = null; ResultsFixture.pendingDetail = null
         ResultsFixture.emptyTilvids = false
+    }
+    @Test fun sourceHistoryRemembersFirstEligiblePosterWithoutPlaybackOrExtraCatalogueFetch() {
+        val store = com.yourname.app.data.archive.SubmittedUrlHistoryStore(RuntimeEnvironment.getApplication())
+        val source = "https://list.invalid/catalog.m3u?source=one"
+        store.add(source).getOrThrow()
+        ResultsFixture.playlist = listOf(
+            M3uCatalogItem("Signed art", "https://cdn.invalid/one.mp4", "https://images.invalid/art.jpg?token=private"),
+            M3uCatalogItem("Wrong logo", "https://cdn.invalid/two.mp4", "https://cdn.invalid/two.mp4"),
+            M3uCatalogItem("Cover", "https://cdn.invalid/three.mp4", "https://images.invalid/cover.jpg"))
+        val controller = screen(source)
+        assertEquals(mapOf(source to "https://images.invalid/cover.jpg"), store.covers())
+        assertEquals(1, ResultsFixture.playlistLoads)
+        assertNull(shadowOf(controller.get()).nextStartedActivity)
+        controller.pause().stop().destroy()
+        val tilvids = "https://tilvids.com/"
+        store.add(tilvids).getOrThrow()
+        val videos = screen(tilvids)
+        assertEquals("https://tilvids.com/art/1.jpg", store.covers()[tilvids])
+        assertTrue(ResultsFixture.detailCalls.isEmpty())
+        videos.pause().stop().destroy()
+    }
+    @Test fun lateCatalogueArtworkCannotRecreateDeletedHistorySource() {
+        val store = com.yourname.app.data.archive.SubmittedUrlHistoryStore(RuntimeEnvironment.getApplication())
+        val source = "https://list.invalid/catalog.m3u"
+        store.add(source).getOrThrow()
+        val pending = CompletableDeferred<List<M3uCatalogItem>>()
+        ResultsFixture.pendingPlaylist = pending
+        val controller = screen(source)
+        store.remove(source).getOrThrow()
+        pending.complete(listOf(M3uCatalogItem("Film", "https://cdn.invalid/film.mp4", "https://images.invalid/film.jpg")))
+        idle(); layout(controller.get())
+        assertTrue(store.read().isEmpty()); assertTrue(store.covers().isEmpty())
+        assertEquals(1, controller.get().findViewById<RecyclerView>(R.id.sourcePlaylist).adapter!!.itemCount)
+        controller.pause().stop().destroy()
+    }
+    @Test fun artworkLoadsOnlyPostersCancelsOnStopAndRestartsWithoutRefetching() {
+        for (page in listOf("https://list.invalid/catalog.m3u", "https://tilvids.com/")) {
+            ResultsFixture.imageCalls.clear()
+            ResultsFixture.pendingImage = CompletableDeferred()
+            val controller = screen(page)
+            val calls = ResultsFixture.imageCalls.toList()
+            assertTrue(calls.isNotEmpty())
+            assertTrue(calls.all { (url, provider) -> if (provider) url.startsWith("https://tilvids.com/art/") else url == "https://untrusted.invalid/art" })
+            val loads = ResultsFixture.playlistLoads to ResultsFixture.tilvidsCalls.size
+            val cancelled = ResultsFixture.imageCancelled
+            controller.pause().stop()
+            assertEquals(cancelled + calls.size, ResultsFixture.imageCancelled)
+            controller.restart().start().resume().visible(); layout(controller.get())
+            assertEquals(loads, ResultsFixture.playlistLoads to ResultsFixture.tilvidsCalls.size)
+            assertTrue(ResultsFixture.imageCalls.size > calls.size)
+            assertNull(shadowOf(controller.get()).nextStartedActivity)
+            controller.pause().stop().destroy()
+        }
     }
     @Test fun fetchOnlyShowsCandidateAndRedactedSourceUntilExplicitTap() {
         val controller = screen(); val activity = controller.get()
@@ -162,7 +218,7 @@ class SourceResultsActivityTest {
         card.performClick(); card.performClick(); idle()
         assertEquals(listOf(ResultsFixture.uuid(1)), ResultsFixture.detailCalls)
         val target = shadowOf(activity).nextStartedActivity
-        assertEquals(VideoPlayerActivity::class.java.name, target.component?.className)
+        assertEquals(ArchivePlayerActivity::class.java.name, target.component?.className)
         controller.pause().resume(); card.performClick(); idle()
         assertNull(shadowOf(activity).nextStartedActivity)
         controller.pause().stop().restart().start().resume().visible(); layout(activity)
@@ -261,8 +317,8 @@ class SourceResultsActivityTest {
         assertTrue(card.requestFocusFromTouch())
         card.performClick(); card.performClick()
         val target = shadowOf(activity).nextStartedActivity
-        assertEquals(VideoPlayerActivity::class.java.name, target.component?.className)
-        assertEquals("https://cdn.invalid/second.m3u8?sig=two", target.getStringExtra(target.extras!!.keySet().single()))
+        assertEquals(ArchivePlayerActivity::class.java.name, target.component?.className)
+        assertEquals("https://cdn.invalid/second.m3u8?sig=two", ArchivePlayerActivity.validatedStream(target))
         controller.pause().resume(); card.performClick()
         assertNull(shadowOf(activity).nextStartedActivity)
         assertEquals(0, ResultsFixture.resolves)
@@ -348,11 +404,15 @@ class SourceResultsActivityTest {
 }
 
 class ResultsFixture : SourceResultsActivity() {
+    override suspend fun loadThumbnail(url: String, tilvids: Boolean): android.graphics.Bitmap? {
+        imageCalls.add(url to tilvids)
+        try { return pendingImage?.await() } finally { if (!kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!.isActive) imageCancelled++ }
+    }
     override suspend fun loadTilvids(page: Int): TilvidsPage {
         tilvidsCalls.add(page)
         listError?.let { throw it }
         return pendingTilvids?.let { withContext(NonCancellable) { it.await() } } ?: if (emptyTilvids) TilvidsPage(emptyList(), false)
-            else TilvidsPage((1..20).map { TilvidsVideo(uuid(page * 20 + it), "Tilvids $it") }, page < 4)
+            else TilvidsPage((1..20).map { TilvidsVideo(uuid(page * 20 + it), "Tilvids $it", "https://tilvids.com/art/$it.jpg") }, page < 4)
     }
     override suspend fun resolveTilvids(uuid: String): String {
         detailCalls.add(uuid)
@@ -372,6 +432,9 @@ class ResultsFixture : SourceResultsActivity() {
     override fun resolve(url: String, callback: StreamResolver.StreamCallback) { resolves++; resolvedEmbed = url; Companion.callback = callback }
     override fun cancelResolver() { cancels++ }
     companion object {
+        val imageCalls = mutableListOf<Pair<String, Boolean>>()
+        var imageCancelled = 0
+        var pendingImage: CompletableDeferred<android.graphics.Bitmap?>? = null
         var fetches = 0; var resolves = 0; var cancels = 0
         var result = ScrapedContent("Found film", "", "/player")
         var resolvedEmbed = ""

@@ -1,5 +1,7 @@
 package com.yourname.app.ui
 
+import android.graphics.Bitmap
+import com.yourname.app.data.archive.ArchiveThumbnailLoader
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -14,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.core.os.BundleCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.yourname.app.ui.archive.ArchivePlayerActivity
 import com.yourname.app.R
 import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 import com.yourname.app.data.archive.M3uCatalogRepository
@@ -34,6 +37,7 @@ import java.net.URI
 
 open class SourceResultsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySourceResultsBinding
+    private val thumbnailLoader = ArchiveThumbnailLoader()
     private val resolver by lazy { StreamResolver(this) }
     private var request: Job? = null
     private var generation = 0
@@ -64,6 +68,10 @@ open class SourceResultsActivity : AppCompatActivity() {
     protected open suspend fun loadPlaylist(url: String): List<M3uCatalogItem> = M3uCatalogRepository().load(url)
     protected open suspend fun loadTilvids(page: Int): TilvidsPage = TilvidsRepository().list(page)
     protected open suspend fun resolveTilvids(uuid: String): String = TilvidsRepository().playback(uuid)
+    protected open suspend fun loadThumbnail(url: String, tilvids: Boolean): Bitmap? {
+        if (tilvids && TilvidsRepository.thumbnailUrl(url) == null) return null
+        return thumbnailLoader.loadUrl(url, sameOriginOnly = tilvids)
+    }
     protected open fun resolve(url: String, callback: StreamResolver.StreamCallback) = resolver.resolve(url, callback)
     protected open fun cancelResolver() = resolver.cancel()
 
@@ -135,7 +143,9 @@ open class SourceResultsActivity : AppCompatActivity() {
                     val items = if (M3uCatalogRepository.isHls(page)) listOf(M3uCatalogItem("HLS video", page)) else loadPlaylist(page)
                     if (!isCurrent(current)) return@launch
                     playlistItems = items.take(M3uCatalogRepository.MAX_ITEMS)
-                    val adapter = M3uCatalogAdapter(playlistItems, { if (!playlistFocusPending) selectedIndex = it }, { playPlaylist(it) })
+                    playlistItems.firstOrNull { it.posterUrl != it.videoUrl && SubmittedUrlHistoryStore.persistableCover(it.posterUrl) != null }
+                        ?.posterUrl?.let { SubmittedUrlHistoryStore(this@SourceResultsActivity).rememberCover(page, it) }
+                    val adapter = M3uCatalogAdapter(playlistItems, lifecycleScope, { loadThumbnail(it, false) }, { if (!playlistFocusPending) selectedIndex = it }, { playPlaylist(it) })
                     binding.sourcePlaylist.adapter = adapter
                     val restoredLayout = playlistState
                     restoredLayout?.let { grid.onRestoreInstanceState(it) }
@@ -199,6 +209,10 @@ open class SourceResultsActivity : AppCompatActivity() {
         binding.sourceMore.visibility = if (tilvidsMode && tilvidsMore && tilvidsPage < 5 && !fetching && !resolving && !launching && error == null) View.VISIBLE else View.GONE
         (binding.sourcePlaylist.adapter as? M3uCatalogAdapter)?.setBusy(launching || fetching)
         (binding.sourcePlaylist.adapter as? TilvidsAdapter)?.setBusy(launching || fetching || resolving)
+        val imagesEnabled = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !launching &&
+            binding.sourcePlaylist.visibility == View.VISIBLE
+        (binding.sourcePlaylist.adapter as? M3uCatalogAdapter)?.setImagesEnabled(imagesEnabled)
+        (binding.sourcePlaylist.adapter as? TilvidsAdapter)?.setImagesEnabled(imagesEnabled)
         binding.sourceResultCard.visibility = if (candidate != null) View.VISIBLE else View.GONE
         binding.sourceResultCard.isEnabled = !fetching && !resolving && !launching
         binding.sourceResultTitle.text = candidate?.title.orEmpty()
@@ -220,7 +234,7 @@ open class SourceResultsActivity : AppCompatActivity() {
     private fun playPlaylist(index: Int) {
         if (fetching || launching || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val item = playlistItems.getOrNull(index) ?: return
-        val target = VideoPlayerActivity.streamIntent(this, item.videoUrl) ?: return
+        val target = ArchivePlayerActivity.streamIntent(this, item.videoUrl, item.title) ?: return
         selectedIndex = index
         playlistState = grid.onSaveInstanceState()
         playlistFocusPending = true
@@ -272,7 +286,10 @@ open class SourceResultsActivity : AppCompatActivity() {
                     tilvidsMore = result.hasMore && tilvidsPage < 5 && tilvidsItems.size < TilvidsRepository.MAX_ITEMS
                 } while (tilvidsPage < targetPage && tilvidsMore)
                 if (!isCurrent(current)) return@launch
-                binding.sourcePlaylist.adapter = TilvidsAdapter(tilvidsItems, { index ->
+                tilvidsItems.firstNotNullOfOrNull { video ->
+                    video.posterUrl?.takeIf { SubmittedUrlHistoryStore.persistableCover(it) != null && TilvidsRepository.thumbnailUrl(it) != null }
+                }?.let { SubmittedUrlHistoryStore(this@SourceResultsActivity).rememberCover(page, it) }
+                binding.sourcePlaylist.adapter = TilvidsAdapter(tilvidsItems, lifecycleScope, { loadThumbnail(it, true) }, { index ->
                     if (!playlistFocusPending) {
                         selectedIndex = index
                         selectedVideoId = tilvidsItems.getOrNull(index)?.uuid
@@ -314,7 +331,7 @@ open class SourceResultsActivity : AppCompatActivity() {
             try {
                 val url = resolveTilvids(video.uuid)
                 if (!isCurrent(current)) return@launch
-                val target = VideoPlayerActivity.streamIntent(this@SourceResultsActivity, url)
+                val target = ArchivePlayerActivity.streamIntent(this@SourceResultsActivity, url, video.title)
                     ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
                 generation++
                 resolving = false
@@ -359,8 +376,12 @@ open class SourceResultsActivity : AppCompatActivity() {
         fetching = false
         resolving = false
     }
-    override fun onStop() { cancel(); launching = false; super.onStop() }
-    override fun onDestroy() { cancel(); super.onDestroy() }
+    override fun onStop() {
+        (binding.sourcePlaylist.adapter as? M3uCatalogAdapter)?.setImagesEnabled(false)
+        (binding.sourcePlaylist.adapter as? TilvidsAdapter)?.setImagesEnabled(false)
+        cancel(); launching = false; super.onStop()
+    }
+    override fun onDestroy() { binding.sourcePlaylist.adapter = null; cancel(); super.onDestroy() }
     companion object {
         private const val EXTRA_PAGE = "com.yourname.app.SOURCE_PAGE"
         fun intent(context: Context, page: String) = Intent(context, SourceResultsActivity::class.java).putExtra(EXTRA_PAGE, page)

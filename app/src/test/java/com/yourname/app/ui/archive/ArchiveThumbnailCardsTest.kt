@@ -53,7 +53,7 @@ class ArchiveThumbnailCardsTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
         val opened = mutableListOf<String>()
-        val adapter = ArchiveMyListAdapter(entries, scope, { bitmap }, {}, { opened.add(it.identifier) })
+        val adapter = ArchiveMyListAdapter(entries, scope, { bitmap }, {}, onOpen = { opened.add(it.identifier) })
         val holder = adapter.onCreateViewHolder(FrameLayout(RuntimeEnvironment.getApplication()), 0)
         adapter.onBindViewHolder(holder, 0)
         layout(holder.itemView)

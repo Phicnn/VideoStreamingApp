@@ -118,6 +118,7 @@ class ArchiveSourceManagementTest {
 }
 
 class SourceManagementFixture : CatalogHomeActivity() {
+    override suspend fun loadHomeFavorites() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override fun createSourceStore() = SavedArchiveSourceStore(preferences)
     override suspend fun loadContinueItems() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     companion object { internal lateinit var preferences: SourceWritePreferences }

@@ -13,6 +13,7 @@ internal class ArchiveMyListAdapter(
     scope: CoroutineScope,
     loadThumbnail: suspend (String) -> Bitmap?,
     private val onFocused: (ArchiveEntry) -> Unit,
+    private val horizontal: Boolean = false,
     private val onOpen: (ArchiveEntry) -> Unit
 ) : RecyclerView.Adapter<ArchiveMyListAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
@@ -29,7 +30,18 @@ internal class ArchiveMyListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
         ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-    )
+    ).also { holder ->
+        if (horizontal) {
+            val density = parent.resources.displayMetrics.density
+            holder.itemView.layoutParams = RecyclerView.LayoutParams((96 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * density).toInt() }
+            holder.itemView.minimumHeight = (180 * density).toInt()
+            holder.binding.myListImage.layoutParams.height = (120 * density).toInt()
+            holder.binding.myListTitle.textSize = 14f
+            holder.binding.myListTitle.includeFontPadding = false
+            androidx.core.widget.TextViewCompat.setLineHeight(holder.binding.myListTitle,
+                android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 18f, parent.resources.displayMetrics).toInt())
+        }
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]

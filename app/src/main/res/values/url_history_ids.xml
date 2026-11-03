@@ -1,1 +1,1 @@
-<resources><item name="urlHistoryLoad" type="id"/><item name="urlHistoryDelete" type="id"/></resources>
+<resources><item name="urlHistoryLoad" type="id"/><item name="urlHistoryDelete" type="id"/><item name="urlHistoryTitle" type="id"/><item name="urlHistoryMore" type="id"/><item name="urlHistoryDeleteAccessibility" type="id"/></resources>

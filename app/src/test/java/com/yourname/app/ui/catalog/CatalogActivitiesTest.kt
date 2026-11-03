@@ -53,6 +53,7 @@ class CatalogActivitiesTest {
             assertEquals(CatalogDetailsActivity::class.java.name, intent.component!!.className)
             assertEquals(setOf(CatalogDetailsActivity.EXTRA_ITEM_ID), intent.extras!!.keySet())
             assertEquals(items[index].id, intent.getStringExtra(CatalogDetailsActivity.EXTRA_ITEM_ID))
+            home.pause().stop()
             val details = Robolectric.buildActivity(CatalogDetailsActivity::class.java, intent).setup().visible()
             layout(details.get())
             assertEquals(items[index].title, text(details, R.id.catalogDetailTitle))
@@ -61,6 +62,7 @@ class CatalogActivitiesTest {
             assertTrue(text(details, R.id.catalogDetailMetadata).contains(items[index].genre))
             assertEquals(View.GONE, details.get().findViewById<View>(R.id.catalogUnavailable).visibility)
             details.pause().stop().destroy()
+            home.restart().start().resume().visible(); layout(home.get())
         }
         home.pause().stop().destroy()
     }
@@ -82,11 +84,11 @@ class CatalogActivitiesTest {
 
     @Test fun emptyCatalogueStillReachesLegacyUrlScreen() {
         val home = Robolectric.buildActivity(EmptyCatalogHomeActivity::class.java).setup().visible()
-        layout(home.get())
+        home.get().findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(home.get())
         assertEquals(0, grid(home.get()).adapter!!.itemCount)
         assertEquals(View.GONE, grid(home.get()).visibility)
         assertEquals(View.VISIBLE, home.get().findViewById<View>(R.id.catalogEmpty).visibility)
-        val legacy = home.get().findViewById<Button>(R.id.catalogLegacy)
+        val legacy = home.get().findViewById<Button>(R.id.catalogNavSources)
         assertTrue(legacy.hasFocus())
         legacy.performClick()
         assertEquals(MainActivity::class.java.name, shadowOf(home.get()).nextStartedActivity.component!!.className)
@@ -115,29 +117,29 @@ class CatalogActivitiesTest {
         home.restart().start().resume().visible()
         layout(activity)
         assertEquals(items[1].id, activity.window.decorView.findFocus()!!.tag)
-        key(activity, KeyEvent.KEYCODE_DPAD_UP)
+        activity.findViewById<View>(R.id.catalogNavSources).requestFocus()
+        key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+        home.pause().stop().restart().start().resume().visible(); layout(activity)
+        assertTrue(activity.findViewById<View>(R.id.catalogNavSources).hasFocus())
+        activity.findViewById<View>(R.id.catalogNavHome).performClick(); layout(activity)
         val archive = activity.findViewById<Button>(R.id.catalogArchive)
-        assertTrue(archive.hasFocus())
+        archive.requestFocus(); layout(activity)
+        assertTrue(archive.getGlobalVisibleRect(Rect()))
         key(activity, KeyEvent.KEYCODE_DPAD_LEFT)
         assertTrue(activity.findViewById<View>(R.id.catalogLegacy).hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
-        home.pause().stop().restart().start().resume().visible()
-        layout(activity)
+        home.pause().stop().restart().start().resume().visible(); layout(activity)
         assertTrue(activity.findViewById<View>(R.id.catalogLegacy).hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(archive.hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(ArchiveCatalogActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
         assertFalse(archive.isEnabled)
-        archive.performClick()
-        assertNull(shadowOf(activity).nextStartedActivity)
-        home.pause().stop().restart().start().resume().visible()
-        layout(activity)
-        assertTrue(archive.isEnabled)
-        assertTrue(archive.hasFocus())
-        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
-        assertEquals(items[1].id, activity.window.decorView.findFocus()!!.tag)
+        archive.performClick(); assertNull(shadowOf(activity).nextStartedActivity)
+        home.pause().stop().restart().start().resume().visible(); layout(activity)
+        assertTrue(archive.isEnabled && archive.hasFocus())
         home.pause().stop().destroy()
     }
 
@@ -182,7 +184,7 @@ class CatalogActivitiesTest {
         assertEquals(firstOffset, manager.findViewByPosition(firstPosition)!!.top)
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
-        val recreated = Robolectric.buildActivity(CatalogHomeActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible()
+        val recreated = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).create(state).start().restoreInstanceState(state).resume().visible()
         layout(recreated.get())
         val restored = grid(recreated.get()).layoutManager as GridLayoutManager
         assertEquals(items[10].id, recreated.get().window.decorView.findFocus()!!.tag)
@@ -200,7 +202,7 @@ class CatalogActivitiesTest {
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
         RuntimeEnvironment.setQualifiers("w800dp-h1280dp-mdpi")
-        val expanded = Robolectric.buildActivity(CatalogHomeActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible()
+        val expanded = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).create(state).start().restoreInstanceState(state).resume().visible()
         layout(expanded.get())
         assertEquals(4, (grid(expanded.get()).layoutManager as GridLayoutManager).spanCount)
         assertEquals(items[10].id, expanded.get().window.decorView.findFocus()!!.tag)
@@ -210,10 +212,11 @@ class CatalogActivitiesTest {
 
     @Test fun legacyHeaderFocusSurvivesRecreation() {
         val home = home()
+        home.get().findViewById<View>(R.id.catalogNavHome).performClick(); layout(home.get())
         home.get().findViewById<View>(R.id.catalogLegacy).requestFocus()
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
-        val recreated = Robolectric.buildActivity(CatalogHomeActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible()
+        val recreated = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).create(state).start().restoreInstanceState(state).resume().visible()
         layout(recreated.get())
         assertTrue(recreated.get().findViewById<View>(R.id.catalogLegacy).hasFocus())
         recreated.pause().stop().destroy()
@@ -247,7 +250,7 @@ class CatalogActivitiesTest {
         assertNotNull(context.packageManager.getApplicationBanner(context.applicationInfo))
     }
 
-    private fun home() = Robolectric.buildActivity(CatalogHomeActivity::class.java).setup().visible().also { layout(it.get()) }
+    private fun home() = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).setup().visible().also { layout(it.get()); it.get().findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(it.get()); grid(it.get()).findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
     private fun grid(activity: CatalogHomeActivity) = activity.findViewById<RecyclerView>(R.id.catalogGrid)
     private fun text(controller: ActivityController<CatalogDetailsActivity>, id: Int) = controller.get().findViewById<TextView>(id).text.toString()
 
@@ -300,7 +303,13 @@ class CatalogActivitiesTest {
     }
 }
 
-class EmptyCatalogHomeActivity : CatalogHomeActivity() {
+open class LocalCatalogHomeFixture : CatalogHomeActivity() {
+    override suspend fun loadContinueItems() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
+    override suspend fun loadHomeFavorites() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
+    override suspend fun loadContinueThumbnail(identifier: String): android.graphics.Bitmap? = null
+}
+
+class EmptyCatalogHomeActivity : LocalCatalogHomeFixture() {
     override fun createRepository(): CatalogRepository = object : CatalogRepository {
         override fun getItems(): List<CatalogItem> = emptyList()
         override fun findById(id: String): CatalogItem? = null

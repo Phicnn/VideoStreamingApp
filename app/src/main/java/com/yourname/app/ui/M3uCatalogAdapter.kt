@@ -3,20 +3,26 @@ package com.yourname.app.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
-import com.yourname.app.R
+import android.graphics.Bitmap
+import kotlinx.coroutines.CoroutineScope
+import com.yourname.app.ui.archive.ArchiveCardImages
+import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 import com.yourname.app.data.archive.M3uCatalogItem
 import com.yourname.app.databinding.ItemArchiveMyListBinding
 
-internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, private val focused: (Int) -> Unit,
+internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
     private val selected: (Int) -> Unit) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
+    private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
+        { SubmittedUrlHistoryStore.validUrl(it) != null }) { it.binding.myListImage }
+    fun setImagesEnabled(enabled: Boolean) = images.setEnabled(enabled)
     private var busy = false
     private val attached = mutableSetOf<Holder>()
     fun setBusy(value: Boolean) { busy = value; attached.forEach { it.itemView.isEnabled = !value } }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false))
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
-        holder.binding.myListImage.setImageResource(R.drawable.catalog_movie_art)
+        images.bind(holder, item.posterUrl)
         holder.binding.myListTitle.text = item.title
         holder.itemView.contentDescription = item.title
         holder.itemView.tag = position
@@ -24,9 +30,9 @@ internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, privat
         holder.itemView.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) focused(position) }
         holder.itemView.setOnClickListener { if (!busy) selected(position) }
     }
-    override fun onViewAttachedToWindow(holder: Holder) { attached.add(holder) }
-    override fun onViewDetachedFromWindow(holder: Holder) { attached.remove(holder) }
-    override fun onViewRecycled(holder: Holder) { attached.remove(holder) }
-    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { attached.clear() }
+    override fun onViewAttachedToWindow(holder: Holder) { attached.add(holder); images.attach(holder) }
+    override fun onViewDetachedFromWindow(holder: Holder) { attached.remove(holder); images.detach(holder) }
+    override fun onViewRecycled(holder: Holder) { attached.remove(holder); images.recycle(holder) }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { attached.clear(); images.clear() }
     override fun getItemCount() = items.size
 }

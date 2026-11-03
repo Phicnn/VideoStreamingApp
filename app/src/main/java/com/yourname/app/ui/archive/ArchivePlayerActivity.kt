@@ -25,6 +25,7 @@ import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
+import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 import com.yourname.app.data.archive.ArchiveSource
 import com.yourname.app.databinding.ActivityArchivePlayerBinding
 import kotlinx.coroutines.Job
@@ -52,6 +53,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var playbackErrorMessage = R.string.archive_player_error
     private var fillScreen = false
     private var controllerVisible = false
+    private val directMode get() = intent.hasExtra(EXTRA_STREAM)
+    private val directUrl get() = validatedStream(intent)
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,9 +62,9 @@ class ArchivePlayerActivity : AppCompatActivity() {
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         configureFullscreen()
-        progressLoaded = savedInstanceState?.containsKey("position") == true
+        progressLoaded = directMode || savedInstanceState?.containsKey("position") == true
         resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
-        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_OVER, false)) {
+        if (!directMode && savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_OVER, false)) {
             progressLoaded = true
             resumePosition = 0
         }
@@ -148,7 +151,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
             return
         }
         stopPlayback()
-        if (!ArchiveSource.validIdentifier(identifier)) {
+        if (directMode && directUrl == null || !directMode && !ArchiveSource.validIdentifier(identifier)) {
             failed = true
             binding.archivePlayerStatus.setText(R.string.archive_error_unavailable)
             binding.archivePlayerProgress.visibility = View.GONE
@@ -165,16 +168,17 @@ class ArchivePlayerActivity : AppCompatActivity() {
         val current = generation
         request = lifecycleScope.launch {
             try {
-                if (!progressLoaded) {
+                if (!directMode && !progressLoaded) {
                     val savedPosition = progressStore.load(identifier)
                     if (current != generation) return@launch
                     resumePosition = savedPosition
                     progressLoaded = true
                 }
-                val descriptor = repository.resolvePlayback(identifier)
+                val descriptor = if (directMode) null else repository.resolvePlayback(identifier)
                 if (current != generation) return@launch
-                binding.archivePlayerTitle.text = descriptor.title
-                resolvedTitle = descriptor.title
+                val title = descriptor?.title ?: intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty()
+                binding.archivePlayerTitle.text = title
+                resolvedTitle = title
                 val instance = ExoPlayer.Builder(this@ArchivePlayerActivity).build()
                 player = instance
                 binding.archivePlayerView.player = instance
@@ -192,7 +196,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
                         // A seek beyond the new media's duration may end before the first READY event.
                         if (playbackState == Player.STATE_ENDED && !positionReady && resumePosition > 0) {
                             resumePosition = 0
-                            progressStore.save(identifier, 0, resolvedTitle)
+                            saveArchivePosition(0)
                             instance.seekTo(0)
                             return
                         }
@@ -207,7 +211,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
                         } else if (playbackState == Player.STATE_ENDED) {
                             playbackEnded = true
                             resumePosition = 0
-                            progressStore.save(identifier, 0, resolvedTitle)
+                            saveArchivePosition(0)
                         }
                         binding.archivePlayerProgress.visibility = if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         binding.archivePlayerStatus.setText(when (playbackState) {
@@ -234,8 +238,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
                         showPlaybackError()
                     }
                 })
-                val item = MediaItem.Builder().setUri(descriptor.uri).setMimeType(descriptor.mimeType)
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(descriptor.title).build()).build()
+                val item = MediaItem.Builder().setUri(descriptor?.uri ?: requireNotNull(directUrl)).setMimeType(descriptor?.mimeType)
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build()
                 instance.setMediaItem(item)
                 instance.seekTo(resumePosition.coerceAtLeast(0))
                 instance.playWhenReady = resumeWhenReady
@@ -297,8 +301,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
             // An unresolved or not-yet-ready player can report zero instead of the pending seek.
             if (!positionReady) return
             resumePosition = if (playbackEnded) 0 else ArchiveProgressStore.validPosition(it.currentPosition, it.duration)
-            progressStore.save(identifier, resumePosition, resolvedTitle)
+            saveArchivePosition(resumePosition)
         }
+    }
+
+    private fun saveArchivePosition(position: Long) {
+        if (!directMode) progressStore.save(identifier, position, resolvedTitle)
     }
 
     private fun stopPlayback() {
@@ -341,6 +349,19 @@ class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        internal const val EXTRA_STREAM = "com.yourname.app.player.STREAM"
+        private const val EXTRA_STREAM_TITLE = "com.yourname.app.player.TITLE"
+
+        internal fun validatedStream(intent: Intent): String? {
+            if (!intent.hasExtra(EXTRA_STREAM) || intent.hasExtra(EXTRA_ARCHIVE_IDENTIFIER) || intent.hasExtra(EXTRA_START_OVER)) return null
+            return SubmittedUrlHistoryStore.validUrl(intent.getStringExtra(EXTRA_STREAM).orEmpty())
+        }
+
+        fun streamIntent(context: Context, url: String, title: String): Intent? = SubmittedUrlHistoryStore.validUrl(url)?.let {
+            Intent(context, ArchivePlayerActivity::class.java).putExtra(EXTRA_STREAM, it)
+                .putExtra(EXTRA_STREAM_TITLE, title.map { character -> if (character.isISOControl()) ' ' else character }.joinToString("").trim().take(240))
+        }
+
         internal const val EXTRA_START_OVER = "com.yourname.app.archive.START_OVER"
 
         fun intent(context: Context, identifier: String, startOver: Boolean = false) = Intent(context, ArchivePlayerActivity::class.java)

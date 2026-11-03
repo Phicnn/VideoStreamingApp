@@ -11,13 +11,22 @@ import com.yourname.app.databinding.ItemCatalogBinding
 internal class CatalogAdapter(
     private val items: List<CatalogItem>,
     private val onFocused: (CatalogItem) -> Unit,
+    private val horizontal: Boolean = false,
     private val onSelected: (CatalogItem) -> Unit
 ) : RecyclerView.Adapter<CatalogAdapter.CardHolder>() {
     class CardHolder(val binding: ItemCatalogBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = CardHolder(
         ItemCatalogBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-    )
+    ).also { holder ->
+        if (horizontal) {
+            val density = parent.resources.displayMetrics.density
+            holder.itemView.layoutParams = RecyclerView.LayoutParams((160 * density).toInt(), (164 * density).toInt()).apply { marginEnd = (8 * density).toInt() }
+            holder.binding.catalogTitle.textSize = 14f
+            holder.binding.catalogTitle.minLines = 1
+            holder.binding.catalogMetadata.textSize = 12f
+        }
+    }
 
     override fun onBindViewHolder(holder: CardHolder, position: Int) {
         val item = items[position]

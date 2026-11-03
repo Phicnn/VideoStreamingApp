@@ -54,7 +54,7 @@ class ArchiveContinueHomeTest {
         assertEquals(2, rail(activity).adapter!!.itemCount)
         assertEquals(entries[0].title, card(activity, 0).findViewById<TextView>(R.id.continueTitle).text.toString())
         assertEquals(entries[0].title, card(activity, 0).contentDescription)
-        assertTrue(activity.findViewById<View>(R.id.catalogGrid).hasFocus())
+        assertTrue(activity.findViewById<View>(R.id.catalogFeatureDetails).hasFocus())
         activity.findViewById<View>(R.id.catalogNavMovies).performClick()
         layout(activity)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogContinueSection).visibility)
@@ -102,7 +102,7 @@ class ArchiveContinueHomeTest {
         assertEquals("second", activity.window.decorView.findFocus()?.tag)
         key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         layout(activity)
-        assertTrue(activity.findViewById<View>(R.id.catalogGrid).hasFocus())
+        assertTrue(activity.findViewById<View>(R.id.catalogFavoritesAll).hasFocus())
         home.pause().stop().destroy()
     }
 
@@ -226,6 +226,7 @@ class ArchiveContinueHomeTest {
 }
 
 class ContinueHomeFixture : CatalogHomeActivity() {
+    override suspend fun loadHomeFavorites() = emptyList<ArchiveEntry>()
     override suspend fun loadContinueThumbnail(identifier: String): Bitmap? {
         val request = thumbnailRequest ?: return null
         thumbnailsStarted++

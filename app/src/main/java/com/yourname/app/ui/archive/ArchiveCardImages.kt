@@ -14,14 +14,15 @@ import kotlinx.coroutines.launch
 internal class ArchiveCardImages<H : RecyclerView.ViewHolder>(
     private val scope: CoroutineScope,
     private val load: suspend (String) -> Bitmap?,
+    private val validKey: (String) -> Boolean = ArchiveSource::validIdentifier,
     private val image: (H) -> ImageView
 ) {
-    private class State(var identifier: String, var job: Job? = null)
+    private class State(var identifier: String?, var job: Job? = null)
     private val states = mutableMapOf<H, State>()
     private val attached = mutableSetOf<H>()
     private var enabled = false
 
-    fun bind(holder: H, identifier: String) {
+    fun bind(holder: H, identifier: String?) {
         states[holder]?.job?.cancel()
         states[holder] = State(identifier)
         image(holder).setImageResource(R.drawable.catalog_movie_art)
@@ -40,10 +41,10 @@ internal class ArchiveCardImages<H : RecyclerView.ViewHolder>(
     private fun start(holder: H) {
         if (!enabled) return
         val state = states[holder] ?: return
-        if (!ArchiveSource.validIdentifier(state.identifier)) return
+        val key = state.identifier?.takeIf(validKey) ?: return
         state.job?.cancel()
         state.job = scope.launch {
-            val bitmap = load(state.identifier)
+            val bitmap = load(key)
             if (isActive && enabled && holder in attached && states[holder] === state && bitmap != null) {
                 image(holder).setImageBitmap(bitmap)
             }

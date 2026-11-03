@@ -28,15 +28,16 @@ open class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.urlHistoryItems.layoutManager = LinearLayoutManager(this)
+        binding.urlHistoryHint.visibility = if (SubmittedUrlRow.alwaysShowActions(this)) View.GONE else View.VISIBLE
         binding.etUrlInput.setText(savedInstanceState?.getString("url") ?: source.getSavedUrl().orEmpty())
         val length = binding.etUrlInput.length()
         binding.etUrlInput.setSelection(savedInstanceState?.getInt("start", length)?.coerceIn(0, length) ?: length,
             savedInstanceState?.getInt("end", length)?.coerceIn(0, length) ?: length)
         binding.tvStatus.text = if (savedInstanceState?.getBoolean("busy") == true) getString(R.string.url_ready)
             else savedInstanceState?.getString("status") ?: getString(R.string.url_ready)
-        binding.urlBack.setOnClickListener { cancelPending(); finish() }
+        binding.urlBack.setOnClickListener { back() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { cancelPending(); finish() }
+            override fun handleOnBackPressed() { back() }
         })
         binding.btnStartStreaming.setOnClickListener { submit() }
         binding.etUrlInput.setOnEditorActionListener { _, action, _ ->
@@ -44,6 +45,10 @@ open class MainActivity : AppCompatActivity() {
         }
         binding.urlHistoryRetry.setOnClickListener { failedDelete?.let { deleteHistory(it) } ?: refreshHistory() }
         refreshHistory()
+    }
+    private fun back() {
+        if ((binding.urlHistoryItems.adapter as? SubmittedUrlAdapter)?.closeActions() == true) return
+        cancelPending(); finish()
     }
     private fun setBusy(value: Boolean) {
         busy = value
@@ -85,6 +90,7 @@ open class MainActivity : AppCompatActivity() {
         catch (_: Exception) { binding.tvStatus.setText(R.string.url_history_error); binding.urlHistoryRetry.visibility = View.VISIBLE }
     }
     private fun showHistory(items: List<String>) {
+        if (binding.urlHistoryItems.adapter != null && historyItems == items) return
         historyItems = items
         binding.urlHistoryItems.adapter = SubmittedUrlAdapter(items, { url ->
             cancelPending(); binding.etUrlInput.setText(url); binding.etUrlInput.setSelection(url.length)
@@ -105,15 +111,20 @@ open class MainActivity : AppCompatActivity() {
                 val next = index.coerceAtMost(historyItems.lastIndex)
                 binding.urlHistoryItems.scrollToPosition(next)
                 binding.urlHistoryItems.doOnNextLayout {
-                    if (token == focusGeneration && !isFinishing) binding.urlHistoryItems.findViewHolderForAdapterPosition(next)?.itemView?.findViewById<View>(R.id.urlHistoryDelete)?.requestFocus()
+                    if (token == focusGeneration && !isFinishing) {
+                        val row = binding.urlHistoryItems.findViewHolderForAdapterPosition(next)?.itemView
+                        val delete = row?.findViewById<View>(R.id.urlHistoryDelete)
+                        (delete?.takeIf { it.isFocusable } ?: row?.findViewById(R.id.urlHistoryMore))?.requestFocus()
+                    }
                 }
                 binding.urlHistoryItems.requestLayout()
             }
         }
     }
     override fun onUserInteraction() { focusGeneration++; super.onUserInteraction() }
-    override fun onStop() { cancelPending(); focusGeneration++; super.onStop() }
-    override fun onDestroy() { cancelPending(); super.onDestroy() }
+    override fun onResume() { super.onResume(); refreshHistory() }
+    override fun onStop() { (binding.urlHistoryItems.adapter as? SubmittedUrlAdapter)?.closeActions(); cancelPending(); focusGeneration++; super.onStop() }
+    override fun onDestroy() { binding.urlHistoryItems.adapter = null; cancelPending(); super.onDestroy() }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("url", binding.etUrlInput.text.toString()); outState.putInt("start", binding.etUrlInput.selectionStart); outState.putInt("end", binding.etUrlInput.selectionEnd)
         outState.putString("status", binding.tvStatus.text.toString()); super.onSaveInstanceState(outState)

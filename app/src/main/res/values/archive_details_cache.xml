@@ -1,0 +1,4 @@
+<resources>
+    <string name="archive_saved_details_refreshing">Kaydedilen bilgiler gösteriliyor. Güncellik ve oynatma uygunluğu kontrol ediliyor…</string>
+    <string name="archive_saved_details_unavailable">Kaydedilen bilgiler gösteriliyor. Güncellik ve oynatma uygunluğu doğrulanamadı.</string>
+</resources>

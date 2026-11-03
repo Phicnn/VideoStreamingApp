@@ -6,6 +6,7 @@ import com.yourname.app.data.catalog.CatalogType
 
 internal enum class CatalogSection(val key: String, private val type: CatalogType?) {
     HOME("home", null),
+    DISCOVER("discover", null),
     MOVIES("movies", CatalogType.MOVIE),
     SERIES("series", CatalogType.SERIES);
 

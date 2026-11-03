@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.BundleCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.ViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -25,6 +26,7 @@ import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveThumbnailLoader
 import com.yourname.app.data.catalog.CatalogRepository
 import com.yourname.app.data.catalog.CatalogItem
+import com.yourname.app.data.catalog.CatalogType
 import com.yourname.app.data.catalog.LocalDemoCatalogRepository
 import com.yourname.app.databinding.ActivityCatalogHomeBinding
 import com.yourname.app.databinding.CatalogHomeContentBinding
@@ -32,9 +34,12 @@ import com.yourname.app.ui.MainActivity
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
 import com.yourname.app.ui.archive.ArchivePlayerActivity
 import com.yourname.app.ui.archive.ArchiveMyListActivity
+import com.yourname.app.ui.archive.ArchiveDetailsActivity
+import com.yourname.app.ui.archive.ArchiveMyListAdapter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
@@ -48,7 +53,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var categoryBack: OnBackPressedCallback
     private lateinit var sourceStore: SavedArchiveSourceStore
     private var sourceDialog: AlertDialog? = null
-    private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }
+    private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }.apply {
+        getValue(CatalogSection.HOME).focusTarget = FEATURE_FOCUS
+    }
     private var activeSection = CatalogSection.HOME
     private var renderGeneration = 0
     private var layoutReady = false
@@ -66,11 +73,25 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var hideIndex = 0
     private var continueError = false
     private var myListLaunchInProgress = false
+    private var discoverSection = CatalogSection.DISCOVER
+    private var searchQuery = ""
+    private var demoLaunchInProgress = false
+    private var sourcesLaunchInProgress = false
+    private var favoritesItems = emptyList<ArchiveEntry>()
+    private var favoritesRequest: Job? = null
+    private var favoritesGeneration = 0
+    private var homeFocusPending = false
+    private var homeScrollPosition = 0
+    private var movieRailState: Parcelable? = null
+    private var seriesRailState: Parcelable? = null
+    private var favoritesRailState: Parcelable? = null
+    private var focusEpoch = 0
 
     protected open fun createRepository(): CatalogRepository = LocalDemoCatalogRepository()
     protected open suspend fun loadContinueItems(): List<ArchiveEntry> = ArchiveProgressStore.get(this).continuing()
     protected open fun hideContinueItem(identifier: String): Deferred<Result<Unit>> = ArchiveProgressStore.get(this).hide(identifier)
     protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
+    protected open suspend fun loadHomeFavorites(): List<ArchiveEntry> = ArchiveProgressStore.get(this).favorites().take(10)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,25 +121,37 @@ open class CatalogHomeActivity : AppCompatActivity() {
         ViewCompat.setAccessibilityHeading(content.catalogContinueHeading, true)
         navigation = mapOf(
             CatalogSection.HOME to binding.catalogNavHome,
-            CatalogSection.MOVIES to binding.catalogNavMovies,
-            CatalogSection.SERIES to binding.catalogNavSeries
+            CatalogSection.DISCOVER to binding.catalogNavDiscover,
+            CatalogSection.MOVIES to content.catalogNavMovies,
+            CatalogSection.SERIES to content.catalogNavSeries
         )
         navigation.forEach { (section, button) ->
             button.setOnClickListener { navigateTo(section, button.hasFocus()) }
         }
-        binding.catalogNavMyList.setOnClickListener {
-            if (!myListLaunchInProgress) {
+        binding.catalogNavDiscover.setOnClickListener { navigateTo(discoverSection, binding.catalogNavDiscover.hasFocus()) }
+        content.catalogFilterAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER, true) }
+        binding.catalogNavMyList.setOnClickListener { openMyList(MY_LIST_FOCUS) }
+        content.catalogFavoritesAll.setOnClickListener { openMyList(FAVORITES_ALL_FOCUS) }
+        content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
+        binding.catalogNavSources.setOnClickListener { openSources(SOURCES_NAV_FOCUS) }
+        content.catalogFavoritesRetry.setOnClickListener { refreshHomeFavorites() }
+        content.catalogQuery.setText(searchQuery)
+        content.catalogQuery.doAfterTextChanged {
+            val query = it?.toString().orEmpty().take(240)
+            if (query != searchQuery) {
                 captureSectionState()
-                sectionStates.getValue(activeSection).focusTarget = MY_LIST_FOCUS
-                myListLaunchInProgress = true
-                binding.catalogNavMyList.isEnabled = false
-                startActivity(ArchiveMyListActivity.intent(this))
+                searchQuery = query
+                sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
+                renderSection()
             }
         }
-        content.catalogLegacy.setOnClickListener {
-            captureSectionState()
-            sectionStates.getValue(activeSection).focusTarget = LEGACY_FOCUS
-            startActivity(Intent(this, MainActivity::class.java))
+        content.catalogSearch.setOnClickListener {
+            navigateTo(discoverSection)
+            sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
+            content.catalogQuery.requestFocus()
+            if (content.catalogQuery.isInTouchMode) {
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(content.catalogQuery, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
         }
         content.catalogArchive.setOnClickListener {
             if (!archiveLaunchInProgress) {
@@ -137,6 +170,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogGrid.layoutManager = grid
         // Each section owns its layout and selection instead of sharing RecyclerView hierarchy state.
         content.catalogGrid.isSaveEnabled = false
+        configureShowcase()
         categoryBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { navigateTo(CatalogSection.HOME) }
         }
@@ -149,16 +183,25 @@ open class CatalogHomeActivity : AppCompatActivity() {
         continueImagesActive = true
         val returningFromArchive = archiveLaunchInProgress
         val returningFromMyList = myListLaunchInProgress
+        val returningFromSources = sourcesLaunchInProgress
+        sourcesLaunchInProgress = false
+        content.catalogLegacy.isEnabled = true
+        binding.catalogNavSources.isEnabled = true
+        if (demoLaunchInProgress) homeFocusPending = activeSection == CatalogSection.HOME
+        demoLaunchInProgress = false
         myListLaunchInProgress = false
         binding.catalogNavMyList.isEnabled = true
         archiveLaunchInProgress = false
         content.catalogArchive.isEnabled = true
         refreshArchiveAction()
         if (returningFromArchive && !content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
-        if (returningFromMyList && !binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
+        if ((returningFromMyList || returningFromSources) && !binding.root.isInTouchMode) {
+            restoreFocus(sectionStates.getValue(activeSection).focusTarget, 0, false)
+        }
         if (continueLaunchInProgress) continueFocusPending = true
         continueLaunchInProgress = false
         refreshContinueItems()
+        refreshHomeFavorites()
         updateContinueImages()
     }
 
@@ -191,6 +234,145 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setBusy(false)
                 content.catalogContinueRetry.visibility = if (activeSection == CatalogSection.HOME) View.VISIBLE else View.GONE
             }
+        }
+    }
+
+    private fun openMyList(target: String) {
+        if (myListLaunchInProgress) return
+        captureSectionState()
+        sectionStates.getValue(activeSection).focusTarget = target
+        myListLaunchInProgress = true
+        binding.catalogNavMyList.isEnabled = false
+        startActivity(ArchiveMyListActivity.intent(this))
+    }
+
+    private fun openSources(target: String) {
+        if (sourcesLaunchInProgress) return
+        captureSectionState()
+        sectionStates.getValue(activeSection).focusTarget = target
+        sourcesLaunchInProgress = true
+        content.catalogLegacy.isEnabled = false
+        binding.catalogNavSources.isEnabled = false
+        startActivity(Intent(this, MainActivity::class.java))
+    }
+
+    private fun configureShowcase() {
+        val featured = catalogue.firstOrNull()
+        content.catalogHomeEmpty.visibility = if (featured == null) View.VISIBLE else View.GONE
+        content.catalogFeature.visibility = if (featured == null) View.GONE else View.VISIBLE
+        featured?.let { item ->
+            content.catalogFeatureTitle.text = item.title
+            content.catalogFeatureMetadata.text = getString(R.string.catalog_detail_metadata, getString(item.type.labelResource()), item.year, item.genre)
+            content.catalogFeatureArt.setImageResource(item.type.artworkResource())
+            content.catalogFeatureDetails.contentDescription = getString(R.string.catalog_card_description, item.title, getString(R.string.catalog_demo_notice))
+            content.catalogFeatureDetails.setOnClickListener { openDemo(item, FEATURE_FOCUS) }
+        }
+        for ((rail, type, prefix) in listOf(
+            Triple(content.catalogMovieRail, CatalogType.MOVIE, MOVIE_FOCUS),
+            Triple(content.catalogSeriesRail, CatalogType.SERIES, SERIES_FOCUS))) {
+            val entries = catalogue.filter { it.type == type }
+            rail.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            rail.isSaveEnabled = false
+            rail.adapter = CatalogAdapter(entries, { item ->
+                if (!homeFocusPending && activeSection == CatalogSection.HOME) sectionStates.getValue(CatalogSection.HOME).focusTarget = prefix + item.id
+            }, horizontal = true) { item -> openDemo(item, prefix + item.id) }
+            rail.visibility = if (entries.isEmpty()) View.GONE else View.VISIBLE
+        }
+        content.catalogFavoritesRail.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        content.catalogFavoritesRail.isSaveEnabled = false
+        for (rail in listOf(content.catalogMovieRail, content.catalogSeriesRail, content.catalogFavoritesRail)) {
+            rail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> tryRestoreHomeFocus() }
+            rail.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+                override fun onChildViewAttachedToWindow(view: View) { view.post { tryRestoreHomeFocus() } }
+                override fun onChildViewDetachedFromWindow(view: View) {}
+            })
+        }
+        content.catalogMovieRail.layoutManager?.onRestoreInstanceState(movieRailState)
+        content.catalogSeriesRail.layoutManager?.onRestoreInstanceState(seriesRailState)
+        content.catalogFavoritesRail.layoutManager?.onRestoreInstanceState(favoritesRailState)
+        if (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+            for (button in listOf(binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogNavMyList, binding.catalogNavSources)) {
+                val label = button.contentDescription
+                button.text = ""
+                button.setOnFocusChangeListener { _, focused -> button.text = if (focused) label else "" }
+            }
+        }
+    }
+
+    private fun openDemo(item: CatalogItem, target: String) {
+        if (demoLaunchInProgress || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        captureSectionState()
+        sectionStates.getValue(activeSection).focusTarget = target
+        demoLaunchInProgress = true
+        startActivity(CatalogDetailsActivity.intent(this, item.id))
+    }
+
+    private fun refreshHomeFavorites() {
+        favoritesRequest?.cancel()
+        val current = ++favoritesGeneration
+        content.catalogFavoritesRetry.visibility = View.GONE
+        if (favoritesItems.isEmpty()) content.catalogFavoritesEmpty.visibility = View.GONE
+        favoritesRequest = lifecycleScope.launch {
+            try {
+                val items = loadHomeFavorites().take(10)
+                if (current != favoritesGeneration || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+                if (content.catalogFavoritesRail.hasFocus()) { captureSectionState(); homeFocusPending = true }
+                if (items != favoritesItems || content.catalogFavoritesRail.adapter == null) {
+                    favoritesItems = items
+                    content.catalogFavoritesRail.adapter = ArchiveMyListAdapter(items, lifecycleScope, { loadContinueThumbnail(it) }, { item ->
+                        if (!homeFocusPending && activeSection == CatalogSection.HOME) sectionStates.getValue(CatalogSection.HOME).focusTarget = FAVORITES_FOCUS + item.identifier
+                    }, horizontal = true) { item ->
+                        if (!demoLaunchInProgress && activeSection == CatalogSection.HOME && item in favoritesItems) {
+                            captureSectionState()
+                            sectionStates.getValue(CatalogSection.HOME).focusTarget = FAVORITES_FOCUS + item.identifier
+                            demoLaunchInProgress = true
+                            startActivity(ArchiveDetailsActivity.intent(this@CatalogHomeActivity, item.identifier))
+                        }
+                    }
+                    content.catalogFavoritesRail.layoutManager?.onRestoreInstanceState(favoritesRailState)
+                }
+                content.catalogFavoritesRail.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+                content.catalogFavoritesEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                updateContinueImages()
+                tryRestoreHomeFocus()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (current == favoritesGeneration) {
+                    content.catalogFavoritesEmpty.visibility = View.GONE
+                    content.catalogFavoritesRetry.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun tryRestoreHomeFocus() {
+        if (!homeFocusPending || activeSection != CatalogSection.HOME || binding.root.isInTouchMode ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        val target = sectionStates.getValue(CatalogSection.HOME).focusTarget
+        if (target == FEATURE_FOCUS) {
+            val view = if (catalogue.isEmpty()) content.catalogLegacy else content.catalogFeatureDetails
+            if (view.requestFocus()) homeFocusPending = false
+            return
+        }
+        val (rail, prefix, ids) = when {
+            target.startsWith(MOVIE_FOCUS) -> Triple(content.catalogMovieRail, MOVIE_FOCUS, catalogue.filter { it.type == CatalogType.MOVIE }.map { it.id })
+            target.startsWith(SERIES_FOCUS) -> Triple(content.catalogSeriesRail, SERIES_FOCUS, catalogue.filter { it.type == CatalogType.SERIES }.map { it.id })
+            target.startsWith(FAVORITES_FOCUS) -> Triple(content.catalogFavoritesRail, FAVORITES_FOCUS, favoritesItems.map { it.identifier })
+            else -> return
+        }
+        val index = ids.indexOf(target.removePrefix(prefix))
+        if (index < 0) {
+            if (target.startsWith(FAVORITES_FOCUS) && favoritesRequest?.isActive == true) return
+            if (content.catalogFavoritesAll.requestFocus()) homeFocusPending = false
+            return
+        }
+        val manager = rail.layoutManager as LinearLayoutManager
+        val card = manager.findViewByPosition(index)
+        if (card != null && card.isLaidOut && !card.isLayoutRequested) {
+            if (card.requestFocus()) homeFocusPending = false
+        } else {
+            manager.scrollToPositionWithOffset(index, 0)
+            rail.requestLayout()
         }
     }
 
@@ -233,6 +415,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private fun updateContinueImages() {
         (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setImagesEnabled(
             continueImagesActive && activeSection == CatalogSection.HOME && continueItems.isNotEmpty())
+        (content.catalogFavoritesRail.adapter as? ArchiveMyListAdapter)?.setImagesEnabled(
+            continueImagesActive && activeSection == CatalogSection.HOME && favoritesItems.isNotEmpty())
     }
 
     private fun restoreContinueFocus() {
@@ -278,6 +462,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         continueFocusPending = false
+        homeFocusPending = false
+        focusEpoch++
         super.onUserInteraction()
     }
 
@@ -330,7 +516,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         dialog.show()
         listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE).forEach {
-            dialog.getButton(it).minHeight = (48 * resources.displayMetrics.density).toInt()
+            dialog.getButton(it).minHeight = (48 * resources.displayMetrics.density).roundToInt()
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val result = if (remove) sourceStore.remove() else sourceStore.save()
@@ -347,6 +533,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (section == activeSection) return
         captureSectionState()
         activeSection = section
+        if (section != CatalogSection.HOME) discoverSection = section
         if (keepNavigationFocus) sectionStates.getValue(section).focusTarget = NAV_FOCUS + section.key
         renderSection()
     }
@@ -354,16 +541,22 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private fun renderSection() {
         val section = activeSection
         val generation = ++renderGeneration
+        val epoch = focusEpoch
         layoutReady = false
         val state = sectionStates.getValue(section)
+        val home = section == CatalogSection.HOME
+        content.catalogHomeScroll.visibility = if (home) View.VISIBLE else View.GONE
+        content.catalogDiscover.visibility = if (home) View.GONE else View.VISIBLE
         continueFocusPending = section == CatalogSection.HOME && state.focusTarget.startsWith(CONTINUE_FOCUS)
         content.catalogContinueSection.visibility = if (section == CatalogSection.HOME && continueItems.isNotEmpty()) View.VISIBLE else View.GONE
         content.catalogContinueRetry.visibility = if (section == CatalogSection.HOME && continueError) View.VISIBLE else View.GONE
         updateContinueImages()
-        val items = section.itemsFrom(catalogue)
+        val items = section.itemsFrom(catalogue).filter { home || searchQuery.isBlank() || it.title.contains(searchQuery.trim(), ignoreCase = true) }
         val selectedPosition = items.indexOfFirst { it.id == state.selectedId }.takeIf { it >= 0 } ?: 0
         state.selectedId = items.getOrNull(selectedPosition)?.id
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
+        binding.catalogNavDiscover.isSelected = !home
+        content.catalogFilterAll.isSelected = section == CatalogSection.DISCOVER
         content.catalogHeading.setText(section.titleResource())
         content.catalogEmpty.setText(section.emptyResource())
         categoryBack.isEnabled = section != CatalogSection.HOME
@@ -374,24 +567,25 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 state.selectedId = item.id
                 captureSectionState()
                 state.focusTarget = GRID_FOCUS
-                startActivity(CatalogDetailsActivity.intent(this, item.id))
+                openDemo(item, GRID_FOCUS)
             }
         }
         content.catalogEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogGrid.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
-        if (state.widthDp == resources.configuration.screenWidthDp && state.columns == grid.spanCount && state.layoutState != null) {
+        content.catalogGrid.visibility = if (home || items.isEmpty()) View.GONE else View.VISIBLE
+        if (!home && state.widthDp == resources.configuration.screenWidthDp && state.columns == grid.spanCount && state.layoutState != null) {
             grid.onRestoreInstanceState(state.layoutState)
-        } else if (items.isNotEmpty()) {
+        } else if (!home && items.isNotEmpty()) {
             grid.scrollToPositionWithOffset(selectedPosition, 0)
         }
         val focusTarget = state.focusTarget
-        if (items.isEmpty() || focusTarget != GRID_FOCUS) {
+        if (home || items.isEmpty() || focusTarget != GRID_FOCUS) {
             restoreFocus(focusTarget, selectedPosition, items.isEmpty())
         }
         // Run after child layout and framework hierarchy restoration; obsolete renders cannot steal focus.
         binding.root.doOnNextLayout {
-            if (renderGeneration == generation && activeSection == section) {
+            if (renderGeneration == generation && activeSection == section && epoch == focusEpoch) {
                 layoutReady = true
+                if (home) content.catalogHomeScroll.scrollTo(0, homeScrollPosition)
                 // A header/card activation after scheduling owns the latest logical focus target.
                 restoreFocus(state.focusTarget, selectedPosition, items.isEmpty())
             }
@@ -400,31 +594,55 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
+        if (binding.root.isInTouchMode) return
         when {
+            target == FEATURE_FOCUS || target.startsWith(MOVIE_FOCUS) || target.startsWith(SERIES_FOCUS) || target.startsWith(FAVORITES_FOCUS) -> {
+                homeFocusPending = true
+                tryRestoreHomeFocus()
+            }
+            target == FAVORITES_ALL_FOCUS -> content.catalogFavoritesAll.requestFocus()
+            target == SOURCES_NAV_FOCUS -> binding.catalogNavSources.requestFocus()
+            target == SEARCH_FOCUS -> if (activeSection == CatalogSection.HOME) content.catalogSearch.requestFocus() else content.catalogQuery.requestFocus()
             target == MY_LIST_FOCUS -> if (!binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
             target.startsWith(CONTINUE_FOCUS) -> restoreContinueFocus()
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
-            target == SOURCE_FOCUS -> if (!content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
+            target == SOURCE_FOCUS -> if (activeSection == CatalogSection.HOME) content.catalogArchive.requestFocus() else binding.catalogNavSources.requestFocus()
             target == "source-management" -> if (!content.catalogManageSource.isInTouchMode) content.catalogManageSource.requestFocus()
-            target == LEGACY_FOCUS || empty -> content.catalogLegacy.requestFocus()
+            target == LEGACY_FOCUS || empty -> if (activeSection == CatalogSection.HOME) content.catalogLegacy.requestFocus() else binding.catalogNavSources.requestFocus()
+            activeSection == CatalogSection.HOME -> { homeFocusPending = true; tryRestoreHomeFocus() }
             else -> grid.findViewByPosition(selectedPosition)?.requestFocus()
         }
     }
 
     private fun captureSectionState() {
         val state = sectionStates.getValue(activeSection)
+        if (activeSection == CatalogSection.HOME) {
+            homeScrollPosition = content.catalogHomeScroll.scrollY
+            movieRailState = content.catalogMovieRail.layoutManager?.onSaveInstanceState()
+            seriesRailState = content.catalogSeriesRail.layoutManager?.onSaveInstanceState()
+            favoritesRailState = content.catalogFavoritesRail.layoutManager?.onSaveInstanceState()
+        }
         // A rapid destination change can happen before the previous adapter has laid out.
-        if (layoutReady) {
+        if (layoutReady && activeSection != CatalogSection.HOME) {
             state.layoutState = grid.onSaveInstanceState()
             state.widthDp = resources.configuration.screenWidthDp
             state.columns = grid.spanCount
         }
         val focusedNavigation = navigation.entries.firstOrNull { it.value.hasFocus() }?.key
         state.focusTarget = when {
-            myListLaunchInProgress || binding.catalogNavMyList.hasFocus() -> MY_LIST_FOCUS
+            demoLaunchInProgress -> state.focusTarget
+            sourcesLaunchInProgress || myListLaunchInProgress -> state.focusTarget
+            binding.catalogNavSources.hasFocus() -> SOURCES_NAV_FOCUS
+            content.catalogFavoritesAll.hasFocus() -> FAVORITES_ALL_FOCUS
+            binding.catalogNavMyList.hasFocus() -> MY_LIST_FOCUS
             continueLaunchInProgress -> state.focusTarget
             content.catalogContinueRail.hasFocus() -> CONTINUE_FOCUS + (content.catalogContinueRail.findFocus()?.tag as? String
                 ?: state.focusTarget.removePrefix(CONTINUE_FOCUS))
+            content.catalogMovieRail.hasFocus() -> MOVIE_FOCUS + (content.catalogMovieRail.findFocus()?.tag as? String).orEmpty()
+            content.catalogSeriesRail.hasFocus() -> SERIES_FOCUS + (content.catalogSeriesRail.findFocus()?.tag as? String).orEmpty()
+            content.catalogFavoritesRail.hasFocus() -> FAVORITES_FOCUS + (content.catalogFavoritesRail.findFocus()?.tag as? String).orEmpty()
+            content.catalogFeatureDetails.hasFocus() -> FEATURE_FOCUS
+            content.catalogQuery.hasFocus() || content.catalogSearch.hasFocus() -> SEARCH_FOCUS
             archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
             content.catalogArchive.hasFocus() -> SOURCE_FOCUS
@@ -437,6 +655,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun restoreSections(savedInstanceState: Bundle?) {
         activeSection = CatalogSection.fromKey(savedInstanceState?.getString(ACTIVE_SECTION))
+        discoverSection = if (activeSection != CatalogSection.HOME) activeSection else
+            CatalogSection.fromKey(savedInstanceState?.getString("catalog.discoverSection")).takeIf { it != CatalogSection.HOME } ?: CatalogSection.DISCOVER
+        searchQuery = savedInstanceState?.getString("catalog.query").orEmpty()
+        homeScrollPosition = savedInstanceState?.getInt("catalog.homeScroll") ?: 0
+        movieRailState = savedInstanceState?.let { BundleCompat.getParcelable(it, "catalog.movieRail", Parcelable::class.java) }
+        seriesRailState = savedInstanceState?.let { BundleCompat.getParcelable(it, "catalog.seriesRail", Parcelable::class.java) }
+        favoritesRailState = savedInstanceState?.let { BundleCompat.getParcelable(it, "catalog.favoritesRail", Parcelable::class.java) }
         val savedSections = savedInstanceState?.getBundle(SECTIONS) ?: return
         sectionStates.forEach { (section, state) ->
             savedSections.getBundle(section.key)?.let { saved ->
@@ -447,11 +672,22 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 state.focusTarget = saved.getString(FOCUS_TARGET) ?: GRID_FOCUS
             }
         }
+        val home = sectionStates.getValue(CatalogSection.HOME)
+        if (home.focusTarget == GRID_FOCUS) {
+            val selected = catalogue.firstOrNull { it.id == home.selectedId }
+            home.focusTarget = selected?.let { (if (it.type == CatalogType.MOVIE) MOVIE_FOCUS else SERIES_FOCUS) + it.id } ?: FEATURE_FOCUS
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         captureSectionState()
         outState.putString(ACTIVE_SECTION, activeSection.key)
+        outState.putString("catalog.discoverSection", discoverSection.key)
+        outState.putString("catalog.query", searchQuery)
+        outState.putInt("catalog.homeScroll", homeScrollPosition)
+        outState.putParcelable("catalog.movieRail", movieRailState)
+        outState.putParcelable("catalog.seriesRail", seriesRailState)
+        outState.putParcelable("catalog.favoritesRail", favoritesRailState)
         outState.putBoolean(CONTINUE_LAUNCH, continueLaunchInProgress)
         outState.putBoolean(MY_LIST_LAUNCH, myListLaunchInProgress)
         outState.putBundle(SECTIONS, Bundle().apply {
@@ -473,6 +709,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         updateContinueImages()
         continueGeneration++
         continueRequest?.cancel()
+        favoritesGeneration++
+        favoritesRequest?.cancel()
         super.onStop()
     }
 
@@ -485,12 +723,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun CatalogSection.titleResource() = when (this) {
         CatalogSection.HOME -> R.string.catalog_nav_home
+        CatalogSection.DISCOVER -> R.string.catalog_nav_discover
         CatalogSection.MOVIES -> R.string.catalog_nav_movies
         CatalogSection.SERIES -> R.string.catalog_nav_series
     }
 
     private fun CatalogSection.emptyResource() = when (this) {
         CatalogSection.HOME -> R.string.catalog_empty
+        CatalogSection.DISCOVER -> R.string.catalog_empty
         CatalogSection.MOVIES -> R.string.catalog_empty_movies
         CatalogSection.SERIES -> R.string.catalog_empty_series
     }
@@ -511,5 +751,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
         const val CONTINUE_LAUNCH = "catalog.continueLaunch"
         const val MY_LIST_FOCUS = "myList"
         const val MY_LIST_LAUNCH = "catalog.myListLaunch"
+        const val FEATURE_FOCUS = "feature"
+        const val MOVIE_FOCUS = "movie:"
+        const val SERIES_FOCUS = "series:"
+        const val FAVORITES_FOCUS = "favorites:"
+        const val FAVORITES_ALL_FOCUS = "favoritesAll"
+        const val SOURCES_NAV_FOCUS = "sourcesNav"
+        const val SEARCH_FOCUS = "search"
     }
 }

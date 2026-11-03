@@ -15,6 +15,8 @@ import androidx.lifecycle.Lifecycle
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveAvailability
 import com.yourname.app.data.archive.ArchiveDetails
+import com.yourname.app.data.archive.ArchiveDetailsSnapshot
+import com.yourname.app.data.archive.ArchiveDetailsSnapshotStore
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
@@ -34,6 +36,10 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
     private val repository = ArchiveRepository()
     private val progressStore by lazy { ArchiveProgressStore.get(applicationContext) }
     private var shownDetails: ArchiveDetails? = null
+    private var displayedSnapshot: ArchiveDetailsSnapshot? = null
+    private var refreshPending = false
+    private val snapshotStore by lazy { ArchiveDetailsSnapshotStore(applicationContext) }
+    private var coverIdentifier: String? = null
     private var launchingPlayer = false
     private var request: Job? = null
     private var generation = 0
@@ -51,10 +57,14 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
 
     protected open suspend fun loadArchiveDetails(): ArchiveDetails = repository.details(identifier)
+    protected open suspend fun loadSnapshot(): ArchiveDetailsSnapshot? = snapshotStore.load(identifier)
+    protected open suspend fun saveSnapshot(details: ArchiveDetails) = snapshotStore.save(details)
+    protected open suspend fun loadCachedCover(id: String): Bitmap? = snapshotStore.loadCover(id)
+    protected open suspend fun saveCachedCover(id: String, bitmap: Bitmap) = snapshotStore.saveCover(id, bitmap)
     protected open suspend fun loadFavorite(): Boolean = progressStore.isFavorite(identifier)
     protected open suspend fun loadCover(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
     protected open fun setFavorite(desired: Boolean): Deferred<Result<Unit>> =
-        progressStore.setFavorite(identifier, desired, shownDetails?.entry?.title)
+        progressStore.setFavorite(identifier, desired, displayedSnapshot?.entry?.title ?: shownDetails?.entry?.title)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,33 +95,58 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         val current = ++generation
         shownDetails = null
         hidePlaybackActions()
-        binding.archiveDetailBody.visibility = View.GONE
-        binding.archiveSynopsis.visibility = View.GONE
-        binding.archiveProgress.visibility = View.GONE
-        if (SystemClock.elapsedRealtime() < retryAt) {
-            binding.archiveStatus.setText(R.string.archive_error_rate_limit)
-            binding.archiveRetry.visibility = View.VISIBLE
-            return
+        if (displayedSnapshot == null) {
+            binding.archiveDetailBody.visibility = View.GONE
+            binding.archiveSynopsis.visibility = View.GONE
         }
+        binding.archiveProgress.visibility = View.GONE
+        refreshPending = false
+        refreshPending = true
         binding.archiveProgress.visibility = View.VISIBLE
-        binding.archiveStatus.setText(R.string.archive_loading_details)
+        binding.archiveStatus.setText(if (displayedSnapshot == null) R.string.archive_loading_details else R.string.archive_saved_details_refreshing)
         binding.archiveRetry.visibility = View.GONE
         request = lifecycleScope.launch {
             try {
+                if (displayedSnapshot == null) {
+                    val cached = loadSnapshot()
+                    if (current != generation) return@launch
+                    if (cached != null && cached.entry.identifier == identifier) {
+                        showSnapshot(cached)
+                        binding.archiveStatus.setText(R.string.archive_saved_details_refreshing)
+                    }
+                }
+                // A restored cooldown blocks network work, not local descriptive information.
+                if (SystemClock.elapsedRealtime() < retryAt) {
+                    refreshPending = false
+                    binding.archiveProgress.visibility = View.GONE
+                    showRefreshFailure(getString(R.string.archive_error_rate_limit))
+                    binding.archiveRetry.visibility = View.VISIBLE
+                    return@launch
+                }
                 val (details, position) = coroutineScope {
                     val progress = async { progressStore.load(identifier) }
                     loadArchiveDetails() to progress.await()
                 }
                 if (current != generation) return@launch
+                if (details.entry.identifier != identifier) throw ArchiveFailure(com.yourname.app.data.archive.ArchiveErrorKind.PARSE)
+                saveSnapshot(details)
+                if (current != generation) return@launch
+                refreshPending = false
                 showDetails(details, position)
             } catch (failure: ArchiveFailure) {
                 if (current != generation) return@launch
                 retryAt = SystemClock.elapsedRealtime() + (failure.retryAfterSeconds ?: 0) * 1000
+                refreshPending = false
                 binding.archiveProgress.visibility = View.GONE
-                binding.archiveStatus.text = archiveError(failure)
+                showRefreshFailure(archiveError(failure))
                 binding.archiveRetry.visibility = View.VISIBLE
             }
         }
+    }
+
+    private fun showRefreshFailure(message: String) {
+        binding.archiveStatus.text = if (displayedSnapshot == null) message
+            else getString(R.string.archive_saved_details_unavailable) + "\n" + message
     }
 
     private fun configurePresentation() {
@@ -155,15 +190,7 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
     private fun showDetails(details: ArchiveDetails, position: Long) {
         shownDetails = details
         binding.archiveProgress.visibility = View.GONE
-        binding.archiveDetailBody.visibility = View.VISIBLE
-        binding.archiveSynopsis.visibility = View.VISIBLE
-        binding.archiveDetailTitle.text = details.entry.title
-        binding.archiveDetailDate.text = details.entry.date ?: getString(R.string.archive_date_unknown)
-        binding.archiveDetailRuntime.text = details.runtime?.let { getString(R.string.archive_runtime, it) }
-            ?: getString(R.string.archive_runtime_unknown)
-        binding.archiveDetailSummary.text = details.summary ?: getString(R.string.archive_summary_unknown)
-        binding.archiveDetailLicense.text = details.license?.let { getString(R.string.archive_license, it) }.orEmpty()
-        binding.archiveDetailLicense.visibility = if (details.license == null) View.GONE else View.VISIBLE
+        showSnapshot(ArchiveDetailsSnapshot.from(details))
         val available = details.availability == ArchiveAvailability.AVAILABLE
         binding.archivePlay.visibility = if (available) View.VISIBLE else View.GONE
         binding.archivePlay.setText(if (position > 0) R.string.archive_resume else R.string.archive_play)
@@ -178,6 +205,19 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
             ArchiveAvailability.OUTSIDE_COLLECTION -> R.string.archive_outside_collection
         })
         updateActionSpacing()
+    }
+
+    private fun showSnapshot(details: ArchiveDetailsSnapshot) {
+        displayedSnapshot = details
+        binding.archiveDetailBody.visibility = View.VISIBLE
+        binding.archiveSynopsis.visibility = View.VISIBLE
+        binding.archiveDetailTitle.text = details.entry.title
+        binding.archiveDetailDate.text = details.entry.date ?: getString(R.string.archive_date_unknown)
+        binding.archiveDetailRuntime.text = details.runtime?.let { getString(R.string.archive_runtime, it) }
+            ?: getString(R.string.archive_runtime_unknown)
+        binding.archiveDetailSummary.text = details.summary ?: getString(R.string.archive_summary_unknown)
+        binding.archiveDetailLicense.text = details.license?.let { getString(R.string.archive_license, it) }.orEmpty()
+        binding.archiveDetailLicense.visibility = if (details.license == null) View.GONE else View.VISIBLE
     }
 
     private fun hidePlaybackActions() {
@@ -269,6 +309,8 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        generation++
+        request?.cancel()
         coverGeneration++
         coverRequest?.cancel()
         favoriteGeneration++
@@ -293,17 +335,30 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (refreshPending && request?.isCancelled == true) load()
         val current = ++coverGeneration
         coverRequest?.cancel()
-        binding.archiveCover.setImageResource(R.drawable.catalog_movie_art)
         val id = identifier
+        if (coverIdentifier != id) binding.archiveCover.setImageResource(R.drawable.catalog_movie_art)
         if (!ArchiveSource.validIdentifier(id)) return
         coverRequest = lifecycleScope.launch {
+            if (coverIdentifier != id) {
+                val cached = loadCachedCover(id)
+                if (!isActive || current != coverGeneration || id != identifier) return@launch
+                if (cached != null) {
+                    binding.archiveCover.setImageBitmap(cached)
+                    coverIdentifier = id
+                }
+            }
             val bitmap = try { loadCover(id) } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
             // onStart can return a cached image before Lifecycle publishes STARTED; onStop invalidates this generation.
-            if (isActive && current == coverGeneration && id == identifier && bitmap != null)
+            if (isActive && current == coverGeneration && id == identifier && bitmap != null) {
+                saveCachedCover(id, bitmap)
+                if (!isActive || current != coverGeneration || id != identifier) return@launch
                 binding.archiveCover.setImageBitmap(bitmap)
+                coverIdentifier = id
+            }
         }
     }
 

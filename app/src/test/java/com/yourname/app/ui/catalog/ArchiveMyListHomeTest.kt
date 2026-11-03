@@ -35,9 +35,10 @@ class ArchiveMyListHomeTest {
     fun expandedTvNavigationOpensListOnceAndRestoresItsFocus() = verifyNavigation()
 
     @Test fun listNavigationPreservesGridOffsetAndSurvivesRecreation() {
-        val home = Robolectric.buildActivity(CatalogHomeActivity::class.java).setup().visible()
+        val home = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).setup().visible()
         val activity = home.get()
         layout(activity)
+        activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
         val manager = activity.findViewById<RecyclerView>(R.id.catalogGrid).layoutManager as GridLayoutManager
         manager.scrollToPositionWithOffset(8, -24)
         layout(activity)
@@ -51,17 +52,18 @@ class ArchiveMyListHomeTest {
         assertTrue(activity.findViewById<View>(R.id.catalogNavMyList).hasFocus())
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
-        val recreated = Robolectric.buildActivity(CatalogHomeActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible()
+        val recreated = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).create(state).start().restoreInstanceState(state).resume().visible()
         layout(recreated.get())
         assertTrue(recreated.get().findViewById<View>(R.id.catalogNavMyList).hasFocus())
         recreated.pause().stop().destroy()
     }
 
     private fun verifyNavigation() {
-        val home = Robolectric.buildActivity(CatalogHomeActivity::class.java).setup().visible()
+        val home = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).setup().visible()
         val activity = home.get()
         layout(activity)
         val button = activity.findViewById<Button>(R.id.catalogNavMyList)
+        button.requestFocus()
         assertEquals(activity.getString(R.string.archive_my_list), button.text.toString())
         assertTrue(button.width >= 48 && button.height >= 48 && button.getGlobalVisibleRect(Rect()))
         button.requestFocus()

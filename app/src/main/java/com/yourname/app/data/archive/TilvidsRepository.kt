@@ -12,7 +12,7 @@ import java.net.SocketTimeoutException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
-data class TilvidsVideo(val uuid: String, val title: String)
+data class TilvidsVideo(val uuid: String, val title: String, val posterUrl: String? = null)
 data class TilvidsPage(val items: List<TilvidsVideo>, val hasMore: Boolean)
 
 class TilvidsRepository(private val timeoutMillis: Long = 20000,
@@ -80,6 +80,14 @@ class TilvidsRepository(private val timeoutMillis: Long = 20000,
                 uri.port in setOf(-1, 443) && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null && uri.rawPath.orEmpty() in setOf("", "/")
         }.getOrDefault(false)
         internal fun validUuid(value: String) = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}").matches(value)
+        internal fun thumbnailUrl(value: Any?): String? = runCatching {
+            val path = value as? String ?: return@runCatching null
+            if (path.isBlank() || path.length > 8192) return@runCatching null
+            val uri = URI("https://tilvids.com/").resolve(path)
+            if (!uri.scheme.equals("https", true) || !uri.host.equals("tilvids.com", true) ||
+                uri.port !in setOf(-1, 443) || uri.rawUserInfo != null || uri.rawFragment != null) null
+            else uri.toString()
+        }.getOrNull()
         private fun text(value: Any?): String = (value as? String)?.map { if (it.isISOControl()) ' ' else it }?.joinToString("")?.trim()?.take(240).orEmpty()
         internal fun parsePage(body: String, page: Int): TilvidsPage = parse {
             val json = JSONObject(body)
@@ -92,7 +100,7 @@ class TilvidsRepository(private val timeoutMillis: Long = 20000,
                 val uuid = row.get("uuid") as? String ?: throw IllegalArgumentException()
                 val title = text(row.get("name"))
                 require(validUuid(uuid) && title.isNotEmpty() && row.get("isLive") is Boolean)
-                if (row.getBoolean("isLive")) null else TilvidsVideo(uuid.lowercase(Locale.ROOT), title)
+                if (row.getBoolean("isLive")) null else TilvidsVideo(uuid.lowercase(Locale.ROOT), title, thumbnailUrl(row.opt("thumbnailPath")))
             }.distinctBy { it.uuid }
             TilvidsPage(items, page < 4 && data.length() == PAGE_SIZE && (page + 1) * PAGE_SIZE < total.toLong())
         }

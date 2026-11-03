@@ -138,6 +138,10 @@ class ArchiveDetailsFavoritesTest {
 }
 
 class FavoriteDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadSnapshot(): com.yourname.app.data.archive.ArchiveDetailsSnapshot? = null
+    override suspend fun saveSnapshot(details: ArchiveDetails) = true
+    override suspend fun loadCachedCover(id: String): android.graphics.Bitmap? = null
+    override suspend fun saveCachedCover(id: String, bitmap: android.graphics.Bitmap) = true
     override suspend fun loadCover(identifier: String): android.graphics.Bitmap? = null
     override suspend fun loadArchiveDetails(): ArchiveDetails = metadataGate?.await() ?: throw ArchiveFailure(ArchiveErrorKind.NETWORK)
     override suspend fun loadFavorite(): Boolean {

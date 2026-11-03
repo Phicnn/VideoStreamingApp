@@ -61,6 +61,16 @@ class ArchiveDetailsCoverTest {
         assertFalse(invalid.get().findViewById<ImageView>(R.id.archiveCover).drawable is BitmapDrawable)
         invalid.pause().stop().destroy()
     }
+    @Test fun successfulVisibleCoverSurvivesLaterFailedRequestOnReturn() {
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        CoverDetailsFixture.handler = { bitmap }
+        val controller = screen()
+        controller.pause().stop()
+        CoverDetailsFixture.handler = { null }
+        controller.restart().resume()
+        assertSame(bitmap, (controller.get().findViewById<ImageView>(R.id.archiveCover).drawable as BitmapDrawable).bitmap)
+        controller.pause().stop().destroy()
+    }
     @Test fun stoppedOldCoverCannotOverwriteReturnAndNewRequestIsIndependent() {
         val old = CompletableDeferred<Bitmap?>()
         CoverDetailsFixture.handler = { withContext(NonCancellable) { old.await() } }
@@ -84,6 +94,10 @@ class ArchiveDetailsCoverTest {
 }
 
 class CoverDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadSnapshot(): com.yourname.app.data.archive.ArchiveDetailsSnapshot? = null
+    override suspend fun saveSnapshot(details: ArchiveDetails) = true
+    override suspend fun loadCachedCover(id: String): android.graphics.Bitmap? = null
+    override suspend fun saveCachedCover(id: String, bitmap: android.graphics.Bitmap) = true
     override suspend fun loadCover(identifier: String): Bitmap? { calls++; return handler() }
     override suspend fun loadArchiveDetails(): ArchiveDetails = throw ArchiveFailure(ArchiveErrorKind.NETWORK)
     override suspend fun loadFavorite() = false
