@@ -25,7 +25,7 @@ class PlayabilityStoreTest {
         assertEquals(2, store.size)
     }
 
-    @Test fun pruneRemovesExpiredFailedAndUnknownEvidenceOnly() {
+    @Test fun pruneRemovesExpiredAndUnknownButKeepsSessionKnownFailures() {
         val store = PlayabilityStore()
         store.record(verified("s", "fresh", checkedAt = NOW, ttl = 1_000))
         store.record(verified("s", "edge", checkedAt = NOW - 1_000, ttl = 1_000))
@@ -33,13 +33,16 @@ class PlayabilityStoreTest {
         store.record(verified("s", "failed", state = PlayabilityState.FAILED))
         store.record(PlayabilityRecord("s", HomeProvider.M3U, "unknown", PlayabilityState.UNKNOWN, null, NOW, 1_000))
 
-        assertEquals(4, store.prune(NOW))
+        assertEquals(3, store.prune(NOW))
         assertNotNull(store.get("s", "fresh"))
         assertNull(store.get("s", "edge"))
         assertNull(store.get("s", "stale"))
-        assertNull(store.get("s", "failed"))
+        // A flush must not erase "known dead in this session"; it is still never evidence.
+        assertNotNull(store.get("s", "failed"))
+        assertFalse(store.get("s", "failed")!!.isFresh(NOW))
+        assertNull(store.fresh("s", "failed", NOW))
         assertNull(store.get("s", "unknown"))
-        assertEquals(1, store.size)
+        assertEquals(2, store.size)
         assertTrue(store.isFresh("s", "fresh", NOW))
     }
 

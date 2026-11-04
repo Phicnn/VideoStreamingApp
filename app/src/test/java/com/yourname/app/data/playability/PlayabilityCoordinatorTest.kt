@@ -225,6 +225,81 @@ class PlayabilityCoordinatorTest {
         assertEquals(ArchiveErrorKind.NETWORK, record?.failure)
     }
 
+    @Test fun knownFailuresDoNotCountTowardTheAbort() = runBlocking {
+        val items = (0 until 5).map { item(it) }
+        val store = PlayabilityStore()
+        (0..3).forEach { index ->
+            store.record(PlayabilityRecord(source.key, source.provider, PlayabilityKey.of(source, items[index]),
+                PlayabilityState.FAILED, null, now, 0L, ArchiveErrorKind.UNAVAILABLE))
+        }
+        val calls = mutableListOf<String>()
+        val delivered = mutableListOf<String>()
+        val coordinator = PlayabilityCoordinator(
+            verifier = { from, entry ->
+                calls += entry.id
+                if (entry == items[4]) verified(from, entry) else failed(from, entry)
+            }, store = store, clock = { now })
+        val measurement = coordinator.measurement(5)
+        coordinator.verifyProgressively(source, items, measurement = measurement) { delivered += it.id }
+
+        assertEquals(listOf(items[4].id), delivered)
+        assertEquals(5, calls.size)
+        val summary = measurement.summary()!!
+        assertEquals(VerificationMeasurement.End.COMPLETED, summary.end)
+        assertEquals(0, summary.count(VerificationMeasurement.Outcome.QUEUED_EARLY_ABORT))
+        assertEquals(4, summary.count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
+    }
+
+    @Test fun slowGoodProbeIsNotSuppressedByFastKnownFailures() = runBlocking {
+        withTimeout(5_000) {
+            val items = (0 until 5).map { item(it) }
+            val store = PlayabilityStore()
+            (0..3).forEach { index ->
+                store.record(PlayabilityRecord(source.key, source.provider, PlayabilityKey.of(source, items[index]),
+                    PlayabilityState.FAILED, null, now, 0L, ArchiveErrorKind.UNAVAILABLE))
+            }
+            val entered = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            val delivered = mutableListOf<String>()
+            val coordinator = PlayabilityCoordinator(
+                verifier = { from, entry ->
+                    if (entry == items[4]) { entered.complete(Unit); gate.await(); verified(from, entry) }
+                    else failed(from, entry)
+                }, store = store, clock = { now })
+            val task = async { coordinator.verifyProgressively(source, items) { delivered += it.id } }
+            entered.await()
+            gate.complete(Unit)
+            task.await()
+
+            assertEquals(listOf(items[4].id), delivered)
+            assertEquals(PlayabilityState.VERIFIED, store.get(source.key, PlayabilityKey.of(source, items[4]))?.state)
+        }
+    }
+
+    @Test fun continuationFromIndexFiveProbesTheRestAndVerifiesSix() = runBlocking {
+        val items = (0 until 7).map { item(it) }
+        val store = PlayabilityStore()
+        (0..5).forEach { index ->
+            store.record(PlayabilityRecord(source.key, source.provider, PlayabilityKey.of(source, items[index]),
+                PlayabilityState.FAILED, null, now, 0L, ArchiveErrorKind.UNAVAILABLE))
+        }
+        val started = mutableListOf<Int>()
+        val delivered = mutableListOf<String>()
+        val coordinator = PlayabilityCoordinator(
+            verifier = { from, entry -> if (entry == items[6]) verified(from, entry) else failed(from, entry) },
+            store = store, clock = { now })
+        val measurement = coordinator.measurement(7)
+        coordinator.verifyProgressively(source, items, probeStartIndex = 5, measurement = measurement,
+            onProbeStarted = { started += it }) { delivered += it.id }
+
+        assertEquals(listOf(5, 6), started.take(2))
+        assertEquals(listOf(items[6].id), delivered)
+        val summary = measurement.summary()!!
+        assertEquals(5, summary.probeStart)
+        assertEquals(5, summary.firstProbe)
+        assertEquals(PlayabilityState.VERIFIED, store.get(source.key, PlayabilityKey.of(source, items[6]))?.state)
+    }
+
     private fun item(index: Int) = HomeSourceItem("id$index", "Title $index", null,
         "https://cdn.example.org/$index.mp4", SourceContentIdentity.pending(ContentProvider.M3U))
 

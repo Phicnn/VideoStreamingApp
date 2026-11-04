@@ -210,6 +210,18 @@ internal class HomeSourceShelves(
         if (source.provider == HomeProvider.ARCHIVE || source.provider == HomeProvider.TILVIDS)
             loaded.take(HomeSources.VERIFY_WINDOW)
         else loaded
+    /**
+     * The continuation cursor is valid only for the same ordered window. Identity instances are not
+     * structurally comparable (a real load rebuilds them), so compare the accepted observable fields:
+     * order, metadata and signed URL changes must reset the cursor.
+     */
+    private fun sameWindow(a: List<HomeSourceItem>, b: List<HomeSourceItem>): Boolean =
+        a.size == b.size && a.indices.all { index ->
+            val left = a[index]
+            val right = b[index]
+            left.id == right.id && left.title == right.title &&
+                left.poster == right.poster && left.playbackUrl == right.playbackUrl
+        }
     private fun fetch(shelf: Shelf, continueVerification: Boolean = false) {
         if (!active || shelf.loading || cooldown(shelf)) return
         val previousWindow = shelf.window
@@ -258,7 +270,7 @@ internal class HomeSourceShelves(
             } else {
                 // Archive/Tilvids render only their verified leading window; M3U/HLS verify the page.
                 val windowed = verifyWindow(shelf.source, loaded)
-                val startIndex = if (continueVerification && windowed == previousWindow) nextProbeIndex else 0
+                val startIndex = if (continueVerification && sameWindow(windowed, previousWindow)) nextProbeIndex else 0
                 shelf.nextProbeIndex = startIndex
                 shelf.window = windowed
                 shelf.hasMore = windowed.size < loaded.size

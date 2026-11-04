@@ -52,16 +52,26 @@ class PlayabilityStore(
     fun isFresh(sourceKey: String, contentKey: String, nowMillis: Long): Boolean =
         get(sourceKey, contentKey)?.isFresh(nowMillis) == true
 
+    /** True when the stored outcome is a completed failure; a re-probe is not new evidence. */
+    fun isFailed(sourceKey: String, contentKey: String): Boolean =
+        synchronized(lock) { records[Key(sourceKey, contentKey)]?.state == PlayabilityState.FAILED }
+
     /** The only safe accessor for a playback decision: expired or failed evidence yields null. */
     fun fresh(sourceKey: String, contentKey: String, nowMillis: Long): PlayabilityRecord? =
         get(sourceKey, contentKey)?.takeIf { it.isFresh(nowMillis) }
 
-    /** Drops every record that can no longer justify playback; returns the number removed. */
+    /**
+     * Drops expired VERIFIED and UNKNOWN records. FAILED records are retained as session-local
+     * "known dead" markers so a flush (stop/reconcile/source toggle) cannot make a re-probe look like
+     * new evidence. They are bounded by the same LRU [capacity] as every other record, never satisfy
+     * [isFresh], and are never persisted.
+     */
     fun prune(nowMillis: Long): Int = synchronized(lock) {
         var removed = 0
         val iterator = records.entries.iterator()
         while (iterator.hasNext()) {
-            if (!iterator.next().value.isFresh(nowMillis)) {
+            val record = iterator.next().value
+            if (record.state != PlayabilityState.FAILED && !record.isFresh(nowMillis)) {
                 iterator.remove()
                 removed++
             }

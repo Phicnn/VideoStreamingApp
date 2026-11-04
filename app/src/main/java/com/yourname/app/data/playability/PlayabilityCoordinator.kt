@@ -118,6 +118,8 @@ class PlayabilityCoordinator(
     ) {
         require(items.size.coerceAtMost(HomeSources.MAX_SHELF_ITEMS) == measurement.windowSize)
         require(probeStartIndex == 0 || probeStartIndex in 0 until measurement.windowSize)
+        // The diagnostic must show where the pass was asked to begin, not only where it happened to.
+        measurement.probeStart(probeStartIndex)
         var reason = VerificationMeasurement.End.COMPLETED
         try {
             val pass: suspend () -> Unit = {
@@ -125,6 +127,9 @@ class PlayabilityCoordinator(
                 persister?.hydrateOnce(store, now)
                 val limited = items.take(HomeSources.MAX_SHELF_ITEMS)
                 val keys = PlayabilityKey.keys(source, limited)
+                // A FAILED record re-enters pending (it is not fresh); re-probing it is not new
+                // evidence and must neither extend nor reset the consecutive-failure run.
+                val knownFailures = BooleanArray(limited.size) { index -> store.isFailed(source.key, keys[index]) }
                 val pending = ArrayList<Int>(limited.size)
                 for (index in limited.indices) {
                     if (store.isFresh(source.key, keys[index], clock())) {
@@ -157,7 +162,7 @@ class PlayabilityCoordinator(
                             store.record(record)
                             measurement.completed(index, if (record.state == PlayabilityState.VERIFIED)
                                 VerificationMeasurement.Outcome.NEW_VERIFIED
-                            else VerificationMeasurement.Outcome.COMPLETED_FAILURE)
+                            else VerificationMeasurement.Outcome.COMPLETED_FAILURE, record.failure)
                             if (record.state == PlayabilityState.VERIFIED) {
                                 failures.set(0)
                                 if (!aborted.get() && record.isFresh(clock())) {
@@ -166,7 +171,7 @@ class PlayabilityCoordinator(
                                 }
                             } else if (record.failure == ArchiveErrorKind.RATE_LIMIT && onRateLimited(record)) {
                                 if (aborted.compareAndSet(false, true)) reason = VerificationMeasurement.End.RATE_LIMIT
-                            } else if (failures.incrementAndGet() >= ABORT_AFTER_FAILURES) {
+                            } else if (!knownFailures[index] && failures.incrementAndGet() >= ABORT_AFTER_FAILURES) {
                                 if (aborted.compareAndSet(false, true)) reason = VerificationMeasurement.End.EARLY_ABORT
                             }
                         }

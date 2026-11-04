@@ -230,10 +230,11 @@ class HomeSourceShelvesPlayabilityTest {
             }
             PlayabilityFixture.contents = mapOf("one" to changed)
             retry(activity).performClick(); layout(activity)
+            // Known failures no longer abort a re-pass, so the changed window is probed to completion.
             val expected = if (change == "order") (4..7).map { "id$it" } + (0..3).map { "id$it" }
-                else (0..3).map { "id$it" }
+                else (0..7).map { "id$it" }
             assertEquals(change, expected, PlayabilityFixture.calls.drop(4))
-            assertEquals(if (change == "order") 4 else 0, rail(activity).adapter!!.itemCount)
+            assertEquals(change, 4, rail(activity).adapter!!.itemCount)
             screen.pause().stop().destroy()
         }
     }
@@ -248,12 +249,13 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(firstFour, PlayabilityFixture.calls)
         PlayabilityFixture.sources = listOf(source.copy(revision = 1))
         sourceShelves(activity).resume(); layout(activity)
-        assertEquals(firstFour, PlayabilityFixture.calls.drop(4))
+        // Canonical restart from zero; known failures do not abort, so the remaining rows verify too.
+        assertEquals((0..7).map { "id$it" }, PlayabilityFixture.calls.drop(4))
         PlayabilityFixture.sources = emptyList()
         sourceShelves(activity).resume(); layout(activity)
         PlayabilityFixture.sources = listOf(source.copy(revision = 1))
         sourceShelves(activity).resume(); layout(activity)
-        assertEquals(firstFour, PlayabilityFixture.calls.drop(8))
+        assertEquals(firstFour, PlayabilityFixture.calls.drop(12))
         assertEquals(3, PlayabilityFixture.loads.size)
         screen.pause().stop().destroy()
     }
@@ -535,6 +537,56 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(View.VISIBLE, shelf(activity).getChildAt(4).visibility)
         assertEquals(4, summaries(activity).single().count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
         assertEquals(2, summaries(activity).single().count(VerificationMeasurement.Outcome.QUEUED_EARLY_ABORT))
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun sixDeadThenOneGoodVerifiesAndPublishesOnOneRetry() {
+        PlayabilityFixture.sources = listOf(source("one"))
+        PlayabilityFixture.freshInstances = true
+        PlayabilityFixture.contents = mapOf("one" to (0 until 7).map { item("id$it", "Title $it") })
+        PlayabilityFixture.failing = (0..5).map { "id$it" }.toSet()
+        PlayabilityFixture.gates["id6"] = CompletableDeferred()
+        val screen = screen(); val activity = screen.get()
+
+        assertEquals(0, rail(activity).adapter!!.itemCount)
+        assertEquals(1, PlayabilityFixture.loads.size)
+        val firstCalls = PlayabilityFixture.calls.size
+        layout(activity)
+        retry(activity).performClick(); layout(activity)
+        PlayabilityFixture.gates.getValue("id6").complete(Unit); layout(activity)
+
+        val retryCalls = PlayabilityFixture.calls.drop(firstCalls)
+        assertTrue("the retry must continue past the already-probed prefix",
+            retryCalls.isNotEmpty() && retryCalls.first() != "id0")
+        assertEquals(2, PlayabilityFixture.loads.size)
+        assertEquals(1, rail(activity).adapter!!.itemCount)
+        val summary = summaries(activity).single()
+        assertEquals(1, summary.count(VerificationMeasurement.Outcome.NEW_VERIFIED))
+        assertEquals(1, summary.publishedCards)
+        assertEquals(countText(activity, 1), status(activity))
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun deadOnlyShelfStillAbortsOnFirstPassAndDoesNotSpin() {
+        PlayabilityFixture.sources = listOf(source("one"))
+        PlayabilityFixture.freshInstances = true
+        PlayabilityFixture.contents = mapOf("one" to (0 until 12).map { item("id$it", "Title $it") })
+        PlayabilityFixture.failing = (0 until 12).map { "id$it" }.toSet()
+        val screen = screen(); val activity = screen.get()
+
+        val summary = summaries(activity).single()
+        assertEquals(VerificationMeasurement.End.EARLY_ABORT, summary.end)
+        assertEquals(0, summary.publishedCards)
+        assertEquals(0, rail(activity).adapter!!.itemCount)
+        assertTrue(summary.count(VerificationMeasurement.Outcome.COMPLETED_FAILURE) in 4..6)
+        val settled = PlayabilityFixture.calls.size
+        layout(activity)
+        assertEquals("no probe may start after the pass settles", settled, PlayabilityFixture.calls.size)
+
+        retry(activity).performClick(); layout(activity)
+        val afterRetry = PlayabilityFixture.calls.size
+        layout(activity)
+        assertEquals("the retried pass must settle without spinning", afterRetry, PlayabilityFixture.calls.size)
         screen.pause().stop().destroy()
     }
 
@@ -822,7 +874,13 @@ class PlayabilityFixture : LocalCatalogHomeFixture() {
         loads += source.key
         loadFailure?.let { throw it }
         loadGate?.await()
-        return contents[source.key].orEmpty()
+        val loaded = contents[source.key].orEmpty()
+        // Fresh instances per load: production never reuses identity objects across fetches.
+        if (!freshInstances) return loaded
+        return loaded.map {
+            HomeSourceItem(it.id, it.title, it.poster, it.playbackUrl,
+                SourceContentIdentity.pending(it.identity.provider))
+        }
     }
     override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
     override fun createPlayabilityCoordinator(): PlayabilityCoordinator = coordinator
@@ -833,6 +891,7 @@ class PlayabilityFixture : LocalCatalogHomeFixture() {
         var sources: List<HomeSource> = emptyList()
         var contents: Map<String, List<HomeSourceItem>> = emptyMap()
         var failing: Set<String> = emptySet()
+        var freshInstances = false
         var rateLimited: Set<String> = emptySet()
         var rateLimitRetryAfter: Long = 45L
         var gate: CompletableDeferred<Unit>? = null
@@ -853,6 +912,7 @@ class PlayabilityFixture : LocalCatalogHomeFixture() {
             elapsed = 100L
             sources = emptyList(); contents = emptyMap(); failing = emptySet(); rateLimited = emptySet()
             rateLimitRetryAfter = 45L; gate = null; loadGate = null; loadFailure = null; gates.clear(); calls.clear(); loads.clear(); evidenceWrites = 0
+            freshInstances = false
             persisterOverride = null
             evidenceScope.cancel()
             evidenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
