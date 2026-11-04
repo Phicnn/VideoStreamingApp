@@ -16,11 +16,20 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.R
+import com.yourname.app.data.archive.ArchiveSource
 import com.yourname.app.data.catalog.CatalogItem
 import com.yourname.app.data.catalog.CatalogRepository
 import com.yourname.app.data.catalog.CatalogType
+import com.yourname.app.data.catalog.HomeSources
 import com.yourname.app.data.catalog.LocalDemoCatalogRepository
+import com.yourname.app.data.catalog.SourceRegistryStore
+import com.yourname.app.data.playability.PlayabilityCoordinator
+import com.yourname.app.data.playability.PlayabilityEvidence
+import com.yourname.app.data.playability.PlayabilityRecord
+import com.yourname.app.data.playability.PlayabilityState
+import com.yourname.app.data.playability.PlayabilityTtl
 import com.yourname.app.ui.MainActivity
+import com.yourname.app.ui.SourceManagementActivity
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
 import org.junit.Assert.*
 import org.junit.Test
@@ -135,11 +144,24 @@ class CatalogActivitiesTest {
         key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(archive.hasFocus())
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(ArchiveCatalogActivity::class.java.name, shadowOf(activity).nextStartedActivity.component!!.className)
+        val sourceManagement = shadowOf(activity).nextStartedActivity
+        assertEquals(SourceManagementActivity::class.java.name, sourceManagement.component!!.className)
+        assertEquals(ArchiveSource.CANONICAL_URL, sourceManagement.getStringExtra("source.registry.url"))
         assertFalse(archive.isEnabled)
         archive.performClick(); assertNull(shadowOf(activity).nextStartedActivity)
         home.pause().stop().restart().start().resume().visible(); layout(activity)
         assertTrue(archive.isEnabled && archive.hasFocus())
+        home.pause().stop().destroy()
+    }
+
+    @Test fun savedArchiveRegistryOpensArchiveCatalogueInsteadOfSourceManagement() {
+        val context = RuntimeEnvironment.getApplication()
+        SourceRegistryStore(context).confirm(requireNotNull(HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)), 0).getOrThrow()
+        val home = home()
+        home.get().findViewById<Button>(R.id.catalogArchive).performClick()
+        val intent = shadowOf(home.get()).nextStartedActivity
+        assertEquals(ArchiveCatalogActivity::class.java.name, intent.component!!.className)
+        assertNull(intent.getStringExtra("source.registry.url"))
         home.pause().stop().destroy()
     }
 
@@ -306,6 +328,12 @@ class CatalogActivitiesTest {
 open class LocalCatalogHomeFixture : CatalogHomeActivity() {
     override fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? = null
     override fun readHomeSources() = emptyList<com.yourname.app.data.catalog.HomeSource>()
+    // Shelves stay hermetic: otherwise the direct-URL gate would probe the network and render no
+    // card. Production still receives the real coordinator from the activity's default factory.
+    override fun createPlayabilityCoordinator() = PlayabilityCoordinator(
+        verifier = { source, item -> PlayabilityRecord(source.key, source.provider, item.id,
+            PlayabilityState.VERIFIED, PlayabilityEvidence.STREAM_PROBE, System.currentTimeMillis(),
+            PlayabilityTtl.of(source.provider)) })
     override suspend fun loadContinueItems() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override suspend fun loadHomeFavorites() = emptyList<com.yourname.app.data.archive.ArchiveEntry>()
     override suspend fun loadContinueThumbnail(identifier: String): android.graphics.Bitmap? = null

@@ -55,7 +55,7 @@ class CatalogIndexStore internal constructor(
             val digest = digest(source.key)
             if (previous.any { it.sourceDigest == digest && it.observedAt > observedAt }) return@optional false
             val provider = ContentProvider.valueOf(source.provider.name)
-            val rows = items.take(HomeSources.MAX_ITEMS).map { item ->
+            val rows = items.take(MAX_ROWS_PER_SOURCE).map { item ->
                 require(item.identity.provider == provider)
                 // Cap before allocating normalization buffers; do not split a final surrogate pair.
                 val bounded = item.title.take(MAX_TITLE).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
@@ -111,7 +111,7 @@ class CatalogIndexStore internal constructor(
             val observed = number(source, "observedAt")
             val provider = HomeProvider.valueOf(text(source, "provider", 16))
             val rows = source.getJSONArray("rows")
-            require(rows.length() <= HomeSources.MAX_ITEMS)
+            require(rows.length() <= MAX_ROWS_PER_SOURCE)
             val entries = (0 until rows.length()).map { rowIndex ->
                 val row = rows.getJSONObject(rowIndex)
                 val title = text(row, "title", MAX_TITLE).also { require(it.isNotBlank() && it.none(Char::isISOControl)) }
@@ -186,6 +186,8 @@ class CatalogIndexStore internal constructor(
     }
     internal companion object {
         const val MAX_BYTES = 512 * 1024
+        /** The 512 KiB file budget assumes at most ten rows per source; do not raise this bound. */
+        const val MAX_ROWS_PER_SOURCE = 10
         const val MAX_TITLE = 240
         const val MAX_COVER = 2048
         private val mutex = Mutex()

@@ -5,6 +5,16 @@
     <string name="home_sources_empty">İçerik için kaynak yönetiminden adresi analiz edip onaylayın.</string>
     <string name="home_sources_read_error">Kaynaklar okunamadı · Yeniden dene</string>
     <string name="home_sources_loading">Kaynak yükleniyor…</string>
+    <string name="home_sources_verifying">Oynatılabilirlik doğrulanıyor…</string>
     <string name="home_sources_no_items">Bu kaynakta gösterilecek içerik bulunamadı.</string>
-    <string name="home_sources_ready">Kaynaktan en fazla 10 içerik</string>
+    <string name="home_sources_none_playable">Bu kaynakta oynatılabilir içerik bulunamadı.</string>
+    <string name="home_sources_verify_timeout">Doğrulama tamamlanamadı · Yeniden dene</string>
+    <plurals name="home_sources_count">
+        <item quantity="one">Bu kaynakta %1$d içerik gösteriliyor.</item>
+        <item quantity="other">Bu kaynakta %1$d içerik gösteriliyor.</item>
+    </plurals>
+    <plurals name="home_sources_total_count">
+        <item quantity="one">Bu kaynakta %1$d içerik var.</item>
+        <item quantity="other">Bu kaynakta %1$d içerik var.</item>
+    </plurals>
 </resources>

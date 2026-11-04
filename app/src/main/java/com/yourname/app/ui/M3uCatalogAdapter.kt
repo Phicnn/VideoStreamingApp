@@ -1,5 +1,6 @@
 package com.yourname.app.ui
 
+import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -10,11 +11,29 @@ import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 import com.yourname.app.data.archive.M3uCatalogItem
 import com.yourname.app.databinding.ItemArchiveMyListBinding
 
-internal class M3uCatalogAdapter(private val items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
+internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
     private val selected: (Int) -> Unit, private val horizontal: Boolean = false) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
+    private var items = items
     private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
         { SubmittedUrlHistoryStore.validUrl(it) != null }) { it.binding.myListImage }
+    /**
+     * Replaces the cards in place. A pure append only notifies the inserted range, so the holders a
+     * progressive shelf already shows (and their focus) survive the update; any other change falls
+     * back to a full refresh. The refresh is intentionally a reset rather than per-item changes: a
+     * progressive reveal may reorder the ≤10 cards, and rebinding a focused holder to another card
+     * would move focus to a different item.
+     */
+    @SuppressLint("NotifyDataSetChanged")
+    fun submit(newItems: List<M3uCatalogItem>) {
+        val previous = items
+        items = newItems
+        if (newItems.size >= previous.size && newItems.subList(0, previous.size) == previous) {
+            if (newItems.size > previous.size) notifyItemRangeInserted(previous.size, newItems.size - previous.size)
+        } else {
+            notifyDataSetChanged()
+        }
+    }
     fun setImagesEnabled(enabled: Boolean) = images.setEnabled(enabled)
     private var busy = false
     private val attached = mutableSetOf<Holder>()

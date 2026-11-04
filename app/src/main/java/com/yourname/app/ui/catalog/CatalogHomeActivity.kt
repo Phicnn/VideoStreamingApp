@@ -94,6 +94,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
     protected open fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? =
         com.yourname.app.data.catalog.CatalogIndexStore(this) { readHomeSources() }
     protected open suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = com.yourname.app.data.catalog.HomeSources.load(source)
+    // Catalogue cards are revealed progressively, so each probe only needs a short budget; the
+    // verifier's DEFAULT envelope stays available for background or later phases. The coordinator
+    // (and its store) is process-scoped so a recreated activity reuses fresh evidence.
+    protected open fun createPlayabilityCoordinator() =
+        com.yourname.app.data.playability.CataloguePlayability.coordinator(applicationContext)
     protected open suspend fun resolveHomeTilvids(uuid: String) = com.yourname.app.data.archive.TilvidsRepository().playback(uuid)
     protected open suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? {
         if (tilvids && com.yourname.app.data.archive.TilvidsRepository.thumbnailUrl(url) == null) return null
@@ -190,7 +195,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                     demoLaunchInProgress = true
                     startActivity(intent)
                 }
-            }, savedInstanceState, createCatalogIndexStore())
+            }, savedInstanceState, createCatalogIndexStore(), createPlayabilityCoordinator())
         categoryBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { navigateTo(CatalogSection.HOME) }
         }
@@ -486,6 +491,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.HOME &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
                 event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            // Consumed keys do not reach Activity.onUserInteraction through super.dispatchKeyEvent.
+            if (event.repeatCount == 0 && sourceShelves.focusedRail() != null) sourceShelves.userInteraction()
             // Repeats follow the same ownership rules; otherwise a held direction falls through to focus search.
             if (handleHomeDpad(event.keyCode)) return true
         }

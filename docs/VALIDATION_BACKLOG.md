@@ -2,6 +2,446 @@
 
 Last updated: 2026-11-03. This combines historical executed evidence and explicitly deferred acceptance checks. The V3 target design is in `FilmHub_V3_Urun_ve_Teknik_Tasarim.md` v0.2; documentation is not execution evidence. Historical gates below apply only to their stated source/artifact and scope.
 
+## Explicit Retry continuation — failed/hanging prefix (2026-11-04)
+
+User requested continuation under development-only restrictions. Developer feasibility reviewed the small original-window scheduling seam before implementation; no Analyst/Tester/PO sessions launched. `PlayabilityCoordinator.verifyProgressively` accepts a defaulted start index and actual-probe-entry callback, rotating pending scheduling without reordering canonical input, key generation, cached delivery, measurement indices or rendered cards. `HomeSourceShelves` tracks one next-index in memory under lifecycle/pass/source guards; only explicit Retry uses it, after metadata refresh confirms exact ordered-window equality. Changed metadata/order/signed URL/source revision/removal resets continuation; N2 automatic passes remain canonical. Active probes cut by a deadline count as attempted for continuation, preventing repeatedly hanging first entries from monopolizing every manual retry. No automatic queue, persisted cursor, new UI or budget/policy change.
+
+**Developer prechecks PASS on first run:** compile and6classes/**84tests**, zero failures/errors/skips; whitespace check passed. Root read `.gradle/retry-continuation-developer-check.log` and the six generated XML reports under `app/build/test-results/testDebugUnitTest/` (ignored/overwritable).
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.data.playability.PlayabilityContinuationTest --tests com.yourname.app.data.playability.PlayabilityCoordinatorTest --tests com.yourname.app.data.playability.VerificationMeasurementTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest
+```
+
+**Fixture coverage:** failed-first-four then later valid item on explicit Retry; hanging initial probes cut by deadline then later candidates; canonical duplicate-M3U occurrence keys/outcome indices and immediate cached delivery; max concurrency/cancelled late completions; no automatic probes between manual actions; metadata/order/revision/removal resets; existing Home/N2 expiry behavior.
+
+**Deferred:** independent QA/PO suspended; APK/device/live-provider/full-suite/lint NOT RUN. Existing N2 APK predates this/F3/F4/F5. Continuation lasts only in a Shelf instance, not across recreation/process restart; exact signed-URL changes intentionally reset it. This fixes unchanged-window explicit-retry starvation, not guaranteed whole-playlist traversal in one pass. Preserve8s/two probes/current TTL/abort/rate-limit policies. No staging/commit/push or user-data changes. Manual UI Retry/focus/accessibility and cancellation on devices need verification when resumed.
+
+## F3 — Home status accessibility (2026-11-04)
+
+User requested continuation under development-only direction; QA/Tester and PO remain suspended. Developer reviewed feasibility and changed only `HomeSourceShelves.kt` plus its playability fixture tests. Status now uses native `ACCESSIBILITY_LIVE_REGION_POLITE`; all shelf status assignments use a shared text-equality guard. Progressive per-card rendering leaves status unchanged; final result/error/incomplete messages remain available without duplicate same-text resume/cooldown writes. Status remains nonfocusable; no forced focus, manual announcements, new timer or dependency.
+
+**Developer prechecks PASS on first run:** Kotlin compilation and3classes/**63tests**, zero failures/errors/skips (ShelvesPlayability32, Shelves18, N2Expiry13); whitespace check passed. Root read `.gradle/f3-developer-check.log` and all three final XML reports in `app/build/test-results/testDebugUnitTest/` (generated/ignored/overwritable).
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest
+```
+
+**Fixture evidence:** native live-region property, nonfocusable status, three individually released probes yield no intermediate status mutations and one final mutation, duplicate resume/cooldown suppression, incomplete/error controls remain actionable, hidden/stopped stale completions do not update status. These checks are **not proof of actual TalkBack speech or announcement timing/coalescing**.
+
+**Deferred:** independent QA/PO (suspended; no sessions launched), TalkBack/device listening and announcement timing across multiple simultaneous source shelves, TV/touch accessibility focus order, APK/live-provider/lint/full suite. Old N2 APK does not contain F3/F4/F5. No staging/commit/push or user-data changes. F3 implementation complete; speech/runtime/independent acceptance pending.
+
+## F4/F5 — bounded Home verification and accurate source counts (2026-11-04)
+
+User explicitly suspended QA/Tester and PO, requested development and bug fixes. Developer only performed feasibility/implementation/prechecks; independent gates remain deferred. Existing dirty-tree/index edits and user data preserved.
+
+**Implemented:** `HomeSourceShelves` now passes the existing8s deadline for all Home providers, including full-window M3U and single-item HLS. This bounds the previous potential multi-minute pass without adding a six-card M3U limit or changing existing abort/rate-limit/probe/TTL/concurrency policy. Already verified partial cards remain actionable. A pass cut by deadline or with an untested early-abort remainder shows incomplete status, Retry and See-all rather than claiming the whole source is unavailable; incomplete state survives return/resume. No automatic continuation queue. `publishAll` uses a separate total-count plural: source **has** N entries when >200 renders no rail, while normal count remains actual displayed cards. Resource/comment updates in `home_sources.xml` and `HomeSources.kt`.
+
+**Developer prechecks PASS:** compilation +4classes/**66tests**, zero failures/errors/skips (ShelvesPlayability29, Shelves18, N2Expiry13, Measurement6). First attempt stopped at test compilation on a missing JUnit import; fixed before tests executed. Final log `.gradle/f4-f5-developer-check.log`; root read successful completion and all four XML reports in `app/build/test-results/testDebugUnitTest/` (generated/ignored/overwritable). Developer whitespace check passed.
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest --tests com.yourname.app.data.playability.VerificationMeasurementTest
+```
+
+**Covered by Developer fixtures:** full200 candidate window deadline with active/queued counts, partial verified focus/playability, explicit Retry/no autoqueue, HLS timeout recovery, unchanged multi-host rate-limit handling, exact200 versus >200 text, existing N2 lifecycle/expiry and N1 measurement regressions.
+
+**Deferred independent/runtime acceptance:** QA/PO suspended (zero new sessions), APK/device/live-provider, full-suite and lint NOT RUN. Earlier N2 APK does not contain F4/F5. When resumed, confirm partial status/Retry/See-all and source counts on TV/touch, cancellation/expiry and long mixed-host playlists; do not reuse old artifact as evidence. **Residual limit:** repeated failed leading entries may still prevent reaching later entries within existing abort/deadline policy; this increment bounds waiting, not comprehensive playlist traversal. No source schema, dependency, user-data, staging/commit/push changes. F4/F5 implementation complete with independent acceptance pending, not release-approved.
+
+## N2 — in-session TTL re-verification: source increment ACCEPTED (2026-11-04)
+
+### Bounded N2 TV device flow — ACCEPTED
+
+After user requested continuation, root resumed the previously approved debug-APK/TV measurement flow. Existing code unchanged since the97-test independent gate. `:app:assembleDebug` PASS (36 tasks,4 executed/32 up-to-date; `.gradle/n2-device-build.log`). APK SHA-256 `34DEDF4941158293E8D790649DD98781FDD6E9B306075D69877CB765B90190BA` installed with `adb install -r` on the existing isolated API30 TV AVD `emulator-5556`; version1.0, observed device `lastUpdateTime=2026-11-04 09:03:32` (device-reported timestamp). Primary5554 and app data retained; no preferences/cache/clock/settings manipulation.
+
+Same independent N2 QA-001 session confirmed DPAD source-card navigation; Archive Details opened without autoplay and Back returned focus to the same card; Source Management opened and Back returned Home; force-stop/reopen retained five Archive cards. HomeVerification logs initial/reopen: Archive cache5/new0/failure1/window6,published5,total303/305 ms; Tilvids cache6/new0/failure0/window6,published6,total9/9 ms. No app crash observed in the filtered application crash evidence. These cached samples do not establish fresh verification ratios.
+
+Evidence `.gradle/n2-device-evidence/`: `home-verification-and-crash-only.log`, install metadata, screenshots and XML window captures for Home/details/Back/management/reopen. Root read filtered logs/build outcome. **PO ACCEPTED bounded N2 device flow.** Actual real-time TTL expiry **NOT RUN** (Archive24h/Tilvids6h; no altered clock or shortened production TTL); URL-entry-specific focus **NOT RUN**. Controlled expiry/cancellation/clock cases remain offline fixture evidence, not physical runtime proof. No full-suite/lint repeats, extra source changes or release claim. Isolated5556 stopped; original5554 untouched. Commit freeze retained. Prior no-N2-artifact/device wording below is historical; this new artifact contains N2.
+
+### Resumed root-cause correction — source increment ACCEPTED
+
+User explicitly requested continuation after the stopping report. Analyst confirmed a focused resolution: assert the actual attached non-rail DPAD destination survives later layout (not a hardcoded feature CTA), and invalidate old pass/coalesced request before cancelling verification during same-key source replacement. Developer feasibility confirmed the existing token guard was sufficient; production correction adds invalidation before cancellation, without a new abstraction. Added held-old-pass replacement regression checks old verification/expiry inactive, no extra old probes and replacement intact. Original removal/re-add expectations retained.
+
+Initial resumed attempt stopped at test compilation on a generic-map lookup; corrected before tests executed. Final Developer precheck **7classes/97tests PASS**, zero failures/errors/skips (`.gradle/n2-developer-correction.log`). **Fresh independent N2 QA-001** reviewed real scope and forced the same seven-class execution; one SDK access recovery retried unchanged code, then **97/97 PASS**, zero failures/errors/skips, `BUILD SUCCESSFUL`,31/31 Gradle tasks executed. No code/test edits after final passing precheck or independent QA.
+
+Independent command (process-only JDK17/AppData SDK, scoped host cache/SDK access):
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain --rerun-tasks :app:testDebugUnitTest --tests com.yourname.app.data.playability.PlayabilityFreshnessTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest --tests com.yourname.app.data.playability.VerificationMeasurementTest --tests com.yourname.app.data.playability.PlayabilityCoordinatorTest --tests com.yourname.app.data.playability.PlayabilityEvidenceStoreTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest
+```
+
+Evidence `.gradle/n2-independent-qa001.log`; root read all seven generated XML reports in `app/build/test-results/testDebugUnitTest/`: Freshness4, Expiry13, Measurement6, Coordinator9, EvidenceStore22, ShelvesPlayability25, Shelves18. These reports are ignored/generated and later Gradle runs may overwrite them. Independent review found no confirmed defects in freshness/key mapping/timestamps, expiry/no-loop/cancellation, stale-route/post-resolve guards, replacement safety or focus/input preservation.
+
+**PO ACCEPTED — N2 source increment only.** No N2 APK/device/live-provider, lint or full-suite validation; previous N1 artifact does not include N2. No staging/commit/push, dependency/schema or user-data change. Runtime behavior remains unverified; source acceptance is not release approval. The two blockers and stopping status below are historical and superseded by this resumed evidence; prior failing runs remain accurately recorded.
+
+### Historical first implementation — stopped before independent QA
+
+User approved proceeding to N2. Analyst inspected the real stale-card path and Developer challenged/reviewed feasibility before edits. At that stopping point the changes were uncommitted and **not accepted**; the resumed acceptance above supersedes this status:
+
+- Coordinator full-original-window freshness/remaining TTL preserves M3U duplicate-key mapping; completed probes now receive completion-time evidence timestamps. Delivery/final freshness decisions use actual current clock.
+- Home shelves retain the loaded window, schedule nearest expiry, remove stale actionable cards and coalesce revalidation. Click checks guard provider routing and the result of asynchronous Tilvids resolution. Stop/hide/launch/reload/replacement cancel work; failed probes should not create automatic retry loops. Existing TTL/probe/window/concurrency policies remain unchanged.
+- Focus restoration now tracks content identity through same-frame remove/re-add updates; a small `CatalogHomeActivity.dispatchKeyEvent` integration notifies real first-down source-rail D-pad input before Home consumes it. Analyst confirmed that consumed Home events could bypass the existing `onUserInteraction` notification.
+- New tests: `data/playability/PlayabilityFreshnessTest.kt`, `ui/catalog/HomeSourceShelvesExpiryTest.kt` (untracked; include in any later explicitly authorized commit).
+
+**Developer evidence / failures:** initial attempt stopped at compile on an old private `verify` call signature; corrected before test execution. First seven-class executed run95tests:93pass/2 expiry-focus failures. Focus corrections reduced failures to one; later full95:94pass/1 original re-add focus failure. Final focused run **55tests:54pass/1failure**, no errors/skips; original removal/re-add assertions now pass. Root read latest three XML reports: expiry12/1failure, shelf-playability25/0, shelves18/0. These runs are not one combined passing suite.
+
+Final command (process-only known JDK17/AppData SDK):
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest
+```
+
+Evidence: `.gradle/n2-developer-check.log`, `.gradle/n2-developer-focus-check.log`; latest XML in `app/build/test-results/testDebugUnitTest/` is only the final three-class55test selection (generated/ignored/overwritable).
+
+**Two concrete remaining items:**
+
+1. `HomeSourceShelvesExpiryTest.realDpadMoveCancelsPendingReaddRestorationBeforeFrameworkLayout:249` fails before its later-restoration assertion: it assumes UP must select the feature CTA, while Home chooses a nearest focusable control. Capture the actual resulting focused View outside the rail and require that exact View to survive later layout; do not remove the user-movement preservation assertion or alter unrelated navigation.
+2. In `HomeSourceShelves.resume`, source replacement cancels old verification before removing the old mapped shelf. Invalidate its pass token before cancellation so its `finally` cannot rearm an expiry timer. This is an identified static lifecycle risk, not a claimed on-device reproduction.
+
+**Stopping rule:** Developer stopped at the final correction cycle; root did not start more blind fixes under `.codex/WORKFLOW.md`'s three-cycle limit. N2 independent Tester and PO **NOT RUN** because preliminary gate is red. APK/device/live-provider, full suite and lint **NOT RUN** on this changed tree; previous N1 artifact and58test evidence do not validate N2. No staging/commit/push or user-data changes. Next required work is a narrowly scoped resolution of the two known items, passing targeted checks, then a fresh independent N2 Tester and acceptance evidence. This draft must not be reported as completed.
+
+## N1 — measurement foundation (2026-11-04, Codex)
+
+### Tilvids cold/reopen completion (2026-11-04)
+
+User requested continuation. Root inspected the real UI entry: MainActivity `urlManageSources` opens SourceManagementActivity with the entered draft; `btnStartStreaming` instead browses source results. Same workspace-isolated API30 TV AVD5556 and unchanged APK `6A5119D8…21E26D` reused; no new build, code change or unit rerun. Same independent QA-N1-001 session analyzed/confirmed `https://tilvids.com/` through this normal product flow (20 catalogue entries and explicit unverified-playability label before confirmation). The prior bounded navigation blocker was a test-navigation issue, not established provider failure.
+
+| Pass | Window | Cache verified | Newly verified | Failures | Deadline/abort/cancel | Published | Total pass |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Tilvids first pass | 6 | 0 | 6 | 0 | 0 | 6 | 746 ms |
+| Tilvids reopen | 6 | 6 | 0 | 0 | 0 | 6 | 4 ms |
+
+QA screenshot/hierarchy confirmed six Tilvids cards/status count; all outcomes reconcile. Archive remained enabled and separately reported cache5/failure1. First rail pre-draw72640/32325 ms was observed only after scrolling: it includes offscreen waiting and is not network/load/app-launch latency. Root read the aggregate logs in `.gradle/n1-tilvids-device-evidence/HomeVerification.log` and `HomeVerification-reopen.log`; that directory also contains analysis, registry, Home and scroll screenshots/hierarchies. Isolated5556 stopped afterward; primary5554 and user data unchanged.
+
+**PO ACCEPTED — bounded Tilvids measurement.** No policy tuning is indicated by this sample. Proceeding to N2 design is reasonable, while broader N1 comparative claims, Archive's one failure cause and F4/large-playlist concerns stay open. No full N1 or release acceptance; commit freeze active. Prior Tilvids NOT RUN entries below are superseded only for this measured first/reopen sample, not all provider/device/error paths.
+
+### Isolated Archive cold/warm comparison (2026-11-04)
+
+User requested the next step after the approved TV measurements. Read-only Analyst recommended a separate clean AVD rather than removing the primary user's evidence. Root created only a new workspace-local AVD config/userdata at `.gradle/n1-cold-avds/N1ColdTV.avd`, using the existing API30 TV system image; no downloads, project SDK/config edits, primary userdata copies/clears, or new APK build. Same APK SHA-256 `6A5119D8E86228B9D6159D13EF252A2514FBF71038FC2AB2F1E51C8CEC21E26D` installed on `emulator-5556`. This is a fresh app-data context, unlike the prior primary-emulator cold boot.
+
+Same independent QA-N1-001 session added/confirmed canonical Archive via the product UI (20 analyzed catalogue entries; UI explicitly said playability was unverified), observed first verification and reopened once:
+
+| Pass | Window | Cache verified | Newly verified | Completed failures | Deadline/abort/cancel | Published cards | Total pass | First visible rail pre-draw |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Clean app context | 6 | 0 | 5 | 1 | 0 | 5 | 5548 ms | 1572 ms |
+| Reopen | 6 | 5 | 0 | 1 | 0 | 5 | 332 ms | 55 ms |
+
+Counters reconcile and independent hierarchy shows five Archive cards. Root read both aggregate logs. Pre-draw is relative to verification-pass creation and is not app-launch/presentation timing; the failure completed rather than being cut by the outer deadline, but its precise cause is not available in this aggregate evidence. No tuning is justified by this one sample with zero deadline cuts; it does not establish improvement against the earlier unmatched2/6 observation or a general latency guarantee.
+
+Evidence: `.gradle/n1-cold-device-evidence/HomeVerification.log`, `HomeVerification-reopen.log`, plus screenshots/hierarchies in that directory and sibling `.gradle/n1-cold-device-evidence-*.xml/.png` files (ignored local artifacts). **Tilvids NOT RUN:** bounded source-add navigation reached URL history instead; no additional setup retries or support conclusion inferred. Isolated emulator5556 stopped after evidence; its workspace files remain. Primary5554 and its data unchanged. No source/policy changes, rebuilds or unit/lint repeats; earlier unchanged-source58-test evidence retained.
+
+**PO ACCEPTED — bounded Archive cold/warm comparison only.** Full N1 remaining provider comparison/diagnosis remains OPEN, no automatic deadline/window change. N2 and other existing tickets unchanged; commit freeze retained.
+
+### Authorized device follow-up (same QA-N1-001; no source correction)
+
+User explicitly approved debug APK production and TV emulator measurement. Root `:app:assembleDebug` PASS (36 tasks, 4 executed / 32 up-to-date; `.gradle/n1-device-build.log`). APK SHA-256 `6A5119D8E86228B9D6159D13EF252A2514FBF71038FC2AB2F1E51C8CEC21E26D` installed via `adb install -r` on `emulator-5554`, API30 TV. AppData SDK lacked the existing AVD's API30 TV image; it existed in `C:/Program Files (x86)/Android/android-sdk`, used only through emulator process environment. Existing incompatible quick-boot snapshot fell back to cold emulator boot; no config edits, wipe or snapshot deletion. Cold emulator boot is **not evidence of cold application cache**.
+
+| Provider | First captured pass | Stop/reopen | Visible cards |
+| --- | --- | --- | --- |
+| HLS | new verified 1/1; 1499 ms total | cache 1/1; 548 ms total; 590 ms first rail pre-draw | 1 |
+| M3U | new verified 1/1; 2777 ms total | cache 1/1; 1 ms total | 1 |
+| Archive | cache verified 5 + completed failure 1 / window 6; 813 ms total | cache verified 5 + completed failure 1; 248 ms total | 5 |
+
+All outcome counts reconcile to the selected window. `HomeVerification.log` may contain a finish summary followed by the same pass's pre-draw update; these are **not separate runs**. M3U and Archive were below the viewport: their later first pre-draw values 135389 / 162256 ms include waiting for manual navigation, not network/load latency. HLS590 ms is pass-start-to-visible-pre-draw only, not app launch or actual presentation timing. Archive's cache5/6 is not proof of a new 5/6 validation rate or improvement over the earlier2/6 sample. The error cause was not diagnosed by this bounded measurement; no tuning was made.
+
+Independent Tester traversed DOWN without activating content. `home-down3.png/.xml` confirms M3U1; `home-down6.png/.xml` confirms HLS1 / Archive5. Root inspected the initial screenshot, filtered counters and count strings. No source entries changed, caches cleared or playback started. Evidence in `.gradle/n1-device-evidence/` (ignored local artifacts), including `HomeVerification.log`, `home-reopen.png`, navigation captures and XML. Existing owned headless AVD remains running; no user data removed.
+
+**PO ACCEPTED — measurement foundation and bounded TV evidence only.** No new QA correction round; no compile/unit repeat after unchanged-source device phase. Full N1 fresh comparative measurement, ratio improvement and any window/deadline adjustment remain OPEN. Tilvids, on-device deadline/cancellation, launch latency and other form factors NOT RUN. N2 and existing tickets unchanged. No commit/push; earlier pending-device/PO wording below is historical pre-follow-up status.
+
+**Scope:** user approved the analysis recommendation to instrument first, then tune using evidence. Read-only Analyst reviewed the flow; Developer confirmed feasibility before edits. Existing DeepSeek working-tree/index changes were preserved. This is partial N1 implementation, not proof of improved verification ratio.
+
+- Added `data/playability/VerificationMeasurement.kt`: immutable run-local per-item outcome snapshots, monotonic total duration, published-card count and nullable first visible attached-card rail pre-draw duration. Outcomes distinguish cache/new verified, completed failure, active/queued deadline, queued early-abort/rate-limit, active/queued lifecycle cancellation. Untested items never become failed evidence.
+- `PlayabilityCoordinator.verifyProgressively` now owns the optional existing page deadline so termination can be classified. Archive/Tilvids still use 8 s and six candidates; concurrency remains two and probe budget 6 s. M3U/HLS retain existing behavior. No TTL, persistence schema, favorite/progress or source policy change.
+- `HomeSourceShelves` exposes memory summaries and bounded debug-only `HomeVerification` diagnostics containing provider enum and aggregate fields only. Pre-draw listeners are removed on successful observation, stop or replacement. Timing starts at pass creation (includes hydration/cache), **not cold/warm app launch**; visible pre-draw is not presentation proof. Future device evidence must state this boundary.
+- Developer initial run: compilation passed, **55/58 tests passed**. Three new shelf fixtures exposed Main.immediate cancellation propagation allowing queued probes to start during teardown, plus fixture visibility assumptions. Parent-pass `ensureActive` guard and explicit fixture frame/visibility setup corrected those failures. Final same-scope run **58/58 PASS**, zero failures/errors/skips.
+- **Independent QA-N1-001:** fresh Tester reviewed outcomes, cancellation, diagnostics, observer lifecycle and focus regressions. Initial test attempt stopped before execution because sandbox could not access host SDK. Same unchanged-code QA session retried with scoped host SDK/cache access; `--rerun-tasks` compiled and executed **58 tests, zero failures/errors/skips**, PASS. This environment retry is not a correction round.
+
+Independent command (process-only JDK17 and SDK environment):
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain --rerun-tasks :app:testDebugUnitTest --tests 'com.yourname.app.data.playability.VerificationMeasurementTest' --tests 'com.yourname.app.data.playability.PlayabilityCoordinatorTest' --tests 'com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest' --tests 'com.yourname.app.ui.catalog.HomeSourceShelvesTest'
+```
+
+XML evidence: `app/build/test-results/testDebugUnitTest/` — measurement 6, coordinator 9, shelf-playability 25, shelves 18; root read all four reports. Reports are generated/ignored and may be overwritten by later Gradle runs. Root tracked diff whitespace check passed (line-ending normalization warnings only).
+
+**NOT RUN / acceptance pending:** APK/device/live-provider checks, measured ratio or first-card latency on real sources, launch timing, full suite and lint. No PO call while mandatory device measurement remains missing. No APK/commit/push or staging performed. **Next owner:** collect provider-level counts and durations with the debug aggregate diagnostics; only then decide window/deadline tuning and revalidate. N2 and existing F3/F4/F5/QA tickets remain open; N1 does not close the M3U/HLS unbounded-page concern or session TTL decay.
+
+## V3-AVAILABILITY-001 — provider playability + TTL foundation (2026-11-03)
+
+User direction: continue from `41b3592` without rewriting the registry, content-identity or metadata stores; build provider-specific current-playability verification and a TTL foundation as a small step; metadata/catalogue analysis must never count as playability proof; preserve favorites and progress; do not implement all of V3 at once.
+
+**Implemented** — new package `data/playability`; no existing production file modified:
+
+- `Playability.kt` — `PlayabilityState {UNKNOWN, VERIFIED, FAILED}`, `PlayabilityEvidence {STREAM_PROBE, MANIFEST_PROBE}` with **no metadata member by design**, `PlayabilityRecord.isFresh` (VERIFIED only, clock-skew safe, strict `now - checkedAt < ttl`) and `PlayabilityTtl.of(provider)` as the single policy point.
+- Provisional TTLs: ARCHIVE 24h (durable identifier), TILVIDS 6h, M3U 30min, HLS 15min (volatile/signed playlist URLs). The exact policy is still undecided; these are placeholders.
+- `PlayabilityVerifier.kt` — `PlayabilityVerifier` + `DefaultPlayabilityVerifier` with per-provider bounded probes: stream probe is `GET` with `Range: bytes=0-0` and the body is never read (`200/206` ⇒ VERIFIED); manifest probe reads ≤64KiB and validates through the existing `M3uCatalogRepository` (`⇒ MANIFEST_PROBE`); ≤5 redirects, https→http downgrade rejected, 10 s connect/read with a 15 s overall deadline, disconnect on cancellation; failures map onto `ArchiveErrorKind` (401/403 ACCESS, 404/410 UNAVAILABLE, 429 RATE_LIMIT, timeout TIMEOUT, else NETWORK). Archive and Tilvids reuse the existing repositories instead of new parsers.
+- `PlayabilityStore.kt` — in-memory, 256-entry synchronized LRU keyed by source + content: `record/get/isFresh/fresh/prune/removeSource/size`. Deliberately not persisted in this step.
+- Tests — 22 new (`PlayabilityTest` 4, `PlayabilityVerifierTest` 13, `PlayabilityStoreTest` 5): TTL boundaries and skew, FAILED/UNKNOWN/evidence-less never fresh, stream/manifest verifications, every failure kind, redirect cap, oversized manifest, cancellation, catalogue-listing-rejected-as-manifest, LRU/prune/removeSource and a 2,000-operation concurrency check.
+
+**Gate (root-executed):** compile PASS, **43 classes / 340 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**. Log `app/build/gate-20261103-v3av2.log`.
+
+**Pre-existing red test found and repaired.** The first full-suite run failed on `CatalogActivitiesTest.dpadMovesBetweenCardsActivatesDetailsAndBothHeaderActionsWithoutTrap`: it still expected `ArchiveCatalogActivity` from the header action, but `41b3592` changed that path to open `SourceManagementActivity` first when no Archive source is registered. **The committed tree at `41b3592` was therefore red** — its checks were scoped, not full-suite. Fixed test-only (+18/−1) with a stricter assertion (component + exact `source.registry.url` extra), and a second test now covers the saved-registry case (opens `ArchiveCatalogActivity`, no URL extra). Production untouched.
+
+**Lint drift:** 44 → 60 warnings (0 errors) since `41b3592`; the new increment adds none of its own.
+
+**NOT RUN:** any device/emulator check (this increment has no UI wiring), real-network probes of the verifiers, persistence across process death, and catalogue integration.
+
+**Remaining V3 work (in order):**
+1. Wire `PlayabilityStore` + verifier into the catalogue: hide content without fresh evidence, re-verify on expiry, explicit offline/Retry states.
+2. Give M3U/HLS a **stable `contentKey`** — it currently falls back to the volatile `item.id` (signed URL).
+3. Persist availability (AtomicFile, or Room in a later migration) with reconciliation when registry revisions change.
+4. Decide the real per-provider TTL policy and replace the provisional constants.
+5. Add a bounded re-verification budget (page/job caps) instead of per-card probing.
+6. Independent Tester + PO review of this increment.
+7. Triage the 16 lint warnings inherited from `41b3592`.
+## V3-AVAILABILITY-002 — gate M3U/HLS catalogue cards on fresh evidence (2026-11-03)
+
+Small step after V3-AVAILABILITY-001: put the verification pipeline behind the catalogue **only for the direct-URL providers** (M3U, HLS). Archive and Tilvids are deliberately unchanged — verifying them per card would add a metadata round-trip per item, which is a later increment.
+
+- `PlayabilityKey.kt` — stable source-scoped keys: `archive:<id>`, `tilvids:<uuid>`, `hls:<sourceKey>`, and `m3u:<sourceKey>#sha256(lowercased scheme://host + path + normalized title)`. Query and fragment are deliberately excluded, so a re-signed or cache-busted URL keeps its evidence; a changed title/path/source key produces a different key; duplicate bases get a deterministic `#<index>` suffix.
+- `PlayabilityCoordinator.kt` — `ensureFresh` returns only items with fresh evidence, verifying the rest with `Semaphore(2)` (≤2 concurrent, ≤`MAX_ITEMS` per call), skipping records that are already fresh, re-verifying stale ones, storing every outcome with the call clock, mapping unexpected verifier throws to FAILED/NETWORK (never evidence), and propagating cancellation so no probe starts after cancel.
+- `HomeSourceShelves.fetch()` — after the load and the existing `current()` guard: `gatesPlayability(source)` (M3U/HLS only) → status `home_sources_verifying` → `ensureFresh` → cards built only from verified items; if a gated shelf loaded items but none verified, the shelf shows `home_sources_none_playable` plus the existing Retry. Rail stays at child index 3, and the load/cooldown/2-job/focus/`setBusy` behaviour is untouched.
+- Strings: `home_sources_verifying` = "Oynatılabilirlik doğrulanıyor…", `home_sources_none_playable` = "Bu kaynakta oynatılabilir içerik bulunamadı."
+
+**Gate (root-executed):** compile PASS, **46 classes / 353 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**. Log `app/build/gate-20261103-v3av002.log`. The 16 legacy `HomeSourceShelvesTest` methods are byte-identical (the file is not in the diff).
+
+**Accepted deviation (explicit decision):** `LocalCatalogHomeFixture` in `CatalogActivitiesTest.kt` gained one override of the new production seam `createPlayabilityCoordinator()` that always answers VERIFIED. Without it those legacy tests would hit the network and render zero cards. Accepted because (a) it uses the same production seam rather than a test-only hack, (b) no assertion was changed, and (c) the real gate is covered by `HomeSourceShelvesPlayabilityTest` (1-of-3 verified, all-fail + Retry, verifying status, HLS both ways, Archive/Tilvids never probing). The trade-off is that legacy screen tests no longer exercise the gate — recorded, not hidden.
+
+**Known limitation to fix before this can ship (highest priority next):** a gated shelf with 10 dead entries can keep "Oynatılabilirlik doğrulanıyor…" for up to ~75 s (10 items ÷ 2 concurrent × 15 s deadline). The catalogue should reveal already-fresh cards immediately and update as verification lands, and the catalogue-time probe budget should be shorter than the background budget.
+
+**NOT RUN:** any device/emulator observation (no APK was built), real-network probes through the app, process-death behaviour, Archive/Tilvids gating, and persistence of evidence.
+
+**Remaining V3 work (updated):**
+1. Progressive reveal + shorter catalogue-time probe budget (blocks any device acceptance of this increment).
+2. Gate Archive and Tilvids once a per-item metadata budget exists.
+3. Persist availability with reconciliation on registry revision changes.
+4. Decide the real per-provider TTL policy.
+5. Stable content identity for M3U/HLS beyond the key (the `ContentId` remains pending).
+6. Independent Tester + PO review of AVAILABILITY-001/002.
+7. Triage the 16 lint warnings inherited from `41b3592`.
+## V3-AVAILABILITY-003 — progressive reveal + short catalogue probe budget (2026-11-03)
+
+Closes the latency problem recorded against AVAILABILITY-002 (a gated shelf with 10 dead entries could hold "Oynatılabilirlik doğrulanıyor…" for ~75 s).
+
+- `ProbeBudget(connectMillis, readMillis, totalMillis)` with `DEFAULT` (10 / 10 / 15 s) and **`CATALOGUE` (3 / 3 / 6 s)**; `DefaultPlayabilityVerifier` applies the budget to the connection timeouts and the overall deadline. No other probe semantics changed.
+- `PlayabilityCoordinator.verifyProgressively` — additive alongside `ensureFresh`: items already holding fresh evidence are delivered **before any probe starts**, verified items are delivered as they complete (source order preserved by the caller), failures are never delivered, and **4 consecutive failures abort** the remaining probes (`ABORT_AFTER_FAILURES`) so a dead page cannot stall the shelf. Cancellation stops both probing and delivery; every completed outcome is still stored.
+- `M3uCatalogAdapter.submit(newItems)` — additive; pure appends use `notifyItemRangeInserted()` so existing holders and their focus survive, with a full reset only for reorders (justified suppression of `NotifyDataSetChanged` there).
+- `HomeSourceShelves.fetch()` (gated M3U/HLS only) — renders already-fresh cards immediately, then grows the list as verification lands, keeping a focused card focused through a `pendingUpdateFocus` token that survives the layout pass. Rail index 3, the load/cooldown/2-job limits, `current(version)` guards, stop/hide cancellation and `setBusy` are unchanged.
+- `CatalogHomeActivity.createPlayabilityCoordinator()` builds the real verifier with `ProbeBudget.CATALOGUE`.
+
+**Gate (root-executed):** compile PASS, **46 classes / 363 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**. Log `app/build/gate-20261103-v3av003b.log`.
+
+**Two defects the gate caught and that were fixed (not waived):**
+1. **Focus loss on progressive update** — `aFocusedCardKeepsFocusWhenAPendingCardVerifies` failed with an NPE because `notifyDataSetChanged()` invalidated the focused holder and the restore token was cleared before the following layout pass detached it. Fixed in production: token armed before the list swap, kept while `rail.isLayoutRequested`, one-shot `restoreUpdateFocus` after the pass, plus range-insert for appends. The test was not modified.
+2. **Lint `NotifyDataSetChanged`** (60 → 61) — the append path was converted to a range insert; the reorder fallback keeps a justified, commented suppression, so the count is back to 60.
+
+**Effect:** fresh cards appear instantly (repeat visits within TTL are immediate), and a shelf of dead links gives up after 4 failures instead of waiting ~75 s.
+
+**NOT RUN:** any device/emulator observation (no APK built), real-network probe timings, Archive/Tilvids gating, persistence across process death, and independent Tester/PO review.
+
+**Remaining V3 work (updated):**
+1. Device pass on a real build (M3U + HLS shelves: verifying → progressive cards, dead shelf → none-playable + Retry, focus stability, no autoplay).
+2. Gate Archive and Tilvids once a per-item metadata budget exists.
+3. Persist availability with reconciliation on registry revision changes.
+4. Decide the real per-provider TTL policy.
+5. Stable `ContentId` for M3U/HLS beyond the store key.
+6. Independent Tester + PO review of AVAILABILITY-001/002/003.
+7. Triage the 16 lint warnings inherited from `41b3592`.
+## DEVICE CHECK — V3-AVAILABILITY gating (2026-11-03, TV emulator, root-executed)
+
+First device observation of the playability gate. Artifact `DDDF64E1BE881BAB19E32593B18F9EE0B0B209B56F88B6CC1181D1CFBDAEE7D1`, installed on `emulator-5554` (`lastUpdateTime 2026-11-03 13:52:24` GMT). Evidence: `app/build/dev-av003/`.
+
+Setup: the registry already held one enabled M3U source (`raw.githubusercontent.com` playlist, 1 catalogue entry). An HLS source (`test-streams.mux.dev/x36xhzz/x36xhzz.m3u8`) was added through the product's own flow — URL → `Adresi analiz et` → `Onayla ve kaydet`. The analysis text explicitly said "Örnek/ilk sayfa analizi: 1 katalog girdisi · **Oynatma doğrulanmadı**", i.e. analysis is not treated as proof.
+
+| Check | Observed |
+| --- | --- |
+| M3U shelf | Heading `M3U · raw.githubusercontent.com`, status `Kaynaktan en fazla 10 içerik`, card `The Beverly Hillbillies - S01E01: The Clampetts Strike Oil (1962)` |
+| HLS shelf | Heading `HLS · test-streams.mux.dev`, status `Kaynaktan en fazla 10 içerik`, one card (placeholder art, title = source label) |
+| Gating | Only verified items rendered; no card appeared before its evidence existed. At ~2 s the single-item M3U shelf already read "ready" and the card was present by the next dump — the `home_sources_verifying` transient is shorter than a UIAutomator dump on this content, so it was not captured as text |
+| Focus | Launch focus sat on the `Kaynaklar` CTA (measured at 0.9 s, 1.8 s, 3.8 s, 6.8 s and 10.8 s); DOWN traversal went CTA → Continue card → `Tümünü gör` → MyList card → **M3U verified card** → **HLS verified card** → footer, with no bounce to the top |
+| No autoplay | Resumed activity stayed `CatalogHomeActivity`; zero `ArchivePlayerActivity` entries after launch, traversal and shelf renders |
+
+Correction kept for the record: one early probe reported "no focused node at 9 s" and a DOWN that landed in the navigation rail; a repeat time-series showed the CTA focused from 0.9 s onward, so that was a UIAutomator focus-read artifact, not a product regression.
+
+**NOT RUN:** the dead-shelf early-abort path (a playlist whose entries all fail could not be produced without a crafted file, so `ABORT_AFTER_FAILURES` stays unit-covered only), TTL reuse across process death (the store is in-memory by design), the phone form factor, real-network probe timing distribution, and any device run of Archive/Tilvids gating (not implemented).
+### QA-020 — independent review of the uncommitted increments (2026-11-03)
+
+Fresh independent Tester, read-only, on the uncommitted tree over `41b3592`. Evidence `app/build/qa020/`.
+
+- **G1 PASS** — the mandated command exited 0 but its first invocation was fully UP-TO-DATE (lint XML predated the run), so the Tester forced `--rerun-tasks` for tests (31/31 executed) and lint (26/26). Its own counts from the XML: **46 classes / 367 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**, no issue in any changed file.
+- **G2 PASS** — 21 entries, expected files only; no Room/schema/DAO/entity, `SourceRegistryStore`, `ContentIdentity`, favorites/progress/hidden changes; no build or dependency change; `home_sources.xml` has 0 cap-language hits; no dangling `HomeSources.MAX_ITEMS` (the remaining `MAX_ITEMS` constants belong to the M3u/Tilvids repositories); `MAX_SOURCES` untouched; every changed assertion is still exact equality.
+- **G3 PASS with one LOW gap** — reviewed tests would fail on a real regression (10→15, 60-card rail, 201-item branch, resume guard).
+- **G4 PASS** — `PlayabilityEvidence` has only stream/manifest members (locked by a test); `isFresh` is false for FAILED/UNKNOWN, null evidence, clock skew and exactly-at-TTL; the CTA path reaches no playability call.
+
+**Findings:** F1 (LOW) the ceiling is not exercised — `OnlyUpToTheShelfCeiling` feeds 15 items so deleting the clamp still passes; F2 (LOW) the CTA test's "nothing is probed" comment is not asserted; F3 (LOW, pre-existing) the shelf status is not an accessibility live region while 11 other status views are `polite`; F4 (risk) up to 200 probes per shelf at a 6 s envelope, and the abort needs 4 *consecutive* failures, so a pathological shelf can probe for roughly 10 minutes in the background.
+
+F1 and F2 were returned to the Developer as test-only fixes. F3 and F4 are recorded as open items, not silently changed.
+
+**NOT RUN by QA-020:** device/emulator, real network, D-pad, TalkBack, process death.
+**F1/F2 closed (test-only, 2026-11-03):** `PlayabilityCoordinatorTest.probesRunAtMostTwoAtATimeAndOnlyUpToTheShelfCeiling` now feeds `MAX_SHELF_ITEMS + 50` (250) items and asserts exactly **200** rendered *and* probed, so deleting the clamp fails the test; the 201-item CTA case moved to `HomeSourceShelvesPlayabilityTest.sourceAboveSafetyCeilingRendersNoRailOffersTheFullListAndIsNotProbed`, which keeps every previous assertion and adds `PlayabilityFixture.calls.isEmpty()`. Re-gate after the change: **46 classes / 367 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**.
+
+**Still open (recorded, not silently changed):** F3 the shelf status is not an accessibility live region while 11 other status views are `polite` (pre-existing; needs a product decision because a changing count must not spam TalkBack); F4 up to 200 probes per shelf at a 6 s envelope with an abort that needs 4 *consecutive* failures — a mixed page can probe for ~10 minutes in the background (demand-driven verification is the candidate fix); F5 the CTA branch reads "Bu kaynakta 201 içerik gösteriliyor." while showing zero cards, so a separate wording ("… içerik var") is needed for that branch.
+### PO review of the two increments (2026-11-03)
+
+- **V3-AVAILABILITY-001/002/003 — REJECTED.** Decisive defect **F6**: cards rendered during the progressive pass are inert. `play()` (`HomeSourceShelves.kt:281`) returns while `shelf.request.isActive`, and the whole verification pass runs inside that same job (`fetch` ~:169, `revealProgressively` ~:200–211), so every card shown mid-pass is unclickable until the last probe finishes — up to ~10 minutes at the 200 ceiling, with no user feedback. Root confirmed the code paths. Everything else in the increment passed the PO's inspection: evidence vocabulary, strict TTL/skew, probe bounds, the M3U/HLS gate and abort-after-4.
+- **SHELF-CAP-001 — ACCEPTED**, implementation-level only, for these increments: `MAX_ITEMS` gone, 200 safety ceiling, true-count plural, >200 → no rail / zero probes / "Tümünü gör", empty-shelf re-entry fixed, independent 46/367 gate. Not device acceptance.
+- **F3, F4, F5 do not block** and are filed as tickets: the shelf status is not an accessibility live region (needs a product decision so a changing count cannot spam TalkBack); a pathological 200-item pass can probe ~10 minutes (page-deadline / demand-driven verification — made worse by F6); and on the >200 branch the copy reads "… içerik gösteriliyor." while the shelf shows no cards (a "… içerik var." wording is agreed).
+- **F6 fix in progress**: separate the load job from the verification job, make `play()` depend on an explicit loading flag rather than the verification job, cancel/supersede correctly, keep `setBusy` tied to loading, and add a test that clicks a verified card **while the pass is held open** and asserts the launched intent.
+### QA-021 — independent verification of the FINAL revision (2026-11-03)
+
+Closes the gap the PO flagged (QA-020 predated the F1/F2/F6 edits). Fresh read-only Tester; evidence `app/build/qa021/`.
+
+- **G1 PASS** — the mandated run came back fully UP-TO-DATE, so it was rejected as evidence and a forced `--rerun-tasks` gate ran 37/37 tasks (BUILD SUCCESSFUL). Independent counts: **46 classes / 368 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 0 fatal / 60 warnings**, none in a changed production file.
+- **G2 PASS — F6 verified fixed.** The load is assigned to `request` (`:182`), `loading` clears at `:200`, and verification is launched as a separate `lifecycleScope` job at `:209`, so the pass no longer lives inside the load job; `play()` guards on `shelf.loading` and `shelf.action` only (`:307`) and never on `verify`; `fetch` cancels a prior `verify` (`:176`), `stop` cancels request/verify/action/capture and clears `loading` (`:425-426`), and shelf replacement cancels verify/action. `updateImages()` (`:351`) ignores verification, so the rail is not left busy. The new test `aVerifiedCardIsPlayableWhileTheProgressivePassIsStillVerifying` holds the pass open, clicks a rendered card and asserts the player intent — it would fail on the pre-fix placement (inferred, because that revision is not in git).
+- **G3 PASS** — F1 feeds 250 items and asserts exactly 200 rendered *and* probed; F2 asserts zero probes on the >200 CTA path plus no rail/CTA visible.
+- **G4 PASS** — order, focus preservation, count-written-once, empty-shelf re-entry, abort-after-4, ≤2 concurrent probes and the >200 path all executed green; the 21-file diff is the same set as QA-020 with no Room/registry/identity/favorites/progress/Gradle change.
+
+**QA-021 findings:** LOW — no direct assertion that a fresh `fetch` or a shelf replacement cancels an in-flight verify (code is correct statically; the stop-mid-pass path runs unasserted). INFO — a stale "≤10 cards" comment in `M3uCatalogAdapter.kt:24`. INFO — the docs still described F6 as "fix in progress" at review time (corrected by this entry). F3/F4/F5 remain open tickets, unchanged.
+
+### PO re-review after the F6 fix (2026-11-03)
+
+- **F6: CLOSED.** The PO read the code directly: `Shelf` carries `request`/`verify`/`action` + `loading` (`HomeSourceShelves.kt:46-60`), `loading` is set at `:180` and cleared at `:200`, `verify` runs as its own `lifecycleScope` job at `:209`, the `play()` guard at `:307` has no `verify` term, the cancel paths are `:176`/`:100`/`:425-426`, busy clears at `:351`, and the click path reaches `play` through the adapter at `:253`. The new test (`HomeSourceShelvesPlayabilityTest:157-178`) holds the pass open (gate uncompleted, `calls == ["b"]`), asserts the card is enabled and that `performClick` starts `ArchivePlayerActivity` — accepted as a real regression guard. "Would fail pre-fix" stays an inference because that revision is not in git.
+- **Verdict: increment A ACCEPTED** — this increment only, not a release.
+- **Corrections recorded:** the device check is corroborative only and cannot attest F6 (the window is ~1 s); and the claim "0 hits for `en fazla 10`" is **non-probative**, because that string no longer exists in resources at all — the probative part is that the rendered status matches `home_sources.xml:12`.
+
+**Open tickets (non-blocking, unchanged):** F3 the shelf status is not an accessibility live region while 11 other status views are `polite`; F4 a pathological 200-item pass can probe ~10 minutes (page deadline or demand-driven verification); F5 the >200 branch says "… gösteriliyor." while showing no cards (agree "… içerik var."); QA-021-LOW no assertion that a fresh `fetch` or shelf replacement cancels an in-flight `verify`.
+
+**NOT RUN:** device click-during-pass, dead-shelf abort on device, 200-item timing, >200/F5 copy on device, phone form factor, TalkBack, real-network probe timing, release build; and no commit (frozen) — the evidence is uncommitted and therefore not commit-reproducible.
+### Device check of the final build (2026-11-03, TV emulator, root-executed)
+
+Artifact `D8ED33EA6BAB66F721A598D945B0FCCCAABA380C1B67E5A91ACDD55E20040B6F`, installed on `emulator-5554` (`lastUpdateTime 2026-11-03 14:57:33` GMT); `emulator-5556` also updated. Evidence `app/build/dev-final/`.
+
+- The shelf status now reads **"Bu kaynakta 1 içerik gösteriliyor."** for the HLS shelf, and the old **"en fazla 10"** string has **0 matches** in the dumped hierarchy.
+- Both gated shelves still render only verified cards (M3U `The Beverly Hillbillies…`, HLS one card).
+- Clean launch (no touch) focuses the `Kaynaklar` CTA, DOWN moves to the Continue card and then to `Tümünü gör`; resumed activity stayed `CatalogHomeActivity` with **0** `ArchivePlayerActivity` entries — no autoplay.
+- **Measurement note:** an earlier probe that reported "no focused node / DOWN goes to the nav rail" was taken **after a programmatic swipe**, which clears focus; the clean-launch series shows the CTA focused and DOWN reaching content. Recorded so it is not mistaken for a regression.
+
+**NOT RUN on device:** the F6 click-during-pass scenario (a one-entry shelf verifies in about a second, so the mid-pass window is not observable without a deliberately slow source — it stays unit-covered by the new test), the >200 CTA path and its D-pad reach, the empty-shelf re-entry visual, real-network probe timings, Archive/Tilvids gating, TalkBack.
+## SHELF-CAP-001 — remove the 10-item display cap (2026-11-03)
+
+User direction: "bu on sınırını kaldır, saçma olmuş" — the per-shelf 10-item limit is nonsense and must go. Analyst design review ran first (the process correction recorded today), then Developer implemented.
+
+**User decisions taken into the design:** the 10-item cap is removed; a single **safety ceiling of 200** remains and is never written into UI text; the ready status shows the real count; a source with **more than 200 items does not render a rail** and instead offers **"Tümünü gör"** into the provider's existing full-list screen.
+
+Implemented:
+
+- `HomeSources` — `MAX_ITEMS` deleted; `MAX_SHELF_ITEMS = 200` documented as a safety net; `load()` returns the provider's natural page (ARCHIVE ≤20, TILVIDS ≤20, M3U ≤2000, HLS 1) so the true count is known. `MAX_SOURCES` untouched.
+- `HomeSourceShelves` — `loaded.size > MAX_SHELF_ITEMS` routes to `publishAll`: **no rail**, status = count, `Tümünü gör` at shelf child 4 (rail stays at child 3), and **zero probes**. Otherwise the progressive rail path is unchanged. CTA intents reuse existing screens — ARCHIVE → `ArchiveCatalogActivity`, TILVIDS/M3U/HLS → `SourceResultsActivity(url)`; no new activity.
+- Count text — `plurals/home_sources_count` rendered through `getQuantityString(...)` as "Bu kaynakta N içerik gösteriliyor.", written **once** at publish; `home_sources_ready` ("Kaynaktan en fazla 10 içerik") deleted. While verifying the status stays `home_sources_verifying` with no digit, so the number can never change after it is shown.
+- `PlayabilityCoordinator` — both bounds now use `MAX_SHELF_ITEMS` (2 concurrent, abort-after-4 unchanged); a shelf routed to the CTA path is not probed on Home.
+- `CatalogIndexStore` — keeps its own `MAX_ROWS_PER_SOURCE = 10`; the 512 KiB file budget stays safe, and the index deliberately holds fewer rows than a long rail can show.
+- **Analyst-found regression fixed:** `resume()` no longer rewrites a legitimately empty shelf's status to the ready text on re-entry (`items.isNotEmpty()` guard, never formats 0), so `home_sources_no_items` survives leaving and returning to Home.
+
+**Gate (root-executed):** compile PASS, **46 classes / 367 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**. `home_sources.xml` contains **no** cap language (`en fazla` / "10 içerik" = 0 matches).
+
+**Tests:** 15 assertions updated to the new contract (10 → 15 items/status, coordinator bound renamed) and 4 added — a 201-item source renders no rail and exposes the CTA, an empty-ready shelf keeps `home_sources_no_items` across re-entry, the verifying status has no digit and the count appears once, and a 60-item rail renders 60 cards. Kept unchanged: loading/no_items/empty/rate_limit/read_error, verifying/none_playable/abort-after-4, `CatalogIndexStoreTest`, `M3uCatalogRepositoryTest` (2000 parser bound), the URL-results limits and `CatalogShowcaseTest`. No assertion was weakened — every changed one is still exact equality.
+
+**Risks:** a >200 shelf reuses the count plural with no separate CTA sentence (no wording was specified); the CTA path's count is not persisted across process death; verification latency at the 200 ceiling can reach minutes in the worst case; the progressive reveal is O(n²) at large n; `PlayabilityStore` (256 entries) can evict under several large shelves.
+
+**NOT RUN:** any device/emulator observation of the new text, rail-vs-CTA routing, "Tümünü gör" navigation, or the empty-shelf re-entry fix; and independent Tester/PO review.
+## V3-AVAILABILITY-004 — gate ARCHIVE and TILVIDS shelves (2026-11-03)
+
+Analyst design first, then Developer. The cost fact that shaped it: on these providers a verification is **two** requests per item (Archive `GET /metadata/<id>` + `Range: 0-0` probe; Tilvids `GET /api/v1/videos/<uuid>` + manifest/range probe), so a 20-item shelf would cost ~41–61 requests and 4–10 MB of JSON. Verifying the whole page was rejected.
+
+User decisions: window = the provider's **first 6** items; when a pass yields nothing **because the deadline elapsed**, show a new string rather than the false "no playable content".
+
+Implemented:
+
+- **Whole-item budget** — `PlayabilityVerifier.verify` wraps the resolution seams *and* the probe in `withTimeout(budget.totalMillis)`; timeout ⇒ `FAILED(TIMEOUT)` with null evidence. Previously the resolution leg sat outside the budget, so one Archive item could hold a concurrency permit for ~31 s.
+- **All four providers gated** — Archive evidence = resolved descriptor + `200/206` on the resolved download URL (`STREAM_PROBE`); Tilvids = fresh detail + `.m3u8` manifest (`MANIFEST_PROBE`) or `.mp4` range probe (`STREAM_PROBE`). The evidence enum still has **no metadata member**, so a catalogue listing can never satisfy the gate.
+- **Window = 6** (`HomeSources.VERIFY_WINDOW`) for ARCHIVE/TILVIDS only, revealed progressively; the count equals the revealed cards and a larger page offers **"Tümünü gör"** (Archive → catalogue, Tilvids → source results). M3U/HLS keep the previous full-page behaviour and the >200 no-rail CTA.
+- **429 is not hammered** — a `RATE_LIMIT` mid-pass aborts the pass (`PlayabilityCoordinator.onRateLimited`, single-origin only) and arms the shelf cooldown from `Retry-After` (or 30 s); a Retry press inside that window performs zero loads and zero probes.
+- **Process-scoped coordinator/store** — `CataloguePlayability` holds the coordinator and `PlayabilityStore` at application scope and `CatalogHomeActivity` returns it, so an activity recreation (phone rotation) reuses fresh records instead of re-probing.
+- **Deadline** — an 8 s single-origin pass deadline publishes the verified prefix; if nothing was proven *because of the deadline*, `home_sources_verify_timeout` ("İçerikler doğrulanamadı · Yeniden dene") is shown instead of the false `none_playable`.
+
+**Gate (root):** compile PASS, **46 classes / 378 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 60 warnings**.
+
+**QA-022 (fresh independent Tester, read-only)** — rejected a fully UP-TO-DATE run, forced `--rerun-tasks` (37/37) and reproduced **46 / 378 / 0 / 0 / 0** and lint 0 errors / 60 warnings. G2 PASS on all six constraints with `file:line` evidence (whole-item budget, four-provider gating with no metadata evidence, window only for ARCHIVE/TILVIDS with M3U/HLS unchanged, 429 abort + cooldown + zero-probe retry, process-scoped store, 8 s deadline with the new string). G4 PASS: 21 tracked files (+2448/−61) plus the untracked `CataloguePlayability.kt`; no Room/schema/DAO/entity, registry, identity, favorites/progress or Gradle change; `home_sources.xml` gained the new string and lost nothing.
+
+### QA-024 — fresh independent round on the follow-up tree (2026-11-04)
+
+Required by the PO as a precondition for any future commit, because QA-023 predated the fixes. Fresh read-only Tester; evidence `app/build/qa024/`.
+
+- **G1 PASS** — the plain run was 35/37 UP-TO-DATE and was rejected; the forced `--rerun-tasks` gate ran 37/37 (BUILD SUCCESSFUL, 3m58s) and produced **47 classes / 403 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 68 warnings** with none in a changed file. (The harness reported exit 1 only because an SDK stderr warning becomes a PowerShell `NativeCommandError`; Gradle's own status is 0.)
+- **G2 PASS (8/8)** — every new test fails its targeted mutation, so the four original QA-023 gaps are now genuinely pinned: both coordinator hydrate points, both shelf flush points, plus the future-dated, unsorted-hydrate, byte-guard, record-cap, short-write and `.bak` cases. Note the +61 s test pins `isFresh`, not the removed dead skew branch.
+- **G3 PASS** — no skew branch or constant remains; the encoder owns `MAX_RECORDS`; >128 KiB returns null before writing with the previous file intact; the staged `.new` length check prevents a short commit; exactly one write-side byte guard.
+- **G4 FAIL (LOW, test gap)** — the 300-record test asserts only count and readability; QA proved that changing `takeLast(256)` to `take(256)` still passes, so **newest-256 retention is not pinned** even though the code sorts before taking.
+- **G5 PASS** — 21 tracked files (+2703/−62), 24 porcelain entries, the same three untracked files, no Room/schema/DAO/entity, registry, identity, favorites/progress or Gradle change; the warm-start correction is present.
+
+**Follow-up after QA-024 (2026-11-04):** QA-024-01 was a real defect — `MAX_CONTENT_KEY` was enforced only on decode, so a content key longer than 200 characters would make the next hydrate throw and **drop the entire snapshot**. `encode` now **skips** such keys instead of letting them poison the file: every length-valid record is still written, so a skipped one cannot hide a valid sibling, and the skipped key is unrepresentable in the format the reader accepts. QA-024-02 is closed by seeding 300 strictly increasing `checkedAt` values and asserting the retained set is exactly the **newest** 256 (the `take(256)` mutation now fails). The byte-guard test was rewritten to drive the encoder directly with 256 distinct 200-character multi-byte keys (each within the key limit at 393 UTF-8 bytes) so the serialised JSON genuinely exceeds `MAX_BYTES`; `encode` became `internal` for that seam only. A first gate run failed on that same byte-guard test because the skip change shrank its old fixture — fixed test-side, not waived. Final forced gate: **47 classes / 404 tests / 0 failures / 0 errors / 0 skipped**, lint **0 errors / 68 warnings**.
+**Findings returned to the Developer:** **QA-024-01 (LOW, real defect)** `MAX_CONTENT_KEY` is enforced on decode (`:201`, `:258`) but not on encode (`:221`) — one content key longer than 200 characters makes the next hydrate throw and **drop the whole snapshot**, i.e. one bad key poisons the cache (not reachable with today's key shapes, but the file format allows it). **QA-024-02 (LOW)** newest-256 retention unpinned. **QA-024-03 (LOW, docs)** `CURRENT_STATE.md` claimed the duplicated ordering sort was removed; both sorts remain (`:131`, `:162`) and the new `:343` test depends on the hydrate sort — corrected in the state record.
+
+**NOT RUN:** device, process death, rotation, real Android `AtomicFile`, real providers, APK/release, TalkBack, PO re-review.
+### Device check of AVAILABILITY-005 (2026-11-04, TV emulator, root-executed) — corrected 2026-11-04
+
+Artifact `77F8F9F7DEF190511B1EA8CEA84776011E42F701678E0D329AA8DBBE805372C8` installed on `emulator-5554`. Evidence `app/build/dev-005/`. **This entry was corrected after a PO review challenged two of its claims; what follows is only what was actually observed.**
+
+- **Persisted file (verified):** `files/playability/evidence.json` exists; a device `ls -l` reported **1 277 B** after the first run, and the copy pulled to `app/build/dev-005/evidence.json` is **1 282 B** containing **6 records** of the form `{"version":1,"records":[{"source":"<sha256>","revision":…,"provider":…,"content":"hls:" | "m3u:<sha256>" | "archive:<id>","checkedAt":…,"evidence":…}]}`. A scan of that pull for `://`, `?`, `SECRET`, `archive.org`, `tilvids` and `githubusercontent` returned **0 matches** — 005a holds on disk.
+- **Second launch (partially observed):** after `force-stop`, a dump at about **t+2 s** showed the M3U and HLS cards and the Archive **heading**, and a device `ls -l` later reported the file at **1 489 B**. The Archive shelf's *cards* were not in that dump, and the growth was never re-pulled to confirm which records were added.
+- **Correction — the warm-start claim is NOT proven.** There is no timing instrumentation in the app, so "shelves within ~2 s versus ~22 s on the first launch" is **not an independent measurement**: the 22 s figure comes from a previous round's observation of a different build, and the 1 277 → 1 489 B growth comes from two `ls -l` readings, not from a verified re-read of the content. Treat the warm-start improvement as **expected but unmeasured**; measuring it is part of ticket N1 (per-item outcome counters and timing).
+- **Clock note:** the TV emulator's clock is ~10.5 h behind the host. TTL uses the device clock for both `checkedAt` and `now`, so this does not invalidate the persistence semantics, but absolute timestamps in the file are device-clock.
+
+**NOT RUN on device:** a strict probe-count or timing measurement (no instrumentation exists), process death mid-write, `.bak` recovery on real storage, rotation, delete-on-empty, TalkBack, phone form factor.
+
+### QA-023 — independent verification of AVAILABILITY-005 (2026-11-04)
+
+Fresh read-only Tester. Evidence `app/build/qa023/`.
+
+- **G1 PASS** — the first mandated run was 33/37 UP-TO-DATE and was rejected; a forced `--rerun-tasks` gate ran 37/37 (BUILD SUCCESSFUL) and produced **47 classes / 395 tests / 0 failures / 0 errors / 0 skipped**. **Lint correction: 0 errors / 68 warnings**, not 60 — the earlier 60 came from an UP-TO-DATE report; the extra 12 are `GradleDependency` and none is in a changed file.
+- **G2 PASS (security)** — `PlayabilityKey` is now `m3u:<sha256(entryIdentity)>` / constant `hls:`; the persisted file carries only source `sha256`, revision, provider, content key, `checkedAt` and evidence — no URL, no query, no raw source key. The test data deliberately uses `?token=SECRET` and asserts its absence.
+- **G3 PASS** — versioned/bounded/fail-closed/byte-verified write, delete-on-empty, VERIFIED-only persistence, the admission rule (`digest` enabled ∧ provider ∧ `revision <= current`), future-dated and expired rejection, TTL derived at hydrate, oldest-first hydration, and hydration awaited before the `pending` computation.
+- **G4 PASS** — dirty→coalesced flush (≥1 s, single `Mutex`), flush points on `stop()`/reconcile, swallowed write failure, one read per process start, zero work on recreation, and the process-scoped wiring; the optional `persister` keeps the older tests compiling.
+- **G5 gaps (LOW, mutation-proven)** — removing **both** coordinator hydrate calls, **both** shelf flush calls, the 60 s skew branch, the 128 KiB byte guard, or the oldest-first sort leaves all 34 relevant tests green. The byte cap is currently enforced through the store capacity rather than `MAX_RECORDS`. Those five assertions were returned to the Developer.
+
+**Other risks recorded:** a lazy delete-on-empty crash window; no device/process-death/`.bak`-recovery test.
+**QA-023 detail (the gaps, sharpened):** the mutation experiment removed both coordinator hydrate calls, both shelf flush calls, the 60 s skew branch, the 128 KiB encode guard and the oldest-first sort — **34/34 tests still passed**. Two of those are genuinely dead or duplicated logic rather than missing tests: the 60 s skew branch can never change behaviour because `isFresh` already rejects every future-dated record, and the oldest-first sort is redundant because the encoder already writes sorted records. Two are real gaps: the byte guard cannot be reached by the current data (256 records ≈ 52 KiB against a 128 KiB cap), and the **record bound is enforced by the store's capacity rather than the file format** — QA proved that a >256-record write followed by a decode drops *everything*, i.e. one oversized snapshot can produce an unreadable file. Post-commit verification failure and `.bak` recovery are also untested, and the process-scope wiring has no test at all (every fixture overrides the factory).
+
+**Also recorded:** delete-on-empty has a lazy crash window; the secret scan uses synthetic content only (the key test carries the locator-free proof); and `git diff HEAD --stat` is 21 files, +2655/−62, with three untracked files. **No** existing assertion weakened; Room/schema/favorites/progress/Gradle untouched; 19 tracked files plus three untracked (`CataloguePlayability.kt`, `PlayabilityEvidenceStore.kt`, `PlayabilityEvidenceStoreTest.kt`) — commits are frozen, so a future tracked-only commit must add all three.
+
+**NOT RUN:** device, APK, process death, PO review.
+### V3-AVAILABILITY-005 — design decisions (2026-11-04, Analyst design)
+
+Analyst design for persisting playability evidence. Three findings from the review are worth recording:
+
+1. **Room is not ready for this.** `AppDatabase` has a single entity, `version = 1`, `exportSchema = false` and no `addMigrations(...)`; favorites, progress and hidden state all live in `watch_history`. A table addition would need v2 + a real migration + a test dependency that does not exist — and it would put a 15-minute cache in the same file as the only irreplaceable user data. The recommendation is therefore a **separate versioned `AtomicFile`** (`filesDir/playability/evidence.json`, ≤256 records / 128 KiB), modelled on `CatalogIndexStore`.
+2. **Blocking prerequisite 005a — the content key leaks the source URL.** `PlayabilityKey` builds `"m3u:" + source.key + "#" + sha256(…)` and `"hls:" + source.key`, and `source.key` includes `uri.rawQuery` (a possible token). Persisting that would write the playlist URL into a derived cache, against the project rule that only `sha256(key)` reaches disk. The keys must become locator-free before anything is persisted; nothing is on disk yet, so there is no migration — only three pinned test assertions change.
+3. **Cold-start cost measured from code:** four sources cost ~**29 requests** today (N=1 playlist; up to 228 with a 200-entry M3U). Surviving evidence reduces that to **3 requests / 0 probes** (−90%) and paints the Archive shelf instantly instead of after 5–22 s.
+
+**User decisions:** a persisted record is admitted when the source digest matches an **enabled** source, the provider matches, and `revision <= current` (strict equality was rejected because revision bumps on enable/disable and re-analysis, which would throw away valid 24 h evidence — a regression versus today); and the evidence file is **deleted when the user removes every source**.
+
+**Known limit stated up front:** 005 turns "2 of 6 verified after 22 s" into "2 of 6 verified after ~0 s" — it does **not** raise the verified ratio and does not fix N2's in-session TTL decay (a ready shelf never re-runs the pass). That stays on N1/N2.
+
+**Ordering:** 005 before N1, because N1 tunes a window and deadline whose baseline 005 changes; 005 will also emit the four outcome counters N1 needs.
+### PO acceptance of AVAILABILITY-004 (2026-11-03)
+
+**Verdict: ACCEPTED — this increment only, not a release.** The PO corroborated the artifacts itself: the test XML (46 classes / 378 tests / 0 failures / 0 errors / 0 skipped) and lint (0 errors / 60 warnings) were written at 18:22:32, **after** the last code/test edit at 18:14:42, so QA-022's forced rerun does cover the current tree; the later docs-only edits explain why the diff now reads 21 files / +2484 / −61 instead of +2448. It re-checked each constraint in code: whole-item budget and timeout mapping, four providers gated with no metadata evidence, window 6 restricted to ARCHIVE/TILVIDS with M3U/HLS and the >200 CTA unchanged, 429 → abort + cooldown + zero-probe retry, the process-scoped coordinator/store, and the 8 s deadline publishing the prefix with the new string only for a deadline-empty pass.
+
+**The "2 of 20" observation is acceptable honest behaviour *with* the CTA — a tuning ticket, not a blocker.** With one correction: Home attempts **6**, so the true measurement is **2 of 6 attempted**. The count and CTA are truthful, but a 6 s per-item envelope at 2 concurrency inside an 8 s pass deadline means the "first 6" decision degrades to roughly 2–4 verified cards on real TV latency.
+
+**Mandatory before any future commit:** `app/src/main/java/com/yourname/app/data/playability/CataloguePlayability.kt` is **untracked**; a tracked-only commit would not compile. It must be `git add`-ed first. (Commits remain frozen by user instruction.)
+
+**New tickets:**
+- **N1 (P2)** — window/deadline tuning plus per-item outcome instrumentation (verified / failed / cut-by-deadline) so the next device run measures the ratio instead of guessing.
+- **N2 (P2)** — no in-session re-verify or Retry for a partial prefix, and TTL decay (HLS 15 min) is never re-evaluated for the life of the activity instance; only a recreation or a source toggle re-runs the pass.
+
+**Still open:** F3 (no accessibility live region), F4 (pathological 200-item pass), F5 (>200 copy says "gösteriliyor"), QA-021-LOW (no verify-cancel assertion), QA-022-LOW (request-count/recreation/exemption test gaps), N1, N2.
+
+**NOT RUN:** independent device pass of 004, Tilvids gate on device, live 429/cooldown, the deadline-empty string on device, rotation/process-scope, the >200 CTA, D-pad after a late reveal, TalkBack, phone, release build.
+### Device check of AVAILABILITY-004 (2026-11-03, TV emulator, root-executed)
+
+Artifact `AD6BDA65DF7E73358F5DA95758E2B6B97F8039DC22D296ECEBA1C48C76DE05AD`, installed on `emulator-5554` (`lastUpdateTime 15:29:17` GMT) and `emulator-5556`. Evidence `app/build/dev-004/`.
+
+Setup: the registry already held M3U and HLS; the Archive source was added through the product's own flow (`https://archive.org/details/feature_films` → `Adresi analiz et` → `Onayla ve kaydet`). The analysis screen reported **20 catalogue entries** and stated "Oynatma doğrulanmadı", i.e. analysis is still not treated as proof.
+
+Observed:
+- At ~5 s after launch the M3U and HLS shelves already showed their counts (their gating is unchanged).
+- At ~22 s the **Internet Archive · feature_films** shelf appeared with **"Bu kaynakta 2 içerik gösteriliyor."**, two cards with real covers (`Sex Madness`, `Charlie Chaplin Festival`) and a **TÜMÜNÜ GÖR** button — so gating now applies to Archive, the count is the *revealed* count, and the CTA appears because the loaded page is larger than the 6-item window.
+- Only **2 of the 20 loaded entries** were verified in that pass; the rest were either probed and failed or cut by the 8 s single-origin deadline. This is consistent with the design but is the first real measurement of the verified ratio for Archive — it is a product question (a 20-entry shelf showing 2 cards) rather than a correctness defect.
+
+**NOT RUN on device:** the Tilvids gate, the 429/cooldown path, the deadline-empty string, process-scope behaviour across a rotation, the >200 CTA, D-pad focus after a later reveal, TalkBack.
+**QA-022 LOW findings (not blocking):** the "≤13 requests per cold gated shelf" claim is split across two tests and is partly tautological; no test proves recreation reuses fresh records (process-scope wiring untested); no test covers "Archive all-fail before the deadline" receiving the timeout string rather than `none_playable`; and the M3U/HLS exemption from the deadline/cooldown is not pinned by a test. `CataloguePlayability.kt` is untracked, so a tracked-only commit would miss it (commits are frozen anyway).
+
+**Risks:** process-scope wiring and the M3U/HLS exemption are untested; a 200-item M3U pass can still starve the single-origin deadline; a 6 s item envelope may fail a genuinely slow metadata read (12 s is the alternative).
+
+**NOT RUN:** device/emulator, real network, rotation, TalkBack, process death, PO acceptance.
 ## V3 target acceptance — NOT RUN / future work
 
 ### V3-CATALOG-STORE-001 — metadata-index Developer gate PASS

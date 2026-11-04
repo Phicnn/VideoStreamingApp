@@ -57,12 +57,14 @@ class HomeSourceShelvesTest {
     private fun shelf(activity: SourcesFixture, index: Int = 0) = activity.findViewById<LinearLayout>(R.id.catalogSourceShelves).getChildAt(index) as LinearLayout
     private fun rail(activity: SourcesFixture, index: Int = 0) = shelf(activity, index).getChildAt(3) as RecyclerView
     private fun status(activity: SourcesFixture) = (shelf(activity).getChildAt(1) as TextView).text.toString()
+    private fun countText(activity: SourcesFixture, count: Int) =
+        activity.resources.getQuantityString(R.plurals.home_sources_count, count, count)
     private fun retry(activity: SourcesFixture) = shelf(activity).getChildAt(2) as Button
     private fun click(activity: SourcesFixture) { rail(activity).findViewHolderForAdapterPosition(0)!!.itemView.performClick(); layout(activity) }
 
-    @Test fun realTitlesCappedToTenAndM3uUsesSharedPlayerOnlyAfterClick() {
+    @Test fun realTitlesRenderTheNaturalPageAndM3uUsesSharedPlayerOnlyAfterClick() {
         val screen = screen(); val a = screen.get()
-        assertEquals(10, rail(a).adapter!!.itemCount)
+        assertEquals(15, rail(a).adapter!!.itemCount)
         assertEquals("Source title 0", rail(a).findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.myListTitle).text)
         assertNull(shadowOf(a).nextStartedActivity); assertTrue(SourcesFixture.resolves.isEmpty())
         click(a); click(a)
@@ -73,7 +75,7 @@ class HomeSourceShelvesTest {
     @Test fun archiveOpensIdentifierDetailsAndDoesNotResolve() {
         SourcesFixture.sources = listOf(source("archive", HomeProvider.ARCHIVE))
         SourcesFixture.contents = listOf(HomeSourceItem("transient-ui-row", "Archive film", null, identity = SourceContentIdentity.archiveFeatureFilm("id0")!!))
-        val screen = screen(); val a = screen.get(); click(a)
+        val screen = screen(); val a = screen.get(); layout(a); click(a)
         val intent = shadowOf(a).nextStartedActivity
         assertEquals(ArchiveDetailsActivity::class.java.name, intent.component?.className)
         assertEquals("id0", intent.getStringExtra("com.yourname.app.archive.IDENTIFIER"))
@@ -81,7 +83,7 @@ class HomeSourceShelvesTest {
     }
     @Test fun archiveNeverUsesTransientUiKeyWhenValidatedAliasIsAbsent() {
         SourcesFixture.sources=listOf(source("archive",HomeProvider.ARCHIVE))
-        val screen=screen(); val a=screen.get(); click(a)
+        val screen=screen(); val a=screen.get(); layout(a); click(a)
         assertNull(shadowOf(a).nextStartedActivity)
         assertTrue(SourcesFixture.resolves.isEmpty())
         screen.pause().stop().destroy()
@@ -106,7 +108,7 @@ class HomeSourceShelvesTest {
     @Test fun optionalMetadataFailureDoesNotFailFreshUiOrBlockSharedPlayer() {
         SourcesFixture.index=CatalogIndexStore(temporary.newFile(),{SourcesFixture.sources})
         val screen=screen(); val a=screen.get()
-        assertEquals(a.getString(R.string.home_sources_ready),status(a))
+        assertEquals(countText(a, 15),status(a))
         click(a)
         assertEquals(ArchivePlayerActivity::class.java.name,shadowOf(a).nextStartedActivity.component?.className)
         screen.pause().stop().destroy()
@@ -132,7 +134,7 @@ class HomeSourceShelvesTest {
     @Test fun tilvidsResolvesFreshOnEachExplicitSelectionAndStopDiscardsOldResolution() {
         SourcesFixture.sources = listOf(source("tilvids", HomeProvider.TILVIDS))
         SourcesFixture.resolvePending = CompletableDeferred()
-        val screen = screen(); val a = screen.get()
+        val screen = screen(); val a = screen.get(); layout(a)
         assertTrue(SourcesFixture.resolves.isEmpty()); click(a)
         assertEquals(listOf(SourcesFixture.UUID), SourcesFixture.resolves)
         screen.pause().stop()
@@ -140,7 +142,7 @@ class HomeSourceShelvesTest {
         screen.restart().start().resume().visible(); layout(a)
         old.complete("https://example.org/stale.mp4"); layout(a)
         assertNull(shadowOf(a).nextStartedActivity)
-        assertEquals(a.getString(R.string.home_sources_ready), status(a))
+        assertEquals(countText(a, 6), status(a))
         click(a)
         assertEquals(listOf(SourcesFixture.UUID, SourcesFixture.UUID), SourcesFixture.resolves)
         assertEquals(ArchivePlayerActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
@@ -160,7 +162,7 @@ class HomeSourceShelvesTest {
         val retry = shelf(a, 1).getChildAt(2) as Button
         assertEquals(View.VISIBLE, retry.visibility)
         SourcesFixture.loaders.remove("s1"); retry.performClick(); layout(a)
-        assertEquals(10, rail(a, 1).adapter!!.itemCount)
+        assertEquals(15, rail(a, 1).adapter!!.itemCount)
         screen.pause().stop().destroy()
     }
     @Test fun removedSourceCannotPublishStaleLoadAfterResumeAndNoFocusSteal() {
@@ -195,7 +197,7 @@ class HomeSourceShelvesTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
         retry(a).performClick(); layout(a)
         assertEquals(2, SourcesFixture.starts.size)
-        assertEquals(10, rail(a).adapter!!.itemCount)
+        assertEquals(15, rail(a).adapter!!.itemCount)
         screen.pause().stop().destroy()
     }
     @Test fun sourceReadFailureShowsRetryWithoutInventedCatalogue() {
@@ -208,7 +210,7 @@ class HomeSourceShelvesTest {
         assertEquals(View.GONE, a.findViewById<View>(R.id.catalogMovieRail).visibility)
         assertEquals(View.GONE, a.findViewById<View>(R.id.catalogSeriesRail).visibility)
         SourcesFixture.readFailure = false; retry.performClick(); layout(a)
-        assertEquals(10, rail(a).adapter!!.itemCount)
+        assertEquals(15, rail(a).adapter!!.itemCount)
         assertEquals(listOf("one"), SourcesFixture.starts)
         screen.pause().stop().destroy()
     }
@@ -252,13 +254,13 @@ class HomeSourceShelvesTest {
         assertEquals(View.GONE, rail(a, 1).visibility)
         pending.complete(SourcesFixture.contents); layout(a)
         assertEquals(View.VISIBLE, rail(a, 0).visibility)
-        assertEquals(10, rail(a, 0).adapter!!.itemCount)
+        assertEquals(6, rail(a, 0).adapter!!.itemCount)
         // A failure after a successful load keeps the already loaded cards and their rail visible.
         val resolving = CompletableDeferred<String>(); SourcesFixture.resolvePending = resolving
         click(a)
         resolving.completeExceptionally(IllegalStateException("offline")); layout(a)
         assertEquals(View.VISIBLE, rail(a, 0).visibility)
-        assertEquals(10, rail(a, 0).adapter!!.itemCount)
+        assertEquals(6, rail(a, 0).adapter!!.itemCount)
         screen.pause().stop().destroy()
     }
     @Test fun downFromARailRevealsAndFocusesTheClippedNextShelfRow() {
@@ -290,15 +292,32 @@ class HomeSourceShelvesTest {
     @Test fun hiddenHomeCancelsPendingResolutionAndCanPlayAfterReturning() {
         SourcesFixture.sources = listOf(source("tilvids", HomeProvider.TILVIDS))
         val pending = CompletableDeferred<String>(); SourcesFixture.resolvePending = pending
-        val screen = screen(); val a = screen.get(); click(a)
+        val screen = screen(); val a = screen.get(); layout(a); click(a)
         a.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(a)
         pending.complete("https://example.org/stale.mp4"); layout(a)
         assertNull(shadowOf(a).nextStartedActivity)
         SourcesFixture.resolvePending = null
         a.findViewById<View>(R.id.catalogNavHome).performClick(); layout(a)
-        assertEquals(a.getString(R.string.home_sources_ready), status(a))
+        assertEquals(countText(a, 6), status(a))
         click(a)
         assertEquals(ArchivePlayerActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+        screen.pause().stop().destroy()
+    }
+    @Test fun emptyReadyShelfKeepsItsEmptyMessageWhenHomeIsLeftAndReturned() {
+        SourcesFixture.contents = emptyList()
+        val screen = screen(); val a = screen.get()
+        assertEquals(a.getString(R.string.home_sources_no_items), status(a))
+        a.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(a)
+        a.findViewById<View>(R.id.catalogNavHome).performClick(); layout(a)
+        assertEquals(a.getString(R.string.home_sources_no_items), status(a))
+        screen.pause().stop().destroy()
+    }
+    @Test fun sixtyItemShelfRendersSixtyCards() {
+        SourcesFixture.contents = (0 until 60).map { HomeSourceItem("id$it", "Source title $it", null,
+            "https://example.org/$it.mp4", SourceContentIdentity.pending(ContentProvider.M3U)) }
+        val screen = screen(); val a = screen.get()
+        assertEquals(60, rail(a).adapter!!.itemCount)
+        assertEquals(countText(a, 60), status(a))
         screen.pause().stop().destroy()
     }
 }

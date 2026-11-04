@@ -25,7 +25,19 @@ data class HomeSourceItem(
 
 object HomeSources {
     const val MAX_SOURCES = 10
-    const val MAX_ITEMS = 10
+    /**
+     * A safety ceiling, not a product limit. A shelf that returns more entries than this is not
+     * rendered as a rail on Home; it offers the provider's full list instead. Pages at or below the
+     * ceiling are kept untrimmed so the shelf can report its true count.
+     */
+    const val MAX_SHELF_ITEMS = 200
+    /**
+     * Single-origin providers (Archive/Tilvids) verify only this many leading entries on Home; the
+     * rest of the page is reached through the existing full-list screen.
+     */
+    const val VERIFY_WINDOW = 6
+    /** Backstop around every Home provider pass: items verified before this deadline remain visible. */
+    const val VERIFY_DEADLINE_MILLIS = 8_000L
     fun fromUrl(raw: String): HomeSource? {
             if (ArchiveSource.classify(raw) == ArchiveSourceMatch.SUPPORTED)
                 return HomeSource("archive", ArchiveSource.CANONICAL_URL, HomeProvider.ARCHIVE)
@@ -60,5 +72,5 @@ object HomeSources {
         HomeProvider.TILVIDS -> tilvidsItems(TilvidsRepository().list(0).items)
         HomeProvider.M3U -> playlistItems(M3uCatalogRepository().load(source.url))
         HomeProvider.HLS -> listOf(HomeSourceItem(source.url, source.label, null, source.url, SourceContentIdentity.pending(ContentProvider.HLS)))
-    }.distinctBy { it.id }.take(MAX_ITEMS)
+    }.distinctBy { it.id }
 }
