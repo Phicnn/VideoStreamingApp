@@ -26,6 +26,7 @@
         </activity>
 
         <activity android:name=".ui.catalog.CatalogDetailsActivity" android:exported="false" />
+        <activity android:name=".ui.catalog.SourceSearchActivity" android:exported="false" />
 
         <activity android:name=".ui.MainActivity" android:exported="true" />
         <activity android:name=".ui.SourceManagementActivity" android:exported="false" />

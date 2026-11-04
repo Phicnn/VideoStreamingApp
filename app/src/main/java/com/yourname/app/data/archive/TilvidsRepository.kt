@@ -26,6 +26,18 @@ class TilvidsRepository(private val timeoutMillis: Long = 20000,
         require(validUuid(uuid))
         return parsePlayback(request("https://tilvids.com/api/v1/videos/"+uuid.lowercase(Locale.ROOT), 1024 * 1024), uuid)
     }
+    /**
+     * Text search over the instance catalogue (PeerTube `/api/v1/search/videos`).
+     * The query is percent-encoded and bounded like any other title query; the page shape matches [list].
+     */
+    suspend fun search(query: String, page: Int): TilvidsPage {
+        require(page in 0..4)
+        val text = query.trim().take(ArchiveRepository.MAX_TITLE_QUERY_LENGTH)
+        require(text.isNotEmpty())
+        val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+        val body = request("https://tilvids.com/api/v1/search/videos?search=$encoded&start="+(page * PAGE_SIZE)+"&count=20", 512 * 1024)
+        return parsePage(body, page)
+    }
     private suspend fun request(url: String, maxBytes: Int): String = withContext(Dispatchers.IO) {
         try {
             withTimeout(timeoutMillis) {

@@ -77,6 +77,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var myListLaunchInProgress = false
     private var discoverSection = CatalogSection.DISCOVER
     private var searchQuery = ""
+    private var searchLaunchInProgress = false
     private var demoLaunchInProgress = false
     private var sourcesLaunchInProgress = false
     private var favoritesItems = emptyList<ArchiveEntry>()
@@ -162,12 +163,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 renderSection()
             }
         }
-        content.catalogSearch.setOnClickListener {
-            navigateTo(discoverSection)
-            sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
-            content.catalogQuery.requestFocus()
-            if (content.catalogQuery.isInTouchMode) {
-                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(content.catalogQuery, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        binding.catalogNavSearch.setOnClickListener {
+            if (!searchLaunchInProgress) {
+                captureSectionState()
+                sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
+                searchLaunchInProgress = true
+                startActivity(SourceSearchActivity.intent(this))
             }
         }
         content.catalogArchive.setOnClickListener {
@@ -208,6 +209,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         continueImagesActive = true
         val returningFromArchive = archiveLaunchInProgress
         val returningFromMyList = myListLaunchInProgress
+        val returningFromSearch = searchLaunchInProgress
+        searchLaunchInProgress = false
         val returningFromSources = sourcesLaunchInProgress
         sourcesLaunchInProgress = false
         content.catalogLegacy.isEnabled = true
@@ -222,6 +225,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (returningFromArchive && !content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
         if ((returningFromMyList || returningFromSources) && !binding.root.isInTouchMode) {
             restoreFocus(sectionStates.getValue(activeSection).focusTarget, 0, false)
+        }
+        if (returningFromSearch && !binding.root.isInTouchMode) {
+            homeFocusPending = false; continueFocusPending = false
+            binding.catalogNavSearch.requestFocus()
         }
         if (continueLaunchInProgress) continueFocusPending = true
         continueLaunchInProgress = false
@@ -740,7 +747,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
             target == FAVORITES_ALL_FOCUS -> content.catalogFavoritesAll.requestFocus()
             target == SOURCES_NAV_FOCUS -> binding.catalogNavSources.requestFocus()
-            target == SEARCH_FOCUS -> if (activeSection == CatalogSection.HOME) content.catalogSearch.requestFocus() else content.catalogQuery.requestFocus()
+            target == SEARCH_FOCUS -> if (activeSection == CatalogSection.HOME) binding.catalogNavSearch.requestFocus() else content.catalogQuery.requestFocus()
             target == MY_LIST_FOCUS -> if (!binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
             target.startsWith(CONTINUE_FOCUS) -> restoreContinueFocus()
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
@@ -781,7 +788,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             content.catalogSeriesRail.hasFocus() -> SERIES_FOCUS + (content.catalogSeriesRail.findFocus()?.tag as? String).orEmpty()
             content.catalogFavoritesRail.hasFocus() -> FAVORITES_FOCUS + (content.catalogFavoritesRail.findFocus()?.tag as? String).orEmpty()
             content.catalogFeatureDetails.hasFocus() -> FEATURE_FOCUS
-            content.catalogQuery.hasFocus() || content.catalogSearch.hasFocus() -> SEARCH_FOCUS
+            content.catalogQuery.hasFocus() || binding.catalogNavSearch.hasFocus() -> SEARCH_FOCUS
             archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
             content.catalogArchive.hasFocus() -> SOURCE_FOCUS

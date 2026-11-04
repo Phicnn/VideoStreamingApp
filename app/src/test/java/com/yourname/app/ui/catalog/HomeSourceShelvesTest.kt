@@ -169,7 +169,7 @@ class HomeSourceShelvesTest {
         val pending = CompletableDeferred<List<HomeSourceItem>>()
         SourcesFixture.loaders["one"] = pending
         val screen = screen(); val a = screen.get()
-        val search = a.findViewById<View>(R.id.catalogSearch)
+        val search = a.findViewById<View>(R.id.catalogNavSearch)
         assertTrue(search.requestFocus()); a.onUserInteraction()
         assertTrue(search.hasFocus())
         screen.pause().stop(); SourcesFixture.sources = emptyList()

@@ -54,6 +54,15 @@ class TilvidsRepositoryTest {
         assertTrue(items.drop(1).all { it.posterUrl == null })
         assertEquals("https://tilvids.com/art.jpg", TilvidsRepository.thumbnailUrl("https://tilvids.com/art.jpg"))
     }
+    @Test fun catalogueSearchEncodesTheQueryAndKeepsTheSameBoundedPageShape() = runBlocking {
+        val routes = mutableListOf<String>()
+        val repository = TilvidsRepository { url -> routes.add(url.toString()); Fake(url, pageJson(20)) }
+        assertEquals(20, repository.search("işık & gölge", 1).items.size)
+        assertEquals("https://tilvids.com/api/v1/search/videos?search=i%C5%9F%C4%B1k+%26+g%C3%B6lge&start=20&count=20", routes.single())
+        assertTrue(runCatching { repository.search("   ", 0) }.isFailure)
+        assertTrue(runCatching { repository.search("x", 5) }.isFailure)
+        assertEquals(1, routes.size)
+    }
     @Test fun publicDetailPrefersHlsThenMp4AndKeepsSignedQuery() = runBlocking {
         val json = detail()
         val path = mutableListOf<String>()

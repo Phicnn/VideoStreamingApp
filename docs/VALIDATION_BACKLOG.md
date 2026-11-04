@@ -1,6 +1,52 @@
-﻿# Deferred validation and development handoff
+# Deferred validation and development handoff
 
 Last updated: 2026-11-03. This combines historical executed evidence and explicitly deferred acceptance checks. The V3 target design is in `FilmHub_V3_Urun_ve_Teknik_Tasarim.md` v0.2; documentation is not execution evidence. Historical gates below apply only to their stated source/artifact and scope.
+
+## Common search across enabled verified sources (2026-11-04; development only)
+
+User explicitly selected common real-source search over per-source filtering. Developer reviewed the existing top icon/demo Discover path and metadata-only index before implementation; metadata cache never became playability proof. Added non-exported `SourceSearchActivity`, compact layout/strings/manifest entry, and redirected the top Home search icon with a single-launch guard and Home focus restoration. Demo Discover filters and Home shelf controller remain separate/unchanged.
+
+Search uses existing registry, provider loader, process coordinator, thumbnail loader and card adapter. At most10 enabled sources, bounded two-load/two-probe concurrency, existing8s pass limits and leading6/200 windows. Literal Turkish-aware title filtering is local: no per-keystroke network/provider-wide/internet search. Cards show source labels; visible scope and partial/error counts disclose loaded/verified-only coverage. Source-scoped canonical keys preserve duplicate titles across providers. Registry/revision/current freshness are rechecked before all routes and after asynchronous Tilvids resolution; expired results are removed, stop cancels jobs and late callbacks cannot launch. Query/cursor/hashed selected-result token restore from Bundle without raw stream URLs. Loading status is not live-announced per card; final status uses POLITE. No new global index/store, Room schema, TTL, budget or Home Retry change.
+
+**Developer prechecks PASS:** original-workspace compile +6classes/**110tests**, zero failures/errors/skips. First precheck stopped at test compilation on a stale demo-query fixture variable; corrected before execution. First executed run100/110 passed,10 new search cases failed from one real common defect: starting inline in onStart caused STARTED guards to reject loads. Moved activation/refresh to onResume; final same-scope110/110 passed with assertions preserved. No edits after passing run. Root read final success log and all six XML reports.
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.SourceSearchActivityTest --tests com.yourname.app.ui.catalog.CatalogShowcaseTest --tests com.yourname.app.ui.catalog.CatalogActivitiesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest
+```
+
+Evidence `.gradle/source-search-developer-check.log`; original generated XML: Search11,Showcase13,Activities13,Shelves18,Playability42,Expiry13. Logs/XML ignored/overwritable. Coverage includes mixed-provider routing, local Turkish/literal/duplicate filtering and no per-key loads, progressive query focus/live-region property, deadline/manual Retry, revision/removal/expiry guards, late Tilvids stop, concurrency/window bounds, saved query/hashed selection, TV/touch fixture Back and Home rapid-click/return-focus behavior.
+
+**Deferred:** QA/Tester and PO suspended; no new independent gates, APK/device/live-provider/TalkBack/lint/full-suite/commit. Old APK predates this feature and saved-Retry changes. Real TV/phone/tablet layout, IME/input, Back/focus/recreation, slow-provider/expiry/cancel and spoken accessibility remain unverified. Searches only loaded leading windows, not full catalogues, reliable content-type deduplication or complete V3 common catalogue. Playback still requires explicit result selection; no entry/recreation autoplay intended or claimed tested on device.
+
+## Saved-state Retry continuation (2026-11-04; development only)
+
+Developer reviewed feasibility before implementing framework saved-state restoration in `HomeSourceShelves.kt`. At most10 descriptors contain source/window SHA-256, version/provider/revision and next index; nullable canonical id/title/poster/playbackUrl are length-framed in UTF-8 for hashing, not copied into the new saved descriptors. Matching same-source/same-revision/exact-window data restores a frozen manual anchor. Canonical first/N2 passes remain canonical and cannot overwrite that anchor before explicit Retry consumes it. Changed/malformed descriptors are discarded safely; saved nested Bundles are newly allocated to prevent old-activity snapshot aliasing. No preference/database/global cursor or automatic continuation queue.
+
+**Developer original-workspace prechecks PASS:** Kotlin compile +3classes/**73tests**, zero failures/errors/skips (Playability42,Shelves18,Expiry13); whitespace check passed. Initial run72/73 exposed a fixture assumption: saving AppCompat state lowers lifecycle state, so the guarded old activity could not advance as expected. Fixture now explicitly resumes it before releasing the held probe, retaining strict snapshot/late-after-stop assertions. No production correction required for that failure. Final same-scope73/73 PASS; root read log and all three XML reports.
+
+```powershell
+.\gradlew.bat --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesExpiryTest
+```
+
+Evidence `.gradle/saved-retry-developer-check.log`, original `app/build/test-results/testDebugUnitTest/` XML (generated/ignored/overwritable). Four fixture methods cover real save/destroy/recreate and manual Retry with fresh identities, descriptor privacy/bounds, changed window/source invalidation, malformed saved state, snapshot and old-job isolation. Existing Home/N2 focus/expiry fixtures remain passing.
+
+**Deferred:** QA/Tester and PO suspended; no new agents, APK/device/live-provider/lint/full-suite/commit. Actual TV/touch rotation, process recreation with Android-supplied state, Retry/focus and malformed-state behavior require runtime/independent checks when resumed. Restoration requires a framework-supplied Bundle and valid descriptor; force-stop persistence is not promised. Previous memory-only/recreation-reset limits are superseded only for this validated saved-state path. TTL/concurrency/probe/deadline/abort/rate-limit policies unchanged; no user-data migration.
+
+## Codex return — Retry coverage gaps (2026-11-04; development only)
+
+**SDK follow-up — original workspace PASS:** user requested the next operational step. Root verified AppData SDK's existing `build-tools/34.0.0/aapt2.exe` and `platforms/android-34/android.jar`, then changed only ignored local.properties sdk.dir to `C:/Users/berkay.kivrak/AppData/Local/Android/Sdk`. No install/upgrade or production changes. Same two-class compile/unit command ran in the original workspace without `--project-dir` mirror: **51tests PASS**, zero failures/errors/skips (Coordinator13, ShelvesPlayability38), `BUILD SUCCESSFUL`,31tasks/4executed (including test task)/27up-to-date. Log `.gradle/sdk-path-original-check.log`; root read both XML reports in original `app/build/test-results/testDebugUnitTest/`. Original SDK blocker below is resolved; prior mirror notes are historical. No independent QA/PO, APK/device/live/lint/full-suite or commit. Local SDK file remains Git-ignored and machine-specific; no AVD path change.
+
+User resumed development with QA/Tester and PO suspended again. Developer feasibility found no production bug requiring change for the documented test-only ticket. Only `HomeSourceShelvesPlayabilityTest.kt` and `PlayabilityCoordinatorTest.kt` changed: older explicit-Retry fixtures now construct fresh identity instances like real fetches; reset matrix covers size-only and poster-only changes; new-fail/new-fail/known-fail/new-fail/new-fail requires exactly five probes before abort. Incorrectly incrementing known failures would stop at four; incorrectly resetting would allow seven. No mutation was executed against production; assertions are behavior evidence, not a claimed mutation run.
+
+**Original workspace check BLOCKED before compilation/tests:** local.properties selects `C:/Program Files (x86)/Android/android-sdk` with only Build Tools35; existing AppData SDK has required34.0.0. AGP local sdk.dir precedes process environment. No SDK/config/dependency install or edit made.
+
+**One isolated retry PASS:** copied178 tracked build/source/test/resource inputs including current test edits into `.gradle/retry-test-gaps-sdk-mirror-3858f850101843c7bcaab47e049ced89`; every copied input SHA-256 matched before/after. Mirror-only local.properties selects existing AppData SDK; original configuration hash unchanged. Kotlin compile and **2classes/51tests PASS** (Coordinator13, ShelvesPlayability38), zero failures/errors/skips;31/31 tasks executed. Root read successful log and both mirror XML reports. This is a verified-source mirror result, **not proof the original configuration builds**.
+
+```powershell
+.\gradlew.bat --project-dir $taskMirror --offline --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx2048m' --console=plain :app:compileDebugKotlin :app:testDebugUnitTest --tests com.yourname.app.ui.catalog.HomeSourceShelvesPlayabilityTest --tests com.yourname.app.data.playability.PlayabilityCoordinatorTest
+```
+
+`$taskMirror` is the workspace `.gradle/retry-test-gaps-sdk-mirror-3858f850101843c7bcaab47e049ced89` path. Evidence `.gradle/retry-test-gaps-mirror-check.log`, `.gradle/retry-test-gaps-mirror-manifest.json`; XML under the mirror's `app/build/test-results/testDebugUnitTest/`. Mirror/evidence ignored and local; may be absent in another checkout. Production diff empty; whitespace check passed. No staging/commit/push, APK/device/live/full-suite/lint or independent QA/PO. Test ticket implementation complete; independent review and original-configuration verification deferred. Latest user suspension overrides DeepSeek reactivation entries.
 
 ## Explicit Retry continuation — failed/hanging prefix (2026-11-04)
 
@@ -499,6 +545,86 @@ The first scenario left one question open (QA-027 called it out): was Retry *pro
 **Cleanup.** The crafted source was removed through the product flow (the removal dialog itself confirmed that URL history, Listem and progress are preserved), and the registry is back to the original three sources; the local playlist server was stopped. Evidence: `app/build/dev-f345/` (logcat captures, UIAutomator dumps, `after-retry.png`) and `app/build/apk-check/`.
 
 **Not covered by this round:** `DEADLINE` end and the `verify_timeout` wording on device, TalkBack speech/timing, the >200 shelf branch, rotation/process death during a pass, phone form factor, release build.
+## SEARCH-CATALOGUE-002 — catalogue rows obey the same view rules (2026-11-04)
+
+Analyst review of the newest feature found four places where catalogue rows bypassed the rules local rows already follow; this closes them. `SourceSearchActivity.render()` now:
+
+- applies the **source filter to catalogue rows too** (previously `filter` touched only `local`, so selecting source B still showed source A's catalogue hits);
+- keeps catalogue rows only while they are **still verified** — `coordinator.freshness(...)` is re-checked on every render, so an item whose TTL expired is **removed** instead of lingering as an unclickable card;
+- computes chips and counts from **local + catalogue matches together**, so `Tümü (N)` (and each chip) describes exactly what the grid shows, and catalogue-only sources get a chip;
+- derives chips from every live source rather than only from sources with matches, so the source the user filtered on stays visible and switchable at zero matches;
+- includes catalogue rows in the **expiry timer**, so a catalogue TTL expiry re-renders even when no local row expires.
+
+**Tests** (`SourceSearchActivityTest`, targeted run only — `-Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false`): `catalogueResultsFollowTheChosenSourceFilterAndChipCounts` (two sources, catalogue hit for A, chip on B → one card from B, chip total still describes the matched set) and `expiredCatalogueResultDisappearsInsteadOfStayingInert` (short TTL → the catalogue card is gone after the clock advances). Class result **20/20**. Per the user's no-redundant-tests rule, no full suite and no device run were spent on this change.
+
+**NOT RUN:** catalogue rows under a *pruned* registry mid-search, TV focus after a catalogue TTL expiry, phone layout.
+## SEARCH-CATALOGUE-001 — search moved to the rail and extended to provider catalogues (2026-11-04)
+
+User decisions in this round: the search entry must leave the Home top bar and live in the **left navigation rail**, and search must find content that the Home screen never loaded (their example: *Dressed to Kill* on Internet Archive). QA/PO were re-enabled, but the user also insisted on **no redundant tests**, so verification was targeted rather than a blanket re-run — except for one full-suite run after the shared `ArchiveRepository` query change, because that file is used by the Archive catalogue screens too.
+
+**1. Search entry moved.** Four layout variants (`layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`) gained a fifth `catalogNavSearch` destination after `Kaynaklar`; the header `catalogSearch` button was removed from `catalog_home_content.xml`. `CatalogHomeActivity` now wires the nav button (launch-once guard, focus return, `SEARCH_FOCUS` target) — `content.catalogSearch` had four references and all moved. String `catalog_nav_search` = "Ara". `CatalogShowcaseTest` destination-count assertions moved from four to five and the test names were renamed honestly; the search/touch/focus-return assertions were repointed to the new button, not dropped.
+
+**2. Catalogue search (explicit action only).** `SourceSearchActivity` gained a `Katalogda ara` button (visible for queries of two or more characters) and the IME search action also triggers it. Nothing runs per keystroke; the query is only sent when the user asks. Per provider:
+
+| Provider | What "catalogue" means | Implementation |
+|---|---|---|
+| ARCHIVE | the provider's own title search | `ArchiveRepository.search(1, query)` |
+| TILVIDS | PeerTube instance search | **new** `TilvidsRepository.search(query, page)` → `/api/v1/search/videos?search=…` |
+| M3U | the playlist file *is* the catalogue | the source's own loaded list, filtered locally |
+| HLS | a single item | same local filter |
+
+Candidates are capped at **12 per source**, then verified through the shared coordinator (2 concurrent, 8 s pass deadline) and only verified items are rendered — the V3 rule holds. Results merge into the same grid, de-duplicated against the local rows by `(source, id)`; a catalogue row keeps the existing registry/revision/freshness guard before it may launch. The status line reports `Katalogda N doğrulanmış sonuç`, a no-match message, and per-source error counts; the scope text was rewritten because the old one claimed the full catalogue was never searched.
+
+**3. Title matching relaxed after measuring the real API.** The previous clause was a quoted phrase (`title:"dressed to kill"`). Measured against archive.org:
+
+| Query | Results |
+|---|---|
+| `title:"dressed"` | 7 |
+| `title:"dresse"` (partial) | **0** |
+| `title:"kill dressed"` (reversed) | no phrase match |
+| `title:(kill AND dressed)` | 6 |
+| `title:dresse*` | 7 |
+
+So `ArchiveRepository.titleClause` now requires every word (order-free) and treats the **last** word as a prefix: `title:(dressed AND kill*)`. Tokens are reduced to letters/digits and Lucene operators (`AND`/`OR`/`NOT`/`TO`) are dropped, so a typed `OR title:*` cannot alter the query; the existing injection and 160-character-cap tests were re-pointed to the new shape and still pin both properties.
+
+**4. Result cards.** They now show the **title first** and the source label second — the first device run showed only `Internet Archive · feature_films…` because the two-line label consumed the title. `M3uCatalogAdapter` gained optional `itemWidthDp`/`imageHeightDp` so the search grid can use a compact card (150 dp wide, 92 dp artwork) with the title visible; Home rails are unchanged.
+
+**Device evidence (TV emulator, API 30, debug build):**
+- `dressed to kill` → **5** verified results (five `Dressed…` cards from Internet Archive).
+- `dresse` (partial) → **6** verified results, including `Dressed To Fire Royal Warrors`.
+- `kill dressed` (reversed) → **5** verified results.
+- Status during the run: `Katalogda 6 doğrulanmış sonuç · 1 kaynak kısmen doğrulandı · 0 kaynak yüklenemedi · 1 içerik doğrulanamadı` — i.e. the sixth candidate that could not be verified was **not** shown.
+- Screenshots: `app/build/dev-search-catalogue3.png`, `app/build/dev-prefix-reverse.png`; dumps `app/build/dev-search-6.xml`, `dev-prefix-1.xml`, `dev-prefix-3.xml`.
+
+**Verification:** full unit suite **52 classes / 481 tests / 0 failures / 0 errors / 0 skipped** after the shared-query change; targeted runs used earlier in the round. This is a Developer/root precheck, not an independent gate — no Tester or PO round was run for this increment (QA/PO were re-enabled by the user but the increment has not been queued for them yet).
+
+**NOT RUN:** Tilvids catalogue search on a device (no Tilvids source on this emulator); M3U/HLS catalogue path beyond the local filter; paging past the first catalogue page; >12 candidate windows; rate-limit and deadline behaviour of the catalogue pass on device; TalkBack wording; phone layout of the new button and chips; physical device/release build.
+
+**Deferred by user:** the whole search surface needs a usability pass later ("genel bütün alanları çok usable değil") — card density, chip placement, status verbosity and TV focus order are explicitly a future UI round, not part of this increment.
+## SOURCE-SEARCH-FILTER-001 — per-source filter chips (2026-11-04, Developer only)
+
+User picked the handoff's suggested next increment: choose a source inside the common verified search using results that are already loaded. Developer-only phase — QA/Tester and PO stay off, no commit, no APK/device work.
+
+**What it does.** The search screen now shows a horizontal chip row above the result grid: `Tümü (N)` followed by one chip per source that has title matches, labelled with the source label and its own match count. Choosing a chip narrows the grid to that source; choosing it again (or `Tümü`) clears the filter. The chips are a **purely local view** over rows that are already loaded, verified and title-matched — no load, no probe, no re-verification, and no per-keystroke network. The row hides itself when only one source is visible and no filter is active, so single-source screens are unchanged.
+
+**Contract details:**
+- The active filter is stored as `sha256(source.key)`, never the raw address, so a saved-state bundle carries no source URL (the existing `?token=SECRET` assertions still cover the bundle).
+- The filter survives recreation through the saved bundle and is **dropped when its source disappears** (removed, disabled or replaced): the render path validates it against the live registry each time.
+- A filter that no longer matches anything keeps its chip visible and the status line adds `Bu kaynakta eşleşme yok.` instead of leaving an unexplained empty grid; counts in the status (`%1$d eşleşme`) follow the filtered result set.
+- Chips are real buttons (`minHeight`/`minWidth` 48 dp, selected state exposed through `isSelected` and a `…, seçili` content description) so touch and D-pad reach them; the status TextView keeps its existing polite-live-region handling.
+
+**Files:** `ui/catalog/SourceSearchActivity.kt` (`filter`, `renderFilters`, `chip`, `sourceToken`/`digest`), `res/layout/activity_source_search.xml` (the scroll+container), `res/values/source_search.xml` (four strings).
+
+**Tests (3 added, `SourceSearchActivityTest`):**
+- `sourceChipsFilterLoadedResultsLocallyWithoutReloadingOrProbing` — two sources, both matching; the chip row is visible with three children, `Tümü` reports 2, selecting the first source narrows to one card from that source, the chip reports itself selected, and `loads`/`probes` are **unchanged**; `Tümü` restores both.
+- `filterSelectionIsHashedRestorableAndResetsWhenItsSourceDisappears` — selecting the second source filters to its card; the saved bundle carries a 64-hex `filter` and no `SECRET`; recreation restores the filtered view; removing that source and resuming drops the filter and hides the chip row.
+- `filteredSourceWithoutTitleMatchExplainsTheEmptyResult` — after narrowing and then typing a query that only matches the other source, the grid is empty and the status explains it with `source_search_filter_none`.
+
+**Verification:** full unit suite, forced rerun — **52 classes / 476 tests / 0 failures / 0 errors / 0 skipped** (`SourceSearchActivityTest` = 14). This is a Developer precheck, not an independent gate.
+
+**Environment note (blocking for normal runs, worked around):** the out-of-process Kotlin compile daemon now fails with an internal `Must hold StorageLock read lock to access PagedFileStorage` error (also seen as a `kspDebugKotlin` failure); clearing `app/build/kspCaches`, `app/build/kotlin` and all daemons did not fix it. The suite passes with `-Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false` (properties quoted — unquoted, PowerShell splits them and Gradle reports "Task '.compiler.execution.strategy=in-process' not found"). No project file was changed for this; it is a local daemon-cache problem.
+
+**Limits (NOT RUN):** real TV/touch D-pad traversal of the chip row, IME interplay, chip overflow scrolling on a narrow phone layout, TalkBack wording for the selected chip, filter behaviour across provider error states, and any device/APK verification. The row was exercised only under Robolectric at `w360dp-h800dp-mdpi` and the existing television qualifier.
 ## F4-RESIDUAL-001 — Retry continuation fix and device re-check (2026-11-04)
 
 The continuation defect recorded above (`C4b`) was fixed after an Analyst root-cause pass and accepted at code/unit level by the PO. This entry records the *evidence*; the acceptance verdict is the PO's and is appended separately.
@@ -531,7 +657,7 @@ The continuation defect recorded above (`C4b`) was fixed after an Analyst root-c
 **Caveats accepted without a re-run:** playlist contents and HTTP status codes were not captured (404, the entry order and the external host are inferred); the tag-filtered UTF-16LE logcat is 22 lines and ends 2.1 s after the 12:54:30 restart, so the cleanup is outside it and no full-session crash/ANR claim is made; the cleanup dumps are content-identical to the previous round's equivalent screens, so the registry **content** is accepted, not dump freshness.
 
 **NOT RUN:** a second or repeated Retry; other windows, orders, failure kinds or deadline cuts; process death and rotation; phone, physical device and release build; an unfiltered log or a local proxy for the good URL; playlist/status capture; the full suite and lint for this round. **Not a release sign-off.**
-**Open, non-blocking (test-only ticket):** the `sameWindow` size/poster clauses and the "neither resets" half of the known-failure rule are unpinned (mutants M7/M6/M5 survive), and the two older explicit-retry tests should enable the fresh-instance fixture so M1 is caught by more than the new test. No production change is implied by any of these.
+**CLOSED (verified in the working tree, 2026-11-04):** the `sameWindow` size/poster clauses and the "neither resets" half of the known-failure rule are no longer unpinned — `HomeSourceShelvesPlayabilityTest` loops size/poster/metadata/signed-url/order with `freshInstances = true` and `PlayabilityCoordinatorTest.interleavedKnownFailureNeitherIncrementsNorResetsTheNewFailureStreak` pins the counter rule; the two older Retry tests also enable fresh instances. Historical wording kept below for context. **Old wording:** the `sameWindow` size/poster clauses and the "neither resets" half of the known-failure rule are unpinned (mutants M7/M6/M5 survive), and the two older explicit-retry tests should enable the fresh-instance fixture so M1 is caught by more than the new test. No production change is implied by any of these.
 
 **Not a release sign-off. Commit freeze unchanged; no commit.**## DIAG-001 — verification failure reason in run-local diagnostics (2026-11-04)
 

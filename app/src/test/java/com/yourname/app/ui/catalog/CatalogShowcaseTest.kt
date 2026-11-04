@@ -59,11 +59,11 @@ class CatalogShowcaseTest {
         ShowcaseFixture.pendingImage = null
         ShowcaseFixture.imageStarts = 0; ShowcaseFixture.imageCancels = 0
     }
-    @Test fun phone320HasFourBottomDestinationsAndCompactHonestFeature() = verifyGeometry(false, false)
+    @Test fun phone320HasFiveBottomDestinationsIncludingSearchAndCompactHonestFeature() = verifyGeometry(false, false)
     @Test @Config(qualifiers = "w600dp-h900dp-mdpi")
-    fun tabletHasFourLeftDestinationsAndUsablePortraitShelf() = verifyGeometry(true, false)
+    fun tabletHasFiveLeftDestinationsIncludingSearchAndUsablePortraitShelf() = verifyGeometry(true, false)
     @Test @Config(qualifiers = "w500dp-h900dp-television-mdpi")
-    fun narrowTelevisionUsesCompactFocusLabelRail() = verifyGeometry(true, true)
+    fun narrowTelevisionUsesCompactFocusLabelRailWithSearch() = verifyGeometry(true, true)
     @Test @Config(qualifiers = "w844dp-h411dp-television-mdpi")
     fun shortTelevisionShowsRealContentBelowFeatureAndWorkingDpadNavigation() {
         verifyGeometry(true, true)
@@ -84,13 +84,13 @@ class CatalogShowcaseTest {
         home.pause().stop().destroy()
     }
     @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
-    fun wideTelevisionUsesSameFourDestinations() = verifyGeometry(true, true)
+    fun wideTelevisionUsesSameFiveDestinations() = verifyGeometry(true, true)
 
     private fun verifyGeometry(rail: Boolean, television: Boolean) {
         val home = screen(); val activity = home.get()
         val nav = activity.findViewById<LinearLayout>(R.id.catalogNavigation)
         assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
-        assertEquals(4, nav.childCount)
+        assertEquals(5, nav.childCount)
         for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources)) {
             val button = activity.findViewById<Button>(id)
             assertTrue(button.getGlobalVisibleRect(Rect()))
@@ -164,9 +164,22 @@ class CatalogShowcaseTest {
         assertTrue(activity.findViewById<View>(R.id.catalogFavoritesAll).hasFocus())
         home.pause().stop().destroy()
     }
+    @Test fun searchIconOpensRealSourceSearchOnceAndReturnsFocus() {
+        val home = screen(); val activity = home.get()
+        val search = activity.findViewById<View>(R.id.catalogNavSearch)
+        assertTrue(search.requestFocus())
+        search.performClick(); search.performClick(); layout(activity)
+        assertEquals(SourceSearchActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertTrue(activity.findViewById<View>(R.id.catalogNavHome).isSelected)
+        home.pause().stop().restart().start().resume().visible(); layout(activity)
+        assertTrue(search.hasFocus())
+        home.pause().stop().destroy()
+    }
+
     @Test fun searchAndTypeFiltersAreLocalAndLegacySectionKeysRestoreDiscover() {
         val home = screen(); val activity = home.get()
-        activity.findViewById<View>(R.id.catalogSearch).performClick(); layout(activity)
+        activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
         val query = activity.findViewById<EditText>(R.id.catalogQuery)
         query.setText("Aurora"); layout(activity)
         assertEquals(1, list(activity, R.id.catalogGrid).adapter!!.itemCount)
@@ -248,11 +261,11 @@ class CatalogShowcaseTest {
         ShowcaseFixture.pendingFavorites = null
         ShowcaseFixture.favorites = listOf(ArchiveEntry("new", "New favorite", null))
         home.restart().start().resume().visible(); layout(activity)
-        assertTrue(activity.findViewById<View>(R.id.catalogSearch).requestFocus())
+        assertTrue(activity.findViewById<View>(R.id.catalogNavSearch).requestFocus())
         activity.onUserInteraction()
         old.complete(listOf(ArchiveEntry("old", "Old favorite", null)))
         layout(activity)
-        assertTrue(activity.findViewById<View>(R.id.catalogSearch).hasFocus())
+        assertTrue(activity.findViewById<View>(R.id.catalogNavSearch).hasFocus())
         assertEquals("new", list(activity, R.id.catalogFavoritesRail).findViewHolderForAdapterPosition(0)!!.itemView.tag)
         activity.findViewById<View>(R.id.catalogNavSources).apply { requestFocus(); performClick(); performClick() }
         assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
@@ -261,11 +274,11 @@ class CatalogShowcaseTest {
         assertTrue(activity.findViewById<View>(R.id.catalogNavSources).hasFocus())
         home.pause().stop().destroy()
     }
-    @Test fun touchAsyncFavoritesPreserveSearchInputWithoutAutoplay() {
+    @Test fun touchSearchLaunchesRealSourceSearchAndLateFavoritesDoNotLaunchAgain() {
         val pending = CompletableDeferred<List<ArchiveEntry>>()
         ShowcaseFixture.pendingFavorites = pending
         val home = screen(touch = true); val activity = home.get()
-        val search = activity.findViewById<View>(R.id.catalogSearch)
+        val search = activity.findViewById<View>(R.id.catalogNavSearch)
         val time = android.os.SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             MotionEvent.obtain(time, time + 10, action, search.width / 2f, search.height / 2f, 0).also {
@@ -273,13 +286,11 @@ class CatalogShowcaseTest {
             }
         }
         layout(activity)
-        val query = activity.findViewById<EditText>(R.id.catalogQuery)
         assertTrue(activity.window.decorView.isInTouchMode)
-        assertTrue(query.hasFocus())
+        assertEquals(SourceSearchActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
         pending.complete(listOf(ArchiveEntry("touch-favorite", "Touch result", null)))
         layout(activity)
         assertTrue(activity.window.decorView.isInTouchMode)
-        assertTrue(query.hasFocus())
         assertFalse(activity.findViewById<View>(R.id.catalogFeatureDetails).hasFocus())
         assertNull(shadowOf(activity).nextStartedActivity)
         home.pause().stop().destroy()

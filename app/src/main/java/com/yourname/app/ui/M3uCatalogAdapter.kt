@@ -12,7 +12,9 @@ import com.yourname.app.data.archive.M3uCatalogItem
 import com.yourname.app.databinding.ItemArchiveMyListBinding
 
 internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
-    private val selected: (Int) -> Unit, private val horizontal: Boolean = false) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
+    private val selected: (Int) -> Unit, private val horizontal: Boolean = false,
+    /** Optional compact sizing for grid use (search results): card width and artwork height in dp. */
+    private val itemWidthDp: Int? = null, private val imageHeightDp: Int? = null) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
     private var items = items
     private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
@@ -39,10 +41,17 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
     private val attached = mutableSetOf<Holder>()
     fun setBusy(value: Boolean) { busy = value; attached.forEach { it.itemView.isEnabled = !value } }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { holder ->
+        val density = parent.resources.displayMetrics.density
         if (horizontal) {
-            val density = parent.resources.displayMetrics.density
             holder.itemView.layoutParams = RecyclerView.LayoutParams((112 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * density).toInt() }
             holder.binding.myListImage.layoutParams.height = (144 * density).toInt()
+            holder.binding.myListTitle.textSize = 14f
+        }
+        itemWidthDp?.let { width ->
+            holder.itemView.layoutParams = RecyclerView.LayoutParams((width * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        imageHeightDp?.let { height ->
+            holder.binding.myListImage.layoutParams.height = (height * density).toInt()
             holder.binding.myListTitle.textSize = 14f
         }
     }

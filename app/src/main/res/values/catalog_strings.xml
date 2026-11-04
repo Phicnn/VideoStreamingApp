@@ -7,6 +7,7 @@
     <string name="catalog_nav_home">Ana Sayfa</string>
     <string name="catalog_nav_movies">Filmler</string>
     <string name="catalog_nav_series">Diziler</string>
+    <string name="catalog_nav_search">Ara</string>
     <string name="catalog_empty_movies">Bu bölümde henüz film yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
     <string name="catalog_empty_series">Bu bölümde henüz dizi yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
     <string name="catalog_demo_notice">Çevrimdışı demo • Kurgusal film ve diziler</string>

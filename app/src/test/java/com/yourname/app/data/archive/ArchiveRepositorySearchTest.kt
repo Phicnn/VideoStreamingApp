@@ -35,7 +35,8 @@ class ArchiveRepositorySearchTest {
         val escaped = "A\\\\B\\\" OR date:[* TO *]"
         for (sort in ArchiveSort.values()) {
             val uri = ArchiveRepository.searchUri(1, title, 1940, sort)
-            assertEquals(filters + " AND title:\"$escaped\" AND date:[1940-01-01T00:00:00Z TO 1940-12-31T23:59:59.999Z]", uri.getQueryParameter("q"))
+            assertEquals(filters + " AND title:(AB AND date*) AND date:[1940-01-01T00:00:00Z TO 1940-12-31T23:59:59.999Z]", uri.getQueryParameter("q"))
+            assertFalse(uri.getQueryParameter("q")!!.contains("date:[* TO *]"))
             assertEquals(listOf("q", "fl[]", "sort[]", "rows", "page", "output").toSet(), uri.queryParameterNames)
         }
     }
@@ -56,9 +57,13 @@ class ArchiveRepositorySearchTest {
 
     @Test fun titleOperatorsQuotesAndBackslashesStayInsideOneLiteralPhrase() {
         val uri = ArchiveRepository.searchUri(1, "  A\\B\" OR title:* (İstanbul)\nFilm  ")
-        val expected = filters + " AND title:\"A\\\\B\\\" OR title:* (İstanbul) Film\""
-        assertEquals(expected, uri.getQueryParameter("q"))
-        assertEquals(listOf(expected), uri.getQueryParameters("q"))
+        val query = uri.getQueryParameter("q")!!
+        assertTrue(query.startsWith(filters + " AND title:("))
+        assertEquals(listOf(query), uri.getQueryParameters("q"))
+        assertTrue(query.endsWith("Film*)"))
+        assertFalse(query.contains("title:*"))
+        assertFalse(query.contains("[* TO *]"))
+        assertFalse(query.contains(" OR "))
         assertFalse(uri.toString().contains("İstanbul"))
         assertEquals("https", uri.scheme)
         assertEquals("archive.org", uri.authority)
@@ -81,7 +86,7 @@ class ArchiveRepositorySearchTest {
 
     @Test fun requestUsesTheSameNormalizedAndBoundedTitleAsTheUi() {
         val uri = ArchiveRepository.searchUri(1, " a\t" + "b".repeat(200))
-        assertEquals(filters + " AND title:\"a " + "b".repeat(158) + "\"", uri.getQueryParameter("q"))
+        assertEquals(filters + " AND title:(a AND " + "b".repeat(158) + "*)", uri.getQueryParameter("q"))
     }
 
     @Test fun pagesOutsideTheFivePageBoundaryFailBeforeARequestExists() {

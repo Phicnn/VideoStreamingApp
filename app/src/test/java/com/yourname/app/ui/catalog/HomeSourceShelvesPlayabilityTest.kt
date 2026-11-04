@@ -2,6 +2,7 @@ package com.yourname.app.ui.catalog
 
 import android.graphics.Bitmap
 import android.os.Looper
+import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -159,6 +160,7 @@ class HomeSourceShelvesPlayabilityTest {
     }
 
     @Test fun manualRetryMovesFourFailedHeadEntriesBehindPreviouslyUntestedRows() {
+        PlayabilityFixture.freshInstances = true
         val items = (0 until 10).map { item("id$it", "Title $it") }
         PlayabilityFixture.sources = listOf(source("one"))
         PlayabilityFixture.contents = mapOf("one" to items)
@@ -182,6 +184,7 @@ class HomeSourceShelvesPlayabilityTest {
     }
 
     @Test fun manualRetryMovesDeadlineInterruptedHeadBehindUntestedRowsWithoutRotatingCards() {
+        PlayabilityFixture.freshInstances = true
         val source = source("one")
         val items = (0 until 6).map { item("id$it", "Title $it") }
         PlayabilityFixture.sources = listOf(source)
@@ -215,8 +218,9 @@ class HomeSourceShelvesPlayabilityTest {
     }
 
     @Test fun changedSignedOrReorderedWindowResetsExplicitRetryScheduling() {
-        for (change in listOf("metadata", "signed-url", "order")) {
+        for (change in listOf("metadata", "signed-url", "order", "size", "poster")) {
             PlayabilityFixture.reset()
+            PlayabilityFixture.freshInstances = true
             val items = (0 until 8).map { item("id$it", "Title $it") }
             PlayabilityFixture.sources = listOf(source("one"))
             PlayabilityFixture.contents = mapOf("one" to items)
@@ -226,15 +230,18 @@ class HomeSourceShelvesPlayabilityTest {
             val changed = when (change) {
                 "metadata" -> items.dropLast(1) + items.last().copy(title = "Updated")
                 "signed-url" -> items.dropLast(1) + items.last().copy(playbackUrl = items.last().playbackUrl + "?signature=new")
+                // Keep cursor 4 in range: dropping only the tail must still reset to canonical index 0.
+                "size" -> items.dropLast(1)
+                "poster" -> items.dropLast(1) + items.last().copy(poster = "https://images.example.org/updated.jpg")
                 else -> items.drop(4) + items.take(4)
             }
             PlayabilityFixture.contents = mapOf("one" to changed)
             retry(activity).performClick(); layout(activity)
             // Known failures no longer abort a re-pass, so the changed window is probed to completion.
-            val expected = if (change == "order") (4..7).map { "id$it" } + (0..3).map { "id$it" }
-                else (0..7).map { "id$it" }
-            assertEquals(change, expected, PlayabilityFixture.calls.drop(4))
-            assertEquals(change, 4, rail(activity).adapter!!.itemCount)
+            assertEquals(change, changed.map { it.id }, PlayabilityFixture.calls.drop(4))
+            assertEquals(change, 0, summaries(activity).single().probeStart)
+            assertEquals(change, 0, summaries(activity).single().firstProbe)
+            assertEquals(change, if (change == "size") 3 else 4, rail(activity).adapter!!.itemCount)
             screen.pause().stop().destroy()
         }
     }
@@ -258,6 +265,128 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(firstFour, PlayabilityFixture.calls.drop(12))
         assertEquals(3, PlayabilityFixture.loads.size)
         screen.pause().stop().destroy()
+    }
+
+    /** Save at cursor 8 after two bounded passes; all metadata loads rebuild identities. */
+    private fun savedRetryProgress(): Bundle {
+        PlayabilityFixture.reset()
+        PlayabilityFixture.freshInstances = true
+        PlayabilityFixture.sources = listOf(source("one"))
+        PlayabilityFixture.contents = mapOf("one" to (0 until 16).map { item("id$it", "Title $it") })
+        PlayabilityFixture.failing = (0 until 16).map { "id$it" }.toSet()
+        val screen = screen(); val activity = screen.get()
+        retry(activity).performClick(); layout(activity)
+        val state = Bundle()
+        screen.pause().saveInstanceState(state).stop().destroy()
+        assertEquals(8, continuation(state).getInt("next"))
+        return state
+    }
+    private fun continuation(state: Bundle): Bundle {
+        val records = state.getBundle("home.sources.continuations")!!
+        return records.getBundle(records.keySet().single())!!
+    }
+    private fun recreated(state: Bundle) = Robolectric.buildActivity(PlayabilityFixture::class.java)
+        .create(state).start().resume().visible().also { layout(it.get()) }
+
+    @Test fun recreationKeepsManualAnchorWhileInitialPassStaysCanonicalAndSavesOnlyHashes() {
+        val state = savedRetryProgress()
+        val records = state.getBundle("home.sources.continuations")!!
+        assertEquals(1, records.size())
+        assertTrue(records.keySet().single().matches(Regex("[0-9a-f]{64}")))
+        val descriptor = continuation(state)
+        assertEquals(setOf("version", "provider", "revision", "next", "window"), descriptor.keySet())
+        assertEquals("M3U", descriptor.getString("provider"))
+        assertTrue(descriptor.getString("window")!!.matches(Regex("[0-9a-f]{64}")))
+        assertFalse(descriptor.toString().contains("https://"))
+        assertFalse(descriptor.toString().contains("Title"))
+        val screen = recreated(state); val activity = screen.get()
+        assertEquals(0, summaries(activity).single().probeStart)
+        assertEquals(0, summaries(activity).single().firstProbe)
+        val afterInitial = Bundle(); sourceShelves(activity).save(afterInitial)
+        assertEquals("canonical probing must not overwrite the saved manual anchor", 8, continuation(afterInitial).getInt("next"))
+        val beforeRetry = PlayabilityFixture.calls.size
+        retry(activity).performClick(); layout(activity)
+        assertEquals(8, summaries(activity).single().probeStart)
+        assertEquals("id8", PlayabilityFixture.calls[beforeRetry])
+        val consumed = Bundle(); sourceShelves(activity).save(consumed)
+        assertEquals("manual Retry resumes ordinary progress tracking", 0, continuation(consumed).getInt("next"))
+        assertEquals("a later save must not alias the earlier descriptor", 8, continuation(state).getInt("next"))
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun recreationDiscardsProgressForChangedWindowRevisionOrProvider() {
+        for (change in listOf("title", "url", "order", "size", "null-poster", "revision", "provider")) {
+            val state = savedRetryProgress()
+            val original = PlayabilityFixture.contents.getValue("one")
+            PlayabilityFixture.contents = mapOf("one" to when (change) {
+                "title" -> original.dropLast(1) + original.last().copy(title = "Changed")
+                "url" -> original.dropLast(1) + original.last().copy(playbackUrl = original.last().playbackUrl + "?signature=changed")
+                "order" -> original.dropLast(2) + original.takeLast(2).reversed()
+                "size" -> original.dropLast(1)
+                "null-poster" -> original.dropLast(1) + original.last().copy(poster = "")
+                else -> original
+            })
+            PlayabilityFixture.sources = listOf(when (change) {
+                "revision" -> source("one").copy(revision = 1)
+                // Deliberately retain the same fixture window to isolate provider binding from size.
+                "provider" -> source("one", HomeProvider.HLS)
+                else -> source("one")
+            })
+            val screen = recreated(state); val activity = screen.get()
+            val snapshot = Bundle(); sourceShelves(activity).save(snapshot)
+            val expected = if (change == "provider") 4 else 12
+            assertEquals(change, expected, continuation(snapshot).getInt("next"))
+            val beforeRetry = PlayabilityFixture.calls.size
+            retry(activity).performClick(); layout(activity)
+            assertEquals(change, expected, summaries(activity).single().probeStart)
+            assertEquals(change, "id$expected", PlayabilityFixture.calls[beforeRetry])
+            screen.pause().stop().destroy()
+        }
+    }
+
+    @Test fun malformedSavedContinuationIsIgnoredWithoutFreezingCanonicalProgress() {
+        for (bad in listOf("index-type", "index-range", "fingerprint", "provider-type")) {
+            val state = savedRetryProgress()
+            val descriptor = continuation(state)
+            when (bad) {
+                "index-type" -> descriptor.putString("next", "8")
+                "index-range" -> descriptor.putInt("next", 16) // Globally bounded, outside this window.
+                "fingerprint" -> descriptor.putString("window", "0".repeat(64))
+                else -> descriptor.putInt("provider", 1)
+            }
+            val screen = recreated(state); val activity = screen.get()
+            val snapshot = Bundle(); sourceShelves(activity).save(snapshot)
+            assertEquals(bad, 12, continuation(snapshot).getInt("next"))
+            screen.pause().stop().destroy()
+        }
+    }
+
+    @Test fun savedContinuationCannotBeOverwrittenByLaterOldActivityProbesOrCancellation() {
+        PlayabilityFixture.freshInstances = true
+        PlayabilityFixture.sources = listOf(source("one"))
+        PlayabilityFixture.contents = mapOf("one" to (0 until 16).map { item("id$it", "Title $it") })
+        PlayabilityFixture.failing = (0 until 16).map { "id$it" }.toSet()
+        val first = screen(); val activity = first.get()
+        val four = CompletableDeferred<Unit>(); val five = CompletableDeferred<Unit>()
+        PlayabilityFixture.gates["id4"] = four; PlayabilityFixture.gates["id5"] = five
+        retry(activity).performClick(); layout(activity)
+        val state = Bundle(); first.pause().saveInstanceState(state)
+        assertEquals(6, continuation(state).getInt("next"))
+        // AppCompat lowers lifecycle state on save; a resumed old activity may advance afterwards.
+        first.resume()
+        four.complete(Unit); layout(activity)
+        val later = Bundle(); sourceShelves(activity).save(later)
+        assertEquals("old activity made further real progress after its snapshot", 9, continuation(later).getInt("next"))
+        assertEquals(6, continuation(state).getInt("next"))
+        first.stop().destroy()
+        PlayabilityFixture.gates.clear()
+        val second = recreated(state); val current = second.get()
+        five.complete(Unit); layout(current)
+        val snapshot = Bundle(); sourceShelves(current).save(snapshot)
+        assertEquals(6, continuation(snapshot).getInt("next"))
+        retry(current).performClick(); layout(current)
+        assertEquals(6, summaries(current).single().probeStart)
+        second.pause().stop().destroy()
     }
 
     @Test fun hlsDeadlineLeavesUntestedEvidenceAndRetryCanFinishWithoutAutoload() {

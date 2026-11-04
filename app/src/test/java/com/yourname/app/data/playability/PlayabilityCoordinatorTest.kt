@@ -250,6 +250,31 @@ class PlayabilityCoordinatorTest {
         assertEquals(4, summary.count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
     }
 
+    @Test fun interleavedKnownFailureNeitherIncrementsNorResetsTheNewFailureStreak() = runBlocking {
+        val items = (0 until 7).map { item(it) }
+        val store = PlayabilityStore()
+        store.record(failed(source, items[2]).copy(contentKey = PlayabilityKey.of(source, items[2])))
+        val calls = mutableListOf<String>()
+        val delivered = mutableListOf<String>()
+        val coordinator = PlayabilityCoordinator(
+            verifier = { from, entry -> calls += entry.id; failed(from, entry) },
+            store = store, clock = { now })
+        val measurement = coordinator.measurement(items.size)
+
+        coordinator.verifyProgressively(source, items, measurement = measurement) { delivered += it.id }
+
+        // Four new failures span the known failure at index 2. Counting it aborts at index 3;
+        // resetting on it instead probes through index 6. Neither may change the exact stop at 4.
+        assertEquals(listOf("id0", "id1", "id2", "id3", "id4"), calls)
+        assertTrue(delivered.isEmpty())
+        val summary = measurement.summary()!!
+        assertEquals(VerificationMeasurement.End.EARLY_ABORT, summary.end)
+        assertEquals(5, summary.count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
+        assertEquals(2, summary.count(VerificationMeasurement.Outcome.QUEUED_EARLY_ABORT))
+        assertEquals(VerificationMeasurement.Outcome.QUEUED_EARLY_ABORT, summary.outcomes[5])
+        assertEquals(VerificationMeasurement.Outcome.QUEUED_EARLY_ABORT, summary.outcomes[6])
+    }
+
     @Test fun slowGoodProbeIsNotSuppressedByFastKnownFailures() = runBlocking {
         withTimeout(5_000) {
             val items = (0 until 5).map { item(it) }

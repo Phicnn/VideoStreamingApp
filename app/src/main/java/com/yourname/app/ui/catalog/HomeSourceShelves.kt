@@ -34,6 +34,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlin.math.roundToInt
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
 
 /** Home only: display catalogue metadata; resolve playback exclusively after a card click. */
 internal class HomeSourceShelves(
@@ -49,10 +54,13 @@ internal class HomeSourceShelves(
     private val index: CatalogIndexStore?,
     private val playability: PlayabilityCoordinator = PlayabilityCoordinator()
 ) {
+    private data class Continuation(val provider: HomeProvider, val revision: Long, val next: Int, val fingerprint: String)
     private class Shelf(val source: HomeSource, val root: LinearLayout, val status: TextView, val retry: Button, val rail: RecyclerView, val showAll: Button) {
         var items = emptyList<HomeSourceItem>()
         var window = emptyList<HomeSourceItem>()
-        /** Memory-only continuation for an explicit Retry of this exact ordered window. */
+        /** Restored anchor stays frozen until an explicit Retry consumes it or its window changes. */
+        var restored: Continuation? = null
+        /** Continuation for an explicit Retry of this exact ordered window. */
         var nextProbeIndex = 0
         var expiry: Job? = null
         var verifying = false
@@ -83,6 +91,8 @@ internal class HomeSourceShelves(
     internal fun verificationSummaries() = shelves.values.mapNotNull { it.measurement?.summary() }
     private val permits = Semaphore(2)
     private val states = saved?.getBundle("home.sources.states") ?: Bundle()
+    private val hashPattern = Regex("[0-9a-f]{64}")
+    private val restoredContinuations = readContinuations(saved)
     private var generation = 0
     private var active = false
     private var visible = true
@@ -182,6 +192,9 @@ internal class HomeSourceShelves(
         }
         root.addView(heading); root.addView(status); root.addView(retry); root.addView(rail); root.addView(showAll)
         val shelf = Shelf(source, root, status, retry, rail, showAll)
+        hashFields(listOf(source.key))?.let { key ->
+            shelf.restored = restoredContinuations.remove(key)?.takeIf { it.provider == source.provider && it.revision == source.revision }
+        }
         shelf.retryAt = states.getLong(source.key + ":retry", 0)
         retry.setOnFocusChangeListener { _, focused -> if (focused) selected(token(source, "@retry")) }
         retry.setOnClickListener { shelf.pending?.let { play(shelf, it) } ?: fetch(shelf, continueVerification = true) }
@@ -265,13 +278,17 @@ internal class HomeSourceShelves(
                 // shelf reports the true count and offers the provider's existing full list.
                 shelf.window = emptyList()
                 shelf.nextProbeIndex = 0
+                shelf.restored = null
                 shelf.hasMore = false
                 publishAll(shelf, loaded.size)
             } else {
                 // Archive/Tilvids render only their verified leading window; M3U/HLS verify the page.
                 val windowed = verifyWindow(shelf.source, loaded)
-                val startIndex = if (continueVerification && sameWindow(windowed, previousWindow)) nextProbeIndex else 0
-                shelf.nextProbeIndex = startIndex
+                val restored = shelf.restored?.takeIf { it.next in windowed.indices && it.fingerprint == windowFingerprint(windowed) }
+                val startIndex = if (!continueVerification) 0 else restored?.next
+                    ?: if (sameWindow(windowed, previousWindow)) nextProbeIndex else 0
+                shelf.restored = if (continueVerification) null else restored
+                shelf.nextProbeIndex = if (!continueVerification && restored != null) restored.next else startIndex
                 shelf.window = windowed
                 shelf.hasMore = windowed.size < loaded.size
                 if (windowed.isEmpty()) publish(shelf, emptyList(), windowed)
@@ -369,7 +386,7 @@ internal class HomeSourceShelves(
                 probeStartIndex = probeStartIndex,
                 onProbeStarted = { index ->
                     if (current(version) && !launching && shelf.passId == passId && shelves[shelf.source.key] === shelf) {
-                        shelf.nextProbeIndex = (index + 1) % loaded.size
+                        if (shelf.restored == null) shelf.nextProbeIndex = (index + 1) % loaded.size
                     }
                 },
                 onVerified = { item ->
@@ -656,7 +673,64 @@ internal class HomeSourceShelves(
         states.putParcelable(shelf.source.key, shelf.rail.layoutManager?.onSaveInstanceState())
         states.putLong(shelf.source.key + ":retry", shelf.retryAt)
     } }
-    fun save(out: Bundle) { saveStates(); out.putBundle("home.sources.states", states) }
+    /** UTF-8 length framing preserves field/order/null boundaries without storing catalogue text. */
+    private fun hashFields(fields: List<String?>): String? = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val encoder = Charsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
+        val frame = ByteBuffer.allocate(4)
+        fun length(value: Int) { frame.clear(); frame.putInt(value); digest.update(frame.array()) }
+        length(fields.size)
+        for (field in fields) {
+            digest.update(if (field == null) 0.toByte() else 1.toByte())
+            if (field != null) {
+                val bytes = encoder.encode(CharBuffer.wrap(field))
+                length(bytes.remaining())
+                digest.update(bytes)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (_: CharacterCodingException) { null }
+    private fun windowFingerprint(window: List<HomeSourceItem>): String? =
+        hashFields(listOf(window.size.toString()) + window.flatMap { listOf(it.id, it.title, it.poster, it.playbackUrl) })
+
+    private fun readContinuations(saved: Bundle?): MutableMap<String, Continuation> {
+        val result = linkedMapOf<String, Continuation>()
+        val records = try { saved?.getBundle("home.sources.continuations") } catch (_: RuntimeException) { null }
+        val keys = try { records?.keySet()?.take(HomeSources.MAX_SOURCES).orEmpty() } catch (_: RuntimeException) { emptyList() }
+        for (key in keys) try {
+            if (!hashPattern.matches(key)) continue
+            val record = records?.getBundle(key) ?: continue
+            if (record.getInt("version", -1) != 1) continue
+            val provider = HomeProvider.values().firstOrNull { it.name == record.getString("provider") } ?: continue
+            val revision = record.getLong("revision", -1L)
+            val next = record.getInt("next", -1)
+            val fingerprint = record.getString("window") ?: continue
+            if (revision < 0 || next !in 0 until HomeSources.MAX_SHELF_ITEMS || !hashPattern.matches(fingerprint)) continue
+            result[key] = Continuation(provider, revision, next, fingerprint)
+        } catch (_: RuntimeException) { /* Malformed framework state is never a continuation. */ }
+        return result
+    }
+    fun save(out: Bundle) {
+        saveStates()
+        out.putBundle("home.sources.states", states)
+        val records = Bundle()
+        for (shelf in shelves.values.take(HomeSources.MAX_SOURCES)) {
+            val key = hashFields(listOf(shelf.source.key)) ?: continue
+            val descriptor = if (shelf.window.size in 1..HomeSources.MAX_SHELF_ITEMS && shelf.nextProbeIndex in shelf.window.indices) {
+                windowFingerprint(shelf.window)?.let { Continuation(shelf.source.provider, shelf.source.revision, shelf.nextProbeIndex, it) }
+            } else shelf.restored
+            if (descriptor == null) continue
+            records.putBundle(key, Bundle().apply {
+                putInt("version", 1)
+                putString("provider", descriptor.provider.name)
+                putLong("revision", descriptor.revision)
+                putInt("next", descriptor.next)
+                putString("window", descriptor.fingerprint)
+            })
+        }
+        // Fresh nested Bundles prevent later callbacks in this activity from mutating the snapshot.
+        out.putBundle("home.sources.continuations", records)
+    }
     fun stop() {
         saveStates(); active = false; generation++; reconciliation?.cancel()
         clearFocusRestore()

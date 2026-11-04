@@ -153,10 +153,7 @@ class ArchiveRepository {
         internal fun searchUri(page: Int, titleQuery: String, year: Int? = null, sort: ArchiveSort = ArchiveSort.POPULAR): Uri {
             if (page !in 1..ArchiveSource.MAX_PAGES || year != null && year !in 1000..9999) throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
             val title = normalizeTitleQuery(titleQuery)
-            val titleFilter = if (title.isEmpty()) "" else {
-                val literal = title.replace("\\", "\\\\").replace("\"", "\\\"")
-                " AND title:\"$literal\""
-            }
+            val titleFilter = titleClause(title)
             val yearFilter = if (year == null) "" else " AND date:[$year-01-01T00:00:00Z TO $year-12-31T23:59:59.999Z]"
             val query = "collection:feature_films AND mediatype:movies AND licenseurl:*" + titleFilter + yearFilter
             return Uri.Builder().scheme("https").authority("archive.org").path("advancedsearch.php")
@@ -175,7 +172,22 @@ class ArchiveRepository {
             return text.toInt()
         }
 
-        fun normalizeTitleQuery(value: String): String = value.map {
+        /**
+         * Title search that matches how people type: every word must appear in the title (any order) and
+         * the last word may be a prefix, so "dresse" or "kill dressed" still find "Dressed to Kill".
+         * Tokens are reduced to letters/digits (injection-safe) and Lucene operators are dropped so a
+         * typed "OR" cannot change the query.
+         */
+        internal fun titleClause(query: String): String {
+            val tokens = query.split(Regex("\\s+"))
+                .map { token -> token.filter { it.isLetterOrDigit() } }
+                .filter { it.isNotEmpty() && it.uppercase(Locale.ROOT) !in setOf("AND", "OR", "NOT", "TO") }
+            if (tokens.isEmpty()) return ""
+            val clause = tokens.mapIndexed { index, token ->
+                if (index == tokens.lastIndex && token.length >= 2) "$token*" else token
+            }.joinToString(" AND ")
+            return " AND title:($clause)"
+        }        fun normalizeTitleQuery(value: String): String = value.map {
             if (it.isWhitespace() || it.isISOControl()) ' ' else it
         }.joinToString("").trim().replace(Regex(" +"), " ").take(MAX_TITLE_QUERY_LENGTH).trimEnd()
     }
