@@ -293,7 +293,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogHomeEmpty.visibility = View.GONE
         content.catalogFeatureTitle.setText(R.string.home_sources_feature_title)
         content.catalogFeatureMetadata.setText(R.string.home_sources_origin)
-        content.catalogFeatureArt.setImageResource(R.drawable.catalog_movie_art)
         content.catalogFeatureDetails.setText(R.string.catalog_nav_sources)
         content.catalogFeatureDetails.contentDescription = getString(R.string.catalog_nav_sources)
         content.catalogFeatureDetails.setOnClickListener { openSources(FEATURE_FOCUS) }

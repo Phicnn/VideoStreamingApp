@@ -43,9 +43,10 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemArchiveMyListBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { holder ->
         val density = parent.resources.displayMetrics.density
         if (horizontal) {
-            holder.itemView.layoutParams = RecyclerView.LayoutParams((112 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * density).toInt() }
-            holder.binding.myListImage.layoutParams.height = (144 * density).toInt()
-            holder.binding.myListTitle.textSize = 14f
+            // Readable from a couch: wider card, shorter artwork, larger title than the old 112/144/14dp.
+            holder.itemView.layoutParams = RecyclerView.LayoutParams((140 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (10 * density).toInt() }
+            holder.binding.myListImage.layoutParams.height = (128 * density).toInt()
+            holder.binding.myListTitle.textSize = 16f
         }
         itemWidthDp?.let { width ->
             holder.itemView.layoutParams = RecyclerView.LayoutParams((width * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)

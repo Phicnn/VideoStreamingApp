@@ -75,6 +75,14 @@ open class SourceSearchActivity : AppCompatActivity() {
     private var catalogueBusy = false
     private var catalogueSearched = false
     private var catalogueErrors = 0
+    /** How many candidates the last catalogue search actually looked at, capped per source. */
+    private var catalogueTried = 0
+    private var catalogueTruncated = false
+    /** Query the catalogue pass belongs to, plus per-source paging state for "Daha fazla". */
+    private var catalogueQuery = ""
+    private val cataloguePages = mutableMapOf<String, Int>()
+    private val catalogueHasMore = mutableMapOf<String, Boolean>()
+    private var catalogueMore = false
     private var cataloguePartial = false
 
     protected open fun readEnabledSources() = SourceRegistryStore(this).enabledSources()
@@ -111,7 +119,7 @@ open class SourceSearchActivity : AppCompatActivity() {
         binding.sourceSearchQuery.setSelection(cursor.coerceIn(0, query.length))
         binding.sourceSearchQuery.doAfterTextChanged {
             restoreToken = null; selected = null
-            catalogueJob?.cancel(); catalogueRows = emptyList(); catalogueBusy = false; catalogueSearched = false; catalogueErrors = 0
+            catalogueJob?.cancel(); catalogueRows = emptyList(); catalogueBusy = false; catalogueSearched = false; catalogueErrors = 0; catalogueTried = 0; catalogueTruncated = false; catalogueMore = false; cataloguePages.clear(); catalogueHasMore.clear()
             actionId++; action?.cancel(); busy = false
             binding.sourceSearchItems.scrollToPosition(0)
             if (active) render()
@@ -126,13 +134,16 @@ open class SourceSearchActivity : AppCompatActivity() {
         }
         binding.sourceSearchClear.setOnClickListener { binding.sourceSearchQuery.setText("") }
         binding.sourceSearchCatalogue.setOnClickListener { searchCatalogue() }
+        binding.sourceSearchMore.setOnClickListener { loadMoreCatalogue() }
         binding.sourceSearchBack.setOnClickListener { finish() }
         binding.sourceSearchRetry.setOnClickListener { refresh(true) }
         binding.sourceSearchItems.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
             override fun onChildViewAttachedToWindow(view: View) { view.post { restoreFocus() } }
             override fun onChildViewDetachedFromWindow(view: View) = Unit
         })
-        if (restoreToken == null) binding.sourceSearchQuery.requestFocus()
+        // On a television the soft keyboard would cover the results before anything is typed, so only a
+        // touch device focuses the field on entry; a remote reaches it with D-pad when it wants to type.
+        if (restoreToken == null && binding.root.isInTouchMode) binding.sourceSearchQuery.requestFocus()
     }
 
     override fun onResume() { super.onResume(); active = true; launching = false; cards.setImagesEnabled(true); refresh(false) }
@@ -231,25 +242,39 @@ open class SourceSearchActivity : AppCompatActivity() {
         val errors = runs.values.count { it.error }
         val failures = runs.values.sumOf { it.failures }
         binding.sourceSearchStatus.accessibilityLiveRegion = if (loading > 0) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
-        val text = listOfNotNull(
-            getString(R.string.source_search_count, rows.size, freshRows.size),
-            getString(R.string.source_search_filter_none).takeIf { filter != null && rows.isEmpty() && matchedAll.isNotEmpty() },
-            getString(R.string.source_search_catalogue_busy).takeIf { catalogueBusy },
-            getString(R.string.source_search_catalogue_count, catalogueRows.size).takeIf { !catalogueBusy && catalogueRows.isNotEmpty() },
-            getString(R.string.source_search_catalogue_none).takeIf { !catalogueBusy && catalogueSearched && catalogueRows.isEmpty() && catalogueErrors == 0 },
-            getString(R.string.source_search_catalogue_errors, catalogueErrors).takeIf { catalogueErrors > 0 },
-            getString(R.string.source_search_catalogue_scope).takeIf { catalogueSearched || catalogueBusy },
-            getString(R.string.home_sources_read_error).takeIf { registryError },
-            getString(R.string.home_sources_empty).takeIf { allowed.isEmpty() && !registryError },
+        // One primary line says what the grid shows; at most one compact detail line adds the caveats.
+        // The old shape stacked up to thirteen newline-joined clauses before the results.
+        val primary = when {
+            catalogueBusy -> getString(R.string.source_search_catalogue_busy)
+            !catalogueBusy && catalogueSearched && catalogueRows.isNotEmpty() -> getString(R.string.source_search_catalogue_count, catalogueRows.size, catalogueTried)
+            !catalogueBusy && catalogueSearched && catalogueRows.isEmpty() && catalogueErrors == 0 -> getString(R.string.source_search_catalogue_none)
+            filter != null && rows.isEmpty() && matchedAll.isNotEmpty() -> getString(R.string.source_search_filter_none)
+            registryError -> getString(R.string.home_sources_read_error)
+            allowed.isEmpty() -> getString(R.string.home_sources_empty)
+            else -> getString(R.string.source_search_count, rows.size)
+        }
+        val details = listOfNotNull(
             getString(R.string.source_search_loading, loading).takeIf { loading > 0 },
             getString(R.string.source_search_partial, partial).takeIf { partial > 0 },
-            getString(R.string.source_search_errors, errors, failures).takeIf { errors + failures > 0 },
+            when {
+                errors > 0 && failures > 0 -> getString(R.string.source_search_errors, errors, failures)
+                errors > 0 -> getString(R.string.source_search_load_errors, errors)
+                failures > 0 -> getString(R.string.source_search_verify_failures, failures)
+                else -> null
+            },
+            getString(R.string.source_search_catalogue_errors, catalogueErrors).takeIf { catalogueErrors > 0 },
+            getString(R.string.source_search_catalogue_truncated, MAX_CATALOGUE_CANDIDATES).takeIf { catalogueTruncated },
             getString(R.string.source_rate_limit).takeIf { runs.values.any { it.retryAt > SystemClock.elapsedRealtime() } }
-        ).joinToString("\n")
+        )
+        val text = if (details.isEmpty()) primary else primary + "\n" + details.joinToString(" · ")
         if (!TextUtils.equals(binding.sourceSearchStatus.text, text)) binding.sourceSearchStatus.text = text
-        binding.sourceSearchRetry.visibility = if (loading == 0 && (registryError || partial + errors + failures > 0)) View.VISIBLE else View.GONE
+        // Retry offers to finish a pass that could not complete. When cards are already on screen and only
+        // verification failures happened, it is noise: the user can re-run the catalogue instead.
+        binding.sourceSearchRetry.visibility =
+            if (loading == 0 && (registryError || rows.isEmpty() || partial > 0 || errors > 0)) View.VISIBLE else View.GONE
         binding.sourceSearchCatalogue.visibility =
             if (binding.sourceSearchQuery.text.toString().trim().length >= CATALOGUE_MIN_QUERY && !catalogueBusy) View.VISIBLE else View.GONE
+        binding.sourceSearchMore.visibility = if (catalogueMore && !catalogueBusy) View.VISIBLE else View.GONE
         binding.sourceSearchItems.doOnPreDraw { restoreFocus() }
         expiry?.cancel()
         val localRemaining = runs.values.filter { it.source in allowed }.mapNotNull { coordinator.freshness(it.source, it.window,
@@ -309,7 +334,7 @@ open class SourceSearchActivity : AppCompatActivity() {
     private fun chip(text: CharSequence, selectedChip: Boolean, tag: String, onClick: () -> Unit) = Button(this).apply {
         setText(text)
         this.tag = tag
-        setBackgroundResource(R.drawable.catalog_card_background)
+        setBackgroundResource(R.drawable.catalog_chip_background)
         setTextColor(getColor(R.color.app_text_primary))
         isAllCaps = false
         minHeight = (48 * resources.displayMetrics.density).toInt()
@@ -345,23 +370,44 @@ open class SourceSearchActivity : AppCompatActivity() {
     private fun searchCatalogue() {
         val query = binding.sourceSearchQuery.text.toString().trim()
         if (query.length < CATALOGUE_MIN_QUERY) return
-        catalogueJob?.cancel()
+        catalogueQuery = query
+        cataloguePages.clear(); catalogueHasMore.clear(); catalogueMore = false
         catalogueRows = emptyList(); catalogueBusy = true; catalogueSearched = false
-        catalogueErrors = 0; cataloguePartial = false
+        catalogueErrors = 0; cataloguePartial = false; catalogueTried = 0; catalogueTruncated = false
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(binding.sourceSearchQuery.windowToken, 0)
-        val version = generation
         val sources = enabled()
         render()
+        collectCatalogue(sources)
+    }
+    /** Pages the catalogue forward when at least one provider reported more results. */
+    private fun loadMoreCatalogue() {
+        if (catalogueBusy || !catalogueMore) return
+        val next = enabled().filter { catalogueHasMore[it.key] == true }
+        if (next.isEmpty()) { catalogueMore = false; render(); return }
+        catalogueBusy = true
+        render()
+        collectCatalogue(next)
+    }
+    private fun collectCatalogue(sources: List<HomeSource>) {
+        val version = generation
+        catalogueJob?.cancel()
         catalogueJob = lifecycleScope.launch {
-            val collected = mutableListOf<Row>()
+            val collected = catalogueRows.toMutableList()
             try {
                 for (source in sources) {
                     if (!current(version)) return@launch
-                    val candidates = try {
-                        catalogueCandidates(source, query)
+                    val page = (cataloguePages[source.key] ?: 0) + 1
+                    val result = try {
+                        catalogueCandidates(source, catalogueQuery, page)
                     } catch (cancel: CancellationException) { throw cancel }
-                    catch (_: Exception) { catalogueErrors++; emptyList() }
+                    catch (_: Exception) { catalogueErrors++; null }
+                    if (result == null) { catalogueHasMore[source.key] = false; continue }
+                    cataloguePages[source.key] = page
+                    catalogueHasMore[source.key] = result.second
+                    val candidates = result.first
                     if (candidates.isEmpty()) continue
+                    catalogueTried += candidates.size
+                    if (candidates.size >= MAX_CATALOGUE_CANDIDATES) catalogueTruncated = true
                     val run = Run(source).apply { window = candidates; retryAt = runs[source.key]?.retryAt ?: 0 }
                     val tokens = PlayabilityKey.keys(source, candidates).map { token(source, it) }
                     val measurement = coordinator.measurement(candidates.size)
@@ -380,20 +426,28 @@ open class SourceSearchActivity : AppCompatActivity() {
                 }
             } finally {
                 catalogueBusy = false; catalogueSearched = true
+                catalogueMore = catalogueHasMore.values.any { it }
                 if (current(version)) render()
             }
         }
     }
     /**
-     * Provider-wide title search. Archive and Tilvids answer with a real catalogue query; for M3U/HLS the
-     * playlist file *is* the catalogue, so their own loaded list is filtered locally.
+     * Provider-wide title search for one page. Archive and Tilvids answer with a real catalogue query and
+     * report whether more pages exist; for M3U/HLS the playlist file *is* the catalogue, so their own loaded
+     * list is filtered locally and there is never a second page.
      */
-    protected open suspend fun catalogueCandidates(source: HomeSource, query: String): List<HomeSourceItem> = when (source.provider) {
-        HomeProvider.ARCHIVE -> HomeSources.archiveItems(ArchiveRepository().search(1, query).entries)
-        HomeProvider.TILVIDS -> HomeSources.tilvidsItems(TilvidsRepository().search(query, 0).items)
-        else -> loadSource(source).filter { matchesTitle(it.title, query) }
-    }.take(MAX_CATALOGUE_CANDIDATES)
-    private fun play(row: Row) {
+    protected open suspend fun catalogueCandidates(
+        source: HomeSource, query: String, page: Int
+    ): Pair<List<HomeSourceItem>, Boolean> {
+        val result = when (source.provider) {
+            HomeProvider.ARCHIVE -> ArchiveRepository().search(page.coerceIn(1, ArchiveSource.MAX_PAGES), query)
+                .let { HomeSources.archiveItems(it.entries) to it.hasMore }
+            HomeProvider.TILVIDS -> TilvidsRepository().search(query, (page - 1).coerceIn(0, 4))
+                .let { HomeSources.tilvidsItems(it.items) to it.hasMore }
+            else -> (if (page == 1) loadSource(source).filter { matchesTitle(it.title, query) } else emptyList()) to false
+        }
+        return result.first.take(MAX_CATALOGUE_CANDIDATES) to result.second
+    }    private fun play(row: Row) {
         if (busy || !available(row)) { render(); return }
         selected = row.token; restoreToken = row.token
         if (row.run.source.provider == HomeProvider.ARCHIVE) {

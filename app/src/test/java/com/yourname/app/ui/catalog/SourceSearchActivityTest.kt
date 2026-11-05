@@ -261,6 +261,18 @@ class SourceSearchActivityTest {
     private fun chipFor(activity: SearchFixture, text: String): Button? =
         (0 until filters(activity).childCount).map { filters(activity).getChildAt(it) as Button }.firstOrNull { it.text.contains(text) }
 
+    @Test fun statusStaysCompactAndDoesNotRepeatTheScopeText() {
+        val a = source("one")
+        SearchFixture.sources = listOf(a)
+        SearchFixture.contents = mapOf(a.key to listOf(item("a1", "Alpha One")))
+        val screen = screen(); val activity = screen.get()
+        assertEquals(1, grid(activity).adapter!!.itemCount)
+        val text = status(activity).text.toString()
+        assertTrue(text, text.lines().size <= 2)
+        assertFalse(text, text.contains(activity.getString(R.string.source_search_scope)))
+        assertTrue(text, text.contains(activity.getString(R.string.source_search_count, 1)))
+        screen.pause().stop().destroy()
+    }
     @Test fun catalogueResultsFollowTheChosenSourceFilterAndChipCounts() {
         val a = source("one"); val b = source("two")
         SearchFixture.sources = listOf(a, b)
@@ -296,6 +308,50 @@ class SourceSearchActivityTest {
         screen.pause().stop().destroy()
     }
 
+    @Test fun catalogueStatusReportsTheHonestCandidateDenominator() {
+        val a = source("one")
+        SearchFixture.sources = listOf(a)
+        SearchFixture.contents = mapOf(a.key to listOf(item("loaded", "Loaded One")))
+        SearchFixture.catalogue = mapOf(a.key to listOf(item("good", "Alpha Good"), item("bad", "Alpha Bad")))
+        SearchFixture.failing = setOf("bad")
+        val screen = screen(); val activity = screen.get()
+        query(activity).setText("alpha"); layout(activity)
+        activity.findViewById<View>(R.id.sourceSearchCatalogue).performClick(); layout(activity)
+        assertEquals(1, grid(activity).adapter!!.itemCount)
+        assertTrue(status(activity).text.toString().contains(activity.getString(R.string.source_search_catalogue_count, 1, 2)))
+        screen.pause().stop().destroy()
+    }
+
+    @Test fun catalogueStatusAdmitsWhenOnlyTheFirstCandidateBatchWasSearched() {
+        val a = source("one")
+        SearchFixture.sources = listOf(a)
+        SearchFixture.contents = mapOf(a.key to listOf(item("loaded", "Loaded One")))
+        SearchFixture.catalogue = mapOf(a.key to (0 until 12).map { item("c$it", "Alpha $it") })
+        val screen = screen(); val activity = screen.get()
+        query(activity).setText("alpha"); layout(activity)
+        activity.findViewById<View>(R.id.sourceSearchCatalogue).performClick(); layout(activity)
+        assertTrue(status(activity).text.toString().contains(activity.getString(R.string.source_search_catalogue_truncated, 12)))
+        screen.pause().stop().destroy()
+    }
+    @Test fun moreResultsPagesTheCatalogueForwardWithoutReprobingPageOne() {
+        val a = source("one")
+        SearchFixture.sources = listOf(a)
+        SearchFixture.contents = mapOf(a.key to listOf(item("loaded", "Loaded One")))
+        SearchFixture.catalogue = mapOf(a.key to (0 until 12).map { item("p$it", "Alpha $it") })
+        SearchFixture.cataloguePageTwo = mapOf(a.key to listOf(item("p12", "Alpha 12")))
+        SearchFixture.catalogueHasMore = true
+        val screen = screen(); val activity = screen.get()
+        query(activity).setText("alpha"); layout(activity)
+        activity.findViewById<View>(R.id.sourceSearchCatalogue).performClick(); layout(activity)
+        assertEquals(12, grid(activity).adapter!!.itemCount)
+        val more = activity.findViewById<View>(R.id.sourceSearchMore)
+        assertEquals(View.VISIBLE, more.visibility)
+        more.performClick(); layout(activity)
+        assertEquals(13, grid(activity).adapter!!.itemCount)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.sourceSearchMore).visibility)
+        assertEquals(listOf(1, 2), SearchFixture.catalogueCalls.map { it.third })
+        screen.pause().stop().destroy()
+    }
     @Test fun catalogueSearchFindsTitlesTheHomeScreenNeverLoaded() {
         val a = source("one")
         SearchFixture.sources = listOf(a)
@@ -408,9 +464,10 @@ class SearchFixture : SourceSearchActivity() {
         loadGates[source.key]?.await()
         return result
     }
-    override suspend fun catalogueCandidates(source: HomeSource, query: String): List<HomeSourceItem> {
-        catalogueCalls += source.key to query
-        return catalogue[source.key].orEmpty().filter { SourceSearchActivity.matchesTitle(it.title, query) }
+    override suspend fun catalogueCandidates(source: HomeSource, query: String, page: Int): Pair<List<HomeSourceItem>, Boolean> {
+        catalogueCalls += Triple(source.key, query, page)
+        val items = if (page == 1) catalogue[source.key].orEmpty() else cataloguePageTwo[source.key].orEmpty()
+        return items.filter { SourceSearchActivity.matchesTitle(it.title, query) } to (catalogueHasMore && page == 1)
     }
     override fun createCoordinator() = coordinator
     override suspend fun loadThumbnail(url: String, tilvids: Boolean): Bitmap? = null
@@ -422,9 +479,12 @@ class SearchFixture : SourceSearchActivity() {
         const val UUID = "12345678-1234-1234-1234-123456789abc"
         var wall = 10_000L
         var ttl = 100_000L
-        var catalogueCalls = mutableListOf<Pair<String, String>>()
+        var catalogueCalls = mutableListOf<Triple<String, String, Int>>()
         var catalogue = emptyMap<String, List<HomeSourceItem>>()
+        var cataloguePageTwo = emptyMap<String, List<HomeSourceItem>>()
+        var catalogueHasMore = false
         var registryFails = false
+        var failing = emptySet<String>()
         var sources = emptyList<HomeSource>()
         var contents = emptyMap<String, List<HomeSourceItem>>()
         val loads = mutableListOf<String>()
@@ -436,14 +496,17 @@ class SearchFixture : SourceSearchActivity() {
         var coordinator = buildCoordinator()
         fun reset() {
             wall = 10_000; ttl = 100_000; sources = emptyList(); contents = emptyMap(); loads.clear(); probes.clear()
-            registryFails = false
-            catalogue = emptyMap(); catalogueCalls = mutableListOf()
+            registryFails = false; failing = emptySet()
+            catalogue = emptyMap(); cataloguePageTwo = emptyMap(); catalogueHasMore = false; catalogueCalls = mutableListOf()
             loadGates.clear(); probeGates.clear(); resolveGate = null; resolves = 0; coordinator = buildCoordinator()
         }
         private fun buildCoordinator() = PlayabilityCoordinator(clock = { wall }, verifier = { source, item ->
             probes += source.key to item.id
             probeGates[item.id]?.await()
-            PlayabilityRecord(source.key, source.provider, item.id, PlayabilityState.VERIFIED, PlayabilityEvidence.STREAM_PROBE, wall, ttl)
+            if (item.id in failing)
+                PlayabilityRecord(source.key, source.provider, item.id, PlayabilityState.FAILED, null, wall, ttl)
+            else
+                PlayabilityRecord(source.key, source.provider, item.id, PlayabilityState.VERIFIED, PlayabilityEvidence.STREAM_PROBE, wall, ttl)
         })
     }
 }

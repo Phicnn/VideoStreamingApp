@@ -545,6 +545,69 @@ The first scenario left one question open (QA-027 called it out): was Retry *pro
 **Cleanup.** The crafted source was removed through the product flow (the removal dialog itself confirmed that URL history, Listem and progress are preserved), and the registry is back to the original three sources; the local playlist server was stopped. Evidence: `app/build/dev-f345/` (logcat captures, UIAutomator dumps, `after-retry.png`) and `app/build/apk-check/`.
 
 **Not covered by this round:** `DEADLINE` end and the `verify_timeout` wording on device, TalkBack speech/timing, the >200 shelf branch, rotation/process death during a pass, phone form factor, release build.
+## HOME-UI-001 (A) and SEARCH-POLISH-001 (C) — 2026-11-05
+
+User asked for three things in order: a Home usability pass, the demo-catalogue replacement, and a small polish package. The first and third landed; the second is **not** a small change and is scoped out honestly (see below).
+
+**A — Home usability (scoped, device-checked).**
+- Source-shelf cards were 112 dp wide with 144 dp artwork and 14 sp titles, which reads as a thumbnail strip on a TV. They are now **140 dp wide, 128 dp artwork, 16 sp title** with 10 dp spacing (`M3uCatalogAdapter` horizontal branch). The favourites rail (`ArchiveMyListAdapter`, 96/120) and the continue rail (288 dp horizontal cards) were deliberately untouched because their geometry is pinned by `CatalogShowcaseTest` (poster aspect 1.45–1.55, feature height ≤128) and they already read correctly.
+- The "Kaynaklar" feature card used a generic movie placeholder (`catalog_movie_art`) even though the card is a navigation CTA to source management; the artwork is now hidden and the dead `setImageResource` call removed.
+- Device: `app/build/dev-home-1.png` (feature card without the misleading placeholder) and `app/build/dev-home-2.png` (source shelf with larger, readable cards and full-width `TÜMÜNÜ GÖR`).
+
+**C — small polish.** The search screen's `Yeniden dene` button appeared whenever a pass had any failure, even with cards on screen and nothing to retry. It now shows only when the list is empty, the registry failed, or a pass was cut short (`partial > 0`) or a source failed to load — not for a lone verification failure with results already visible.
+
+**Verification:** `CatalogShowcaseTest`, `HomeSourceShelvesTest`, `CatalogActivitiesTest` and `SourceSearchActivityTest` all pass after the changes (targeted runs, no full-suite repeat).
+
+**B — demo catalogue replacement: NOT DONE, and why.** `LocalDemoCatalogRepository` feeds Discover/Movies/Series twelve fictional titles and their cards open `CatalogDetailsActivity`, which resolves items by demo id from that same repository. Replacing the data source without the V3 unified catalogue (identity + metadata + routing) would leave cards that display real content but open a details screen that cannot resolve them, or a "series" split that has no data behind it (M3U/HLS carry no type; Archive is movies only). This needs its own phase: Analyst design for the unified catalogue, then a Developer increment, then device evidence. It should not be started on the current uncommitted pile.
+
+**NOT RUN:** phone/tablet layout for the Home card sizes, TalkBack reading of the enlarged shelves, and the whole of B.
+## SEARCH-CATALOGUE-004 (C4 complete) — catalogue paging (2026-11-05)
+
+The honest denominator from C4-lite made the 12-candidate, single-page limit visible; this closes the other half by letting the user page the catalogue forward.
+
+- `catalogueCandidates(source, query, page)` now returns the items **and** whether the provider reports more (`ArchivePage.hasMore`, `TilvidsPage.hasMore`). Archive pages 1–5 (`ArchiveSource.MAX_PAGES`), Tilvids pages 0–4; M3U/HLS have no second page because the playlist file is their catalogue.
+- Per-source page bookkeeping (`cataloguePages`, `catalogueHasMore`) survives between presses; a `Daha fazla sonuç` button appears only while at least one provider still reports more and no pass is running.
+- Paging **appends** to the existing verified rows and never re-verifies the previous page: the second press only queries the next page and probes its candidates.
+- The denominator accumulates across pages, so the status reads e.g. `Katalogda 19/24 aday doğrulandı`; the `İlk 12 aday arandı.` note still describes each batch honestly.
+- New string `source_search_catalogue_more`; the button exists in both the base and the television layout.
+
+**Device evidence (TV, debug build):** query `kill` → `Katalogda 12/12 aday doğrulandı` with `Daha fazla sonuç`; one press → `Katalogda 19/24 aday doğrulandı`, more cards, button still offered because Archive reports further pages. Screenshot `app/build/dev-more-paged.png`, dumps `app/build/dev-more-1.xml`, `dev-more-2.xml`.
+
+**Tests:** `moreResultsPagesTheCatalogueForwardWithoutReprobingPageOne` — page 1 yields 12 rows with the button visible, one press yields 13 and hides the button, and the fixture records exactly pages `[1, 2]`; the fixture gained `cataloguePageTwo`/`catalogueHasMore` and its call log is now `Triple(source, query, page)`. `SourceSearchActivityTest` **24/24**.
+
+**NOT RUN:** paging past page 2; provider rate-limit during paging; a mixed query where one source has more and another does not; phone layout of the new button.
+## SEARCH-CATALOGUE-003 (C4-lite) — the candidate cap is visible (2026-11-05)
+
+Catalogue search verified at most 12 candidates per source and always took the first provider page, but the status only said "Katalogda N doğrulanmış sonuç" — a reader could not tell whether "N" was everything the catalogue had. This makes the denominator explicit without promising paging that does not exist.
+
+- The pass now counts how many candidates it actually looked at (`catalogueTried`) and whether any source hit the per-source cap (`catalogueTruncated`).
+- Primary status is `Katalogda {verified}/{tried} aday doğrulandı`, and when the cap was hit a detail line adds `İlk 12 aday arandı.`
+- Counters reset on every new query and every new catalogue run, so a stale denominator can never be shown.
+
+**Device evidence (TV, debug build):** query `kill` → `Katalogda 10/12 aday doğrulandı` with the detail `… · İlk 12 aday arandı.` and ten verified cards; screenshot `app/build/dev-c4-catalogue.png`, dump `app/build/dev-c4b.xml`.
+
+**Tests:** `catalogueStatusReportsTheHonestCandidateDenominator` (two candidates, one failing probe → `1/2`) and `catalogueStatusAdmitsWhenOnlyTheFirstCandidateBatchWasSearched` (twelve candidates → the truncation note). The fixture gained a `failing` id set so a failing probe can be expressed without touching production. `SourceSearchActivityTest` **23/23**.
+
+**Deliberately still open:** actual paging / a "more results" action. That is the M half of C4 and needs a second request per provider plus a probe budget for the next batch; the wording now tells the truth in its absence, so it is not misleading.
+
+**NOT RUN:** paging, >12 candidates, a second provider page.
+## SEARCH-UI-001 (C2) — search-surface usability pass (2026-11-05)
+
+The user deferred this twice and then named it as the next step ("çok usable değil", "c2 den"). Scope came from the Analyst: the status area stacked up to thirteen newline-joined clauses, the scope text appeared twice, the selected chip had no visual state, and the screen had no TV variant.
+
+**Layout.** The search screen is now ordered query → catalogue action → source chips → status → retry → results, so the chips sit directly under the field they filter. The long paragraph became a single line (`Etkin kaynaklarda ara · katalog için "Katalogda ara"`) and the duplicated dynamic scope clause was removed from the status.
+
+**Status.** One primary line says what the grid shows (`N eşleşme`, the catalogue count, "katalogda eşleşme bulunamadı", the empty-filter note, or a registry/empty state) and at most one compact detail line adds caveats joined by `·`. The combined error clause was split so a zero is never printed: `0 kaynak yüklenemedi · 1 içerik doğrulanamadı` became `1 içerik doğrulanamadı`. A test pins the shape (`statusStaysCompactAndDoesNotRepeatTheScopeText`: ≤2 lines, scope text not repeated, count present).
+
+**Selected chip.** New `drawable/catalog_chip_background.xml` adds a `state_selected` item (red fill, white 2 dp stroke) alongside focused/pressed/default, and `chip()` now uses it, so the active source is visible instead of only being marked in code.
+
+**Television.** New `layout-television/activity_source_search.xml`: 24 dp padding, 28 sp heading, 56 dp minimum targets, 16 sp secondary text — same ids, so behaviour is unchanged. The screen also stopped hijacking focus on entry: the query field is only auto-focused on a touch device, and the activity declares `windowSoftInputMode="stateAlwaysHidden|adjustPan"`, so the soft keyboard no longer covers the results on a TV before anything is typed.
+
+**Device evidence (TV emulator, debug build):** before `app/build/dev-c2-search.png` — keyboard covering half the screen, four-line status with `0 kaynak yüklenemedi`. After `app/build/dev-c2-search2.png` — no keyboard, single scope line, chips under the query with the selected `Tümü (7)` rendered in red, two-line status, five cards per row with visible titles. Dumps: `app/build/dev-c2-search2.xml`.
+
+**Verification:** `SourceSearchActivityTest` **21/21** (one new status-shape test). Full suite and device acceptance were not repeated — the change is layout/strings plus one focus rule, and the user forbids redundant gates.
+
+**NOT RUN:** phone/tablet layout of the new order; TalkBack reading of the two-line status; D-pad traversal of query → chips → grid on a real remote; behaviour with a very long chip row (overflow scrolling) on a narrow screen.
 ## SEARCH-CATALOGUE-002 — catalogue rows obey the same view rules (2026-11-04)
 
 Analyst review of the newest feature found four places where catalogue rows bypassed the rules local rows already follow; this closes them. `SourceSearchActivity.render()` now:

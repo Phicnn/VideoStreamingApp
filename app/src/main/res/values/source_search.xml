@@ -2,8 +2,8 @@
     <string name="source_search_title">Kaynaklarda ara</string>
     <string name="source_search_hint">İçerik adı</string>
     <string name="source_search_clear">Temizle</string>
-    <string name="source_search_scope">Yazarken bu ekrana yüklenmiş ve doğrulanmış içerikler süzülür. “Katalogda ara” kaynakların kendi kataloğunda başlık arar; yalnız doğrulanmış sonuçlar gösterilir. İnternet genelinde arama yapılmaz.</string>
-    <string name="source_search_count">%1$d eşleşme · %2$d doğrulanmış içerik</string>
+    <string name="source_search_scope">Etkin kaynaklarda ara · katalog için “Katalogda ara”</string>
+    <string name="source_search_count">%1$d eşleşme</string>
     <string name="source_search_loading">%1$d kaynak yükleniyor veya doğrulanıyor…</string>
     <string name="source_search_partial">%1$d kaynak kısmen doğrulandı. Diğer içerikler kapsam dışında.</string>
     <string name="source_search_errors">%1$d kaynak yüklenemedi · %2$d içerik doğrulanamadı</string>
@@ -13,8 +13,11 @@
     <string name="source_search_filter_selected">%1$s, seçili</string>
     <string name="source_search_catalogue_action">Katalogda ara</string>
     <string name="source_search_catalogue_busy">Katalog taranıyor…</string>
-    <string name="source_search_catalogue_count">Katalogda %1$d doğrulanmış sonuç</string>
+    <string name="source_search_catalogue_count">Katalogda %1$d/%2$d aday doğrulandı</string>
     <string name="source_search_catalogue_none">Katalogda eşleşme bulunamadı.</string>
     <string name="source_search_catalogue_errors">%1$d kaynakta katalog araması başarısız.</string>
     <string name="source_search_catalogue_scope">Katalog araması kaynakların tamamında başlık arar; yalnız doğrulanmış sonuçlar gösterilir.</string>
+    <string name="source_search_load_errors">%1$d kaynak yüklenemedi.</string>
+    <string name="source_search_verify_failures">%1$d içerik doğrulanamadı.</string>    <string name="source_search_catalogue_truncated">İlk %1$d aday arandı.</string>
+    <string name="source_search_catalogue_more">Daha fazla sonuç</string>
 </resources>
