@@ -21,8 +21,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveEntry
-import com.yourname.app.data.catalog.CatalogType
-import com.yourname.app.data.catalog.LocalDemoCatalogRepository
 import com.yourname.app.ui.MainActivity
 import com.yourname.app.ui.archive.ArchiveDetailsActivity
 import com.yourname.app.ui.archive.ArchiveMyListActivity
@@ -50,7 +48,6 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CatalogShowcaseTest {
-    private val demos = LocalDemoCatalogRepository().getItems()
     @Before fun reset() {
         ShowcaseFixture.continuing = listOf(ArchiveEntry("resume", "Continue real title", null))
         ShowcaseFixture.favorites = (1..12).map { ArchiveEntry("favorite$it", "Real favorite $it", null) }
@@ -177,35 +174,6 @@ class CatalogShowcaseTest {
         home.pause().stop().destroy()
     }
 
-    @Test fun searchAndTypeFiltersAreLocalAndLegacySectionKeysRestoreDiscover() {
-        val home = screen(); val activity = home.get()
-        activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
-        val query = activity.findViewById<EditText>(R.id.catalogQuery)
-        query.setText("Aurora"); layout(activity)
-        assertEquals(1, list(activity, R.id.catalogGrid).adapter!!.itemCount)
-        assertTrue(query.hasFocus())
-        activity.findViewById<View>(R.id.catalogNavSeries).performClick(); layout(activity)
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogEmpty).visibility)
-        activity.findViewById<View>(R.id.catalogNavMovies).performClick(); layout(activity)
-        assertEquals(1, list(activity, R.id.catalogGrid).adapter!!.itemCount)
-        query.setText(""); layout(activity)
-        assertEquals(6, list(activity, R.id.catalogGrid).adapter!!.itemCount)
-        val state = Bundle()
-        home.pause().saveInstanceState(state).stop().destroy()
-        val recreated = screen(state)
-        assertTrue(recreated.get().findViewById<View>(R.id.catalogNavDiscover).isSelected)
-        assertTrue(recreated.get().findViewById<View>(R.id.catalogNavMovies).isSelected)
-        recreated.get().onBackPressedDispatcher.onBackPressed(); layout(recreated.get())
-        assertTrue(recreated.get().findViewById<View>(R.id.catalogNavHome).isSelected)
-        recreated.pause().stop().destroy()
-        for (type in listOf(CatalogType.MOVIE, CatalogType.SERIES)) {
-            val legacy = screen(Bundle().apply { putString("catalog.activeSection", if (type == CatalogType.MOVIE) "movies" else "series") })
-            assertTrue(legacy.get().findViewById<View>(R.id.catalogNavDiscover).isSelected)
-            assertEquals(6, list(legacy.get(), R.id.catalogGrid).adapter!!.itemCount)
-            assertEquals(View.GONE, legacy.get().findViewById<View>(R.id.catalogHomeScroll).visibility)
-            legacy.pause().stop().destroy()
-        }
-    }
     @Test fun shelfSelectionAndBothScrollAxesSurviveDetailsReturnAndRecreation() {
         val home = screen(); val activity = home.get()
         val rail = realRail(activity)

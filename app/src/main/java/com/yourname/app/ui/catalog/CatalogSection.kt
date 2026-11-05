@@ -1,17 +1,21 @@
 package com.yourname.app.ui.catalog
 
 import android.os.Parcelable
-import com.yourname.app.data.catalog.CatalogItem
-import com.yourname.app.data.catalog.CatalogType
+import com.yourname.app.data.catalog.ContentKind
+import com.yourname.app.data.catalog.HomeSourceItem
 
-internal enum class CatalogSection(val key: String, private val type: CatalogType?) {
+/**
+ * The three content filters plus Home. A section accepts a verified row when it either ignores the kind
+ * (Keşfet) or the row's own identity declares that kind. Nothing is re-classified: no provider can produce
+ * a SERIES today, so Diziler is legitimately empty rather than padded with untyped videos.
+ */
+internal enum class CatalogSection(val key: String, val kind: ContentKind?) {
     HOME("home", null),
     DISCOVER("discover", null),
-    MOVIES("movies", CatalogType.MOVIE),
-    SERIES("series", CatalogType.SERIES);
+    MOVIES("movies", ContentKind.MOVIE),
+    SERIES("series", ContentKind.SERIES);
 
-    fun itemsFrom(catalogue: List<CatalogItem>): List<CatalogItem> =
-        if (type == null) catalogue else catalogue.filter { it.type == type }
+    fun accepts(item: HomeSourceItem): Boolean = kind == null || item.identity.kind == kind
 
     companion object {
         fun fromKey(key: String?): CatalogSection = values().firstOrNull { it.key == key } ?: HOME

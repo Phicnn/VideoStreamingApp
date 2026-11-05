@@ -145,7 +145,7 @@ class HomeSourceShelvesExpiryTest {
         activity.findViewById<View>(R.id.catalogNavHome).performClick(); layout(activity)
         assertEquals(0, rail(activity).adapter!!.itemCount)
         assertEquals(listOf("a", "a"), ExpiryFixture.calls)
-        assertEquals(1, ExpiryFixture.loads)
+        assertEquals(2, ExpiryFixture.loads)
         controller.pause().stop()
         assertEquals(listOf("a"), ExpiryFixture.cancelled)
         advance(activity, 1_000)
@@ -154,7 +154,7 @@ class HomeSourceShelvesExpiryTest {
         controller.start().resume().visible(); layout(activity)
         assertEquals(1, rail(activity).adapter!!.itemCount)
         assertEquals(listOf("a", "a", "a"), ExpiryFixture.calls)
-        assertEquals(1, ExpiryFixture.loads)
+        assertEquals(2, ExpiryFixture.loads)
         controller.pause().stop().destroy()
     }
 

@@ -545,6 +545,27 @@ The first scenario left one question open (QA-027 called it out): was Retry *pro
 **Cleanup.** The crafted source was removed through the product flow (the removal dialog itself confirmed that URL history, Listem and progress are preserved), and the registry is back to the original three sources; the local playlist server was stopped. Evidence: `app/build/dev-f345/` (logcat captures, UIAutomator dumps, `after-retry.png`) and `app/build/apk-check/`.
 
 **Not covered by this round:** `DEADLINE` end and the `verify_timeout` wording on device, TalkBack speech/timing, the >200 shelf branch, rotation/process death during a pass, phone form factor, release build.
+## UNIFIED-CATALOGUE-001 — design + verified-catalogue foundation (2026-11-05)
+
+The user asked to replace the twelve fictional titles behind Keşfet/Filmler/Diziler with real content. An Analyst designed it first; two record corrections and two product decisions came out of it.
+
+**Corrections to the brief.** Filmler and Diziler are **not** rail destinations — they are filter buttons inside the Keşfet panel (`catalog_home_content.xml:48-52`), so the natural shape is one data source with three filters, not three pipelines. And **no provider can produce `ContentKind.SERIES`**: Archive's factory yields MOVIE, Tilvids and M3U/HLS yield UNKNOWN with no `ContentId`. Diziler is therefore legitimately empty.
+
+**Product decisions taken (Analyst recommendation):** Diziler stays **visible but honestly empty** rather than hidden, and Keşfet may show every currently verified playable row regardless of type (allowed by the V3 design's discovery section), instead of hiding unclassified content.
+
+**Design chosen:** one activity-scoped `VerifiedCatalogue` shared by the three filters, reusing Home's window policy (`VERIFY_WINDOW` for Archive/Tilvids, `MAX_SHELF_ITEMS` otherwise), the same probe deadline, and `PlayabilityKey` tokens. The demo path (`LocalDemoCatalogRepository`, `CatalogItem`, `CatalogType`, `CatalogRepository`, `CatalogAdapter`, `CatalogDetailsActivity`) is to be retired because it renders fabricated year/genre/duration/summary. Deferred: Home-seeding, persistence, paging, genre rails, cross-source merging, dead-rail cleanup.
+
+**Implemented so far (foundation only, no UI change yet):** `ui/catalog/VerifiedCatalogue.kt` — loads each enabled source once, takes the Home window, verifies progressively, and keeps only VERIFIED rows with a hashed token; `freshRows()` re-checks freshness at read time so an expired row is dropped instead of staying clickable, and `expiresInMillis()` exposes the nearest TTL for a screen timer. A failing source is skipped without dropping the others.
+
+**Tests:** `VerifiedCatalogueTest` **3/3** — only verified items become rows (and the token is a 64-hex hash), expired evidence is dropped from both `freshRows()` and the retained set, and a failing source does not drop the others while each source is loaded exactly once.
+
+**UI swap completed (2026-11-05).** `CatalogSection` is keyed on `ContentKind` and `renderSection()` reads `sectionCatalogue.freshRows()` (kind gate, Turkish title match), the grid uses `M3uCatalogAdapter` with hashed tokens for selection/focus, `openVerified()` re-checks the registry and freshness before routing to `ArchiveDetailsActivity` (Archive) or the shared player, empty copy is honest (`catalog_no_verified`, `catalog_no_series`), and a handler re-renders at the nearest TTL. The demo path was deleted in the same change: `LocalDemoCatalogRepository`, `CatalogItem`, `CatalogType`, `CatalogRepository`, `CatalogAdapter`, `CatalogDetailsActivity`, `activity_catalog_details.xml`, the manifest entry, `LocalDemoCatalogRepositoryTest` and the demo-bound `CatalogActivitiesTest` (replaced by `CatalogSectionsTest`). Panel copy lost its "demo/kurgusal" wording, and the hermetic fixture moved to `LocalCatalogHomeFixture.kt` with seedable sources/contents.
+
+**Tests:** full suite **52 classes / 474 tests / 0 failures** (`CatalogSectionsTest` 3 new: verified rows + identifier-only intent, honestly empty series, empty home still reaches source management/honest empty; the expiry suite now accounts for the section pass's own load). **Device:** Keşfet 7 verified cards, Filmler 5, Diziler 0 with `Sınıflandırılmış dizi bulunmuyor…`, card tap → `ArchiveDetailsActivity`; screenshots `app/build/dev-kesfet.png`, `dev-diziler.png`, `dev-film-click.png`.
+
+**Next step (deliberately deferred):** rewire `CatalogHomeActivity.renderSection()` to read `VerifiedCatalogue` instead of `catalogue`, route cards through the existing Archive/Tilvids/player actions, add the honest empty states (zero sources, nothing verified, no classified series), delete the demo path together with its tests, and then verify on the TV that Keşfet/Filmler match Home's verified counts while Diziler is honestly empty.
+
+**NOT RUN:** the UI swap itself, device verification of the sections, TalkBack on the new empty states.
 ## HOME-UI-001 (A) and SEARCH-POLISH-001 (C) — 2026-11-05
 
 User asked for three things in order: a Home usability pass, the demo-catalogue replacement, and a small polish package. The first and third landed; the second is **not** a small change and is scoped out honestly (see below).

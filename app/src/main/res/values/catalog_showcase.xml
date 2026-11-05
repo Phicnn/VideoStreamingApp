@@ -1,11 +1,11 @@
 <resources>
     <string name="catalog_nav_discover">Keşfet</string>
     <string name="catalog_nav_sources">Kaynaklar</string>
-    <string name="catalog_home_search">Demo başlıklarda ara</string>
-    <string name="catalog_demo_feature">DEMO SEÇKİSİ</string>
+    <string name="catalog_home_search">Başlıklarda ara</string>
+    <string name="catalog_demo_feature">DOĞRULANMIŞ İÇERİK</string>
     <string name="catalog_feature_details">Ayrıntılar</string>
-    <string name="catalog_demo_movies">Örnek filmler</string>
-    <string name="catalog_demo_series">Örnek diziler</string>
+    <string name="catalog_demo_movies">Filmler</string>
+    <string name="catalog_demo_series">Diziler</string>
     <string name="catalog_demo_all">Tümü</string>
     <string name="catalog_my_list_view_all">Tümünü gör</string>
     <string name="catalog_home_favorites_empty">Listem boş. Archive ayrıntılarından video ekleyebilirsiniz.</string>

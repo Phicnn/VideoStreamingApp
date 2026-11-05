@@ -10,7 +10,7 @@
     <string name="catalog_nav_search">Ara</string>
     <string name="catalog_empty_movies">Bu bölümde henüz film yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
     <string name="catalog_empty_series">Bu bölümde henüz dizi yok. Diğer bölümlere veya URL ile oynatma ekranına geçebilirsiniz.</string>
-    <string name="catalog_demo_notice">Çevrimdışı demo • Kurgusal film ve diziler</string>
+    <string name="catalog_demo_notice">Yalnızca oynatılabilirliği doğrulanmış içerikler</string>
     <string name="catalog_legacy">URL ile oynat</string>
     <string name="catalog_archive_add">Archive ekle</string>
     <string name="catalog_archive_open">Archive aç</string>
@@ -32,5 +32,7 @@
     </plurals>
     <string name="catalog_back">Geri</string>
     <string name="catalog_unavailable">Bu içerik bulunamadı. Kataloğa dönmek için Geri düğmesini kullanın.</string>
-    <string name="catalog_detail_notice">Demo içerik bilgisi. Bu katalogda oynatma kaynağı bulunmaz.</string>
+    <string name="catalog_detail_notice">Bu içerik artık akış kaynağından açılır.</string>
+    <string name="catalog_no_verified">Henüz doğrulanmış oynatılabilir içerik yok.</string>
+    <string name="catalog_no_series">Sınıflandırılmış dizi bulunmuyor; kaynakların hiçbiri bölüm/seri bilgisi vermiyor.</string>
 </resources>

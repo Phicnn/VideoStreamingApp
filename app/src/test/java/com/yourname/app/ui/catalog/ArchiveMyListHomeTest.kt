@@ -35,6 +35,15 @@ class ArchiveMyListHomeTest {
     fun expandedTvNavigationOpensListOnceAndRestoresItsFocus() = verifyNavigation()
 
     @Test fun listNavigationPreservesGridOffsetAndSurvivesRecreation() {
+        // The grid is backed by verified source content now, so seed enough rows to scroll past.
+        LocalCatalogHomeFixture.sources = listOf(
+            com.yourname.app.data.catalog.HomeSource("archive", "https://archive.org/details/feature_films",
+                com.yourname.app.data.catalog.HomeProvider.ARCHIVE))
+        LocalCatalogHomeFixture.contents = (0 until 12).map { index ->
+            com.yourname.app.data.catalog.HomeSourceItem(
+                "film$index", "Film $index", null, null,
+                com.yourname.app.data.catalog.SourceContentIdentity.archiveFeatureFilm("film$index")!!)
+        }
         val home = Robolectric.buildActivity(LocalCatalogHomeFixture::class.java).setup().visible()
         val activity = home.get()
         layout(activity)

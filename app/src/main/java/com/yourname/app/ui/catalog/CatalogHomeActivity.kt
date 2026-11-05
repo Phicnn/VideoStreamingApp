@@ -23,13 +23,12 @@ import com.yourname.app.R
 import com.yourname.app.data.catalog.SourceRegistryStore
 import com.yourname.app.data.catalog.HomeProvider
 import com.yourname.app.ui.SourceManagementActivity
+import com.yourname.app.ui.M3uCatalogAdapter
+import com.yourname.app.data.archive.M3uCatalogItem
+import kotlinx.coroutines.launch
 import com.yourname.app.data.archive.ArchiveEntry
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveThumbnailLoader
-import com.yourname.app.data.catalog.CatalogRepository
-import com.yourname.app.data.catalog.CatalogItem
-import com.yourname.app.data.catalog.CatalogType
-import com.yourname.app.data.catalog.LocalDemoCatalogRepository
 import com.yourname.app.databinding.ActivityCatalogHomeBinding
 import com.yourname.app.databinding.CatalogHomeContentBinding
 import com.yourname.app.ui.MainActivity
@@ -51,7 +50,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCatalogHomeBinding
     private lateinit var content: CatalogHomeContentBinding
     private lateinit var grid: GridLayoutManager
-    private lateinit var catalogue: List<CatalogItem>
+    private val sectionCoordinator by lazy { createPlayabilityCoordinator() }
+    private val sectionCatalogue by lazy {
+        VerifiedCatalogue(
+            sources = { runCatching { readHomeSources() }.getOrDefault(emptyList()) },
+            load = { source -> loadHomeSource(source) },
+            coordinator = sectionCoordinator,
+        )
+    }
+    private var sectionRows = emptyList<VerifiedCatalogue.Row>()
+    private var sectionJob: kotlinx.coroutines.Job? = null
+    private val sectionExpiry = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var navigation: Map<CatalogSection, Button>
     private lateinit var categoryBack: OnBackPressedCallback
     private val sourceRegistry by lazy { createRegistryStore() }
@@ -106,7 +115,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return thumbnailLoader.loadUrl(url, sameOriginOnly = tilvids)
     }
 
-    protected open fun createRepository(): CatalogRepository = LocalDemoCatalogRepository()
     protected open suspend fun loadContinueItems(): List<ArchiveEntry> = ArchiveProgressStore.get(this).continuing()
     protected open fun hideContinueItem(identifier: String): Deferred<Result<Unit>> = ArchiveProgressStore.get(this).hide(identifier)
     protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
@@ -121,7 +129,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
         ViewCompat.setAccessibilityHeading(content.catalogHeading, true)
-        catalogue = createRepository().getItems()
         restoreSections(savedInstanceState)
         continueLaunchInProgress = savedInstanceState?.getBoolean(CONTINUE_LAUNCH, false) ?: false
         myListLaunchInProgress = savedInstanceState?.getBoolean(MY_LIST_LAUNCH, false) ?: false
@@ -319,12 +326,26 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun openDemo(item: CatalogItem, target: String) {
+    /** Routes a verified row the way Home does, after re-checking the registry and the evidence TTL. */
+    private fun openVerified(row: VerifiedCatalogue.Row, target: String) {
         if (demoLaunchInProgress || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        val fresh = runCatching { row.source in readHomeSources() }.getOrDefault(false) &&
+            row.item in sectionCoordinator.freshness(row.source, listOf(row.item), listOf(row.item)).items
+        if (!fresh) { renderSection(); return }
         captureSectionState()
         sectionStates.getValue(activeSection).focusTarget = target
         demoLaunchInProgress = true
-        startActivity(CatalogDetailsActivity.intent(this, item.id))
+        when {
+            row.source.provider == HomeProvider.ARCHIVE -> {
+                val identifier = row.item.identity.legacyArchiveAlias
+                    ?.let { com.yourname.app.data.catalog.ContentId.fromLegacyArchiveAlias(it) }?.archiveIdentifier
+                if (identifier == null) { demoLaunchInProgress = false; renderSection(); return }
+                startActivity(com.yourname.app.ui.archive.ArchiveDetailsActivity.intent(this, identifier))
+            }
+            row.item.playbackUrl != null -> startActivity(
+                com.yourname.app.ui.archive.ArchivePlayerActivity.streamIntent(this, row.item.playbackUrl!!, row.item.title)!!)
+            else -> { demoLaunchInProgress = false; renderSection() }
+        }
     }
 
     private fun refreshHomeFavorites() {
@@ -380,8 +401,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         if (target.startsWith("real:")) { sourceShelves.requestFocus(target); homeFocusPending = false; return }
         val (rail, prefix, ids) = when {
-            target.startsWith(MOVIE_FOCUS) -> Triple(content.catalogMovieRail, MOVIE_FOCUS, catalogue.filter { it.type == CatalogType.MOVIE }.map { it.id })
-            target.startsWith(SERIES_FOCUS) -> Triple(content.catalogSeriesRail, SERIES_FOCUS, catalogue.filter { it.type == CatalogType.SERIES }.map { it.id })
+            target.startsWith(MOVIE_FOCUS) -> Triple(content.catalogMovieRail, MOVIE_FOCUS, sectionRows.map { it.token })
+            target.startsWith(SERIES_FOCUS) -> Triple(content.catalogSeriesRail, SERIES_FOCUS, sectionRows.map { it.token })
             target.startsWith(FAVORITES_FOCUS) -> Triple(content.catalogFavoritesRail, FAVORITES_FOCUS, favoritesItems.map { it.identifier })
             else -> return
         }
@@ -681,6 +702,19 @@ open class CatalogHomeActivity : AppCompatActivity() {
         renderSection()
     }
 
+    /** Honest empty copy per section: no sources, no verified rows yet, or genuinely no classified series. */
+    private fun sectionEmptyText(section: CatalogSection, rows: List<VerifiedCatalogue.Row>): String = when {
+        rows.isNotEmpty() -> ""
+        runCatching { readHomeSources() }.getOrDefault(emptyList()).isEmpty() -> getString(R.string.home_sources_empty)
+        section == CatalogSection.SERIES -> getString(R.string.catalog_no_series)
+        else -> getString(R.string.catalog_no_verified)
+    }
+    /** Re-renders when the nearest verified row expires, so an expired card never stays clickable. */
+    private fun scheduleSectionExpiry() {
+        sectionExpiry.removeCallbacksAndMessages(null)
+        val remaining = sectionCatalogue.expiresInMillis() ?: return
+        sectionExpiry.postDelayed({ if (activeSection != CatalogSection.HOME) renderSection() }, remaining + 250)
+    }
     private fun renderSection() {
         val section = activeSection
         val generation = ++renderGeneration
@@ -695,35 +729,52 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogContinueSection.visibility = if (section == CatalogSection.HOME && continueItems.isNotEmpty()) View.VISIBLE else View.GONE
         content.catalogContinueRetry.visibility = if (section == CatalogSection.HOME && continueError) View.VISIBLE else View.GONE
         updateContinueImages()
-        val items = section.itemsFrom(catalogue).filter { home || searchQuery.isBlank() || it.title.contains(searchQuery.trim(), ignoreCase = true) }
-        val selectedPosition = items.indexOfFirst { it.id == state.selectedId }.takeIf { it >= 0 } ?: 0
-        state.selectedId = items.getOrNull(selectedPosition)?.id
+        val rows = if (home) emptyList() else sectionCatalogue.freshRows()
+            .filter { section.accepts(it.item) }
+            .filter { searchQuery.isBlank() || SourceSearchActivity.matchesTitle(it.item.title, searchQuery) }
+        sectionRows = rows
+        val selectedPosition = rows.indexOfFirst { it.token == state.selectedId }.takeIf { it >= 0 } ?: 0
+        state.selectedId = rows.getOrNull(selectedPosition)?.token
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
         binding.catalogNavDiscover.isSelected = !home
         content.catalogFilterAll.isSelected = section == CatalogSection.DISCOVER
         content.catalogHeading.setText(section.titleResource())
-        content.catalogEmpty.setText(section.emptyResource())
+        content.catalogEmpty.setText(sectionEmptyText(section, rows))
         categoryBack.isEnabled = section != CatalogSection.HOME
-        content.catalogGrid.adapter = CatalogAdapter(items, { item ->
-            if (activeSection == section && renderGeneration == generation) state.selectedId = item.id
-        }) { item ->
-            if (activeSection == section && renderGeneration == generation) {
-                state.selectedId = item.id
-                captureSectionState()
-                state.focusTarget = GRID_FOCUS
-                openDemo(item, GRID_FOCUS)
+        content.catalogGrid.adapter = M3uCatalogAdapter(
+            rows.map { M3uCatalogItem(it.item.title + "\n" + it.source.label, it.item.playbackUrl.orEmpty(), it.item.poster) },
+            lifecycleScope,
+            { url -> loadHomeSourceThumbnail(url, false) },
+            { index -> if (activeSection == section && renderGeneration == generation) state.selectedId = rows.getOrNull(index)?.token },
+            { index ->
+                if (activeSection == section && renderGeneration == generation) {
+                    rows.getOrNull(index)?.let { row ->
+                        state.selectedId = row.token
+                        captureSectionState()
+                        state.focusTarget = GRID_FOCUS
+                        openVerified(row, GRID_FOCUS)
+                    }
+                }
+            },
+            itemWidthDp = 150, imageHeightDp = 92,
+        )
+        content.catalogEmpty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        content.catalogGrid.visibility = if (home || rows.isEmpty()) View.GONE else View.VISIBLE
+        if (!home && sectionCatalogue.all().isEmpty() && sectionJob?.isActive != true) {
+            sectionJob = lifecycleScope.launch {
+                sectionCatalogue.refresh()
+                if (activeSection != CatalogSection.HOME) renderSection()
             }
         }
-        content.catalogEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogGrid.visibility = if (home || items.isEmpty()) View.GONE else View.VISIBLE
+        scheduleSectionExpiry()
         if (!home && state.widthDp == resources.configuration.screenWidthDp && state.columns == grid.spanCount && state.layoutState != null) {
             grid.onRestoreInstanceState(state.layoutState)
-        } else if (!home && items.isNotEmpty()) {
+        } else if (!home && rows.isNotEmpty()) {
             grid.scrollToPositionWithOffset(selectedPosition, 0)
         }
         val focusTarget = state.focusTarget
-        if (home || items.isEmpty() || focusTarget != GRID_FOCUS) {
-            restoreFocus(focusTarget, selectedPosition, items.isEmpty())
+        if (home || rows.isEmpty() || focusTarget != GRID_FOCUS) {
+            restoreFocus(focusTarget, selectedPosition, rows.isEmpty())
         }
         // Run after child layout and framework hierarchy restoration; obsolete renders cannot steal focus.
         binding.root.doOnNextLayout {
@@ -731,7 +782,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 layoutReady = true
                 if (home) content.catalogHomeScroll.scrollTo(0, homeScrollPosition)
                 // A header/card activation after scheduling owns the latest logical focus target.
-                restoreFocus(state.focusTarget, selectedPosition, items.isEmpty())
+                restoreFocus(state.focusTarget, selectedPosition, rows.isEmpty())
             }
         }
         binding.root.requestLayout()
@@ -819,8 +870,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         val home = sectionStates.getValue(CatalogSection.HOME)
         if (home.focusTarget == GRID_FOCUS) {
-            val selected = catalogue.firstOrNull { it.id == home.selectedId }
-            home.focusTarget = selected?.let { (if (it.type == CatalogType.MOVIE) MOVIE_FOCUS else SERIES_FOCUS) + it.id } ?: FEATURE_FOCUS
+          // Home no longer renders a demo grid, so a restored grid target falls back to the feature card.
+          home.focusTarget = FEATURE_FOCUS
         }
     }
 
