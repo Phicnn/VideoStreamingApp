@@ -758,6 +758,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             },
             itemWidthDp = 150, imageHeightDp = 92,
         )
+        // Artwork loading is off by default (Home enables it explicitly); enable it for the visible grid.
+        (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(!home)
         content.catalogEmpty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         content.catalogGrid.visibility = if (home || rows.isEmpty()) View.GONE else View.VISIBLE
         if (!home && sectionCatalogue.all().isEmpty() && sectionJob?.isActive != true) {
@@ -902,6 +904,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(false)
         sourceShelves.stop()
         continueImagesActive = false
         updateContinueImages()
