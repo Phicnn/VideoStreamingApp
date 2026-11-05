@@ -545,6 +545,17 @@ The first scenario left one question open (QA-027 called it out): was Retry *pro
 **Cleanup.** The crafted source was removed through the product flow (the removal dialog itself confirmed that URL history, Listem and progress are preserved), and the registry is back to the original three sources; the local playlist server was stopped. Evidence: `app/build/dev-f345/` (logcat captures, UIAutomator dumps, `after-retry.png`) and `app/build/apk-check/`.
 
 **Not covered by this round:** `DEADLINE` end and the `verify_timeout` wording on device, TalkBack speech/timing, the >200 shelf branch, rotation/process death during a pass, phone form factor, release build.
+## C7-lite device round (2026-11-05) — phone layout, TV focus, and the remaining gap
+
+Analyst recommended spending the device round on three checks instead of the whole NOT-RUN list.
+
+**1. Phone layout — PASS.** APK installed on `Pixel_8a_API_35` (1080×2400) and launched. The bottom navigation has five destinations (Ana Sayfa · Keşfet · Listem · Kaynaklar · Ara), and the new search destination is there. Keşfet renders its header, search field, three filters and the **honest empty state** (`İçerik için kaynak yönetiminden adresi analiz edip onaylayın.`) because the phone has no registered sources. **Fixed during the check:** the `Kaynaklar` label wrapped onto two lines ("Kaynakl/ar"); the phone navigation buttons now use `maxLines=1`, `ellipsize=end` and 10 sp, and all five labels fit on one line (`app/build/dev-phone-nav.png`, before: `dev-phone-home.png`).
+
+**2. TV focus order — PARTIAL (finding).** After opening Keşfet from the rail with the remote, focus lands on the panel's **Geri** button, and the first DPAD_DOWN moves to a non-grid control (`Devam et`) before it reaches the filters or cards. A second DOWN/RIGHT sequence does reach `Tümü` and the grid, so nothing is trapped, but the first landing point is wrong for a section that exists to show content. **F-KESFET-FOCUS (LOW)** is filed: when a section is entered, focus should go to its first card (or the filter row when the grid is empty), not to Back. Not fixed in this round — it is a focus-policy change and deserves its own pass rather than a rushed edit.
+
+**3. Second Retry on device — NOT RUN.** The crafted six-dead/one-good scenario needs the local playlist server and a fresh registration; the unit tests already pin the continuation state machine, so this stays an unspent device check rather than a claimed pass.
+
+**Not verified at all:** TalkBack on the new sections, rotation/process death while a section is open, Tilvids catalogue search on a device, and content-filled section layout on a phone (the phone had no sources).
 ## UNIFIED-CATALOGUE-001 — design + verified-catalogue foundation (2026-11-05)
 
 The user asked to replace the twelve fictional titles behind Keşfet/Filmler/Diziler with real content. An Analyst designed it first; two record corrections and two product decisions came out of it.
