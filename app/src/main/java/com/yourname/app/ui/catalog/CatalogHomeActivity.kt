@@ -805,9 +805,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
             target == SOURCE_FOCUS -> if (activeSection == CatalogSection.HOME) content.catalogArchive.requestFocus() else binding.catalogNavSources.requestFocus()
             target == "source-management" -> if (!content.catalogManageSource.isInTouchMode) content.catalogManageSource.requestFocus()
-            target == LEGACY_FOCUS || empty -> if (activeSection == CatalogSection.HOME) content.catalogLegacy.requestFocus() else binding.catalogNavSources.requestFocus()
+            // An empty section explains itself through its filters, so land there instead of on a nav rail.\n            target == LEGACY_FOCUS || empty -> if (activeSection == CatalogSection.HOME) content.catalogLegacy.requestFocus() else content.catalogFilterAll.requestFocus()
             activeSection == CatalogSection.HOME -> { homeFocusPending = true; tryRestoreHomeFocus() }
-            else -> grid.findViewByPosition(selectedPosition)?.requestFocus()
+            // Land on a card when one is laid out; otherwise hold focus in the section (filter row) instead of
+            // letting it fall through to the frame's Back button until the grid lays out.
+            else -> (grid.findViewByPosition(selectedPosition) ?: grid.findViewByPosition(0))?.requestFocus()
+                ?: content.catalogFilterAll.requestFocus()
         }
     }
 

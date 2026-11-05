@@ -58,6 +58,22 @@ class CatalogSectionsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Test fun enteringASectionLandsFocusOnACardInsteadOfTheBackButton() {
+        val home = Robolectric.buildActivity(SectionFixture::class.java).setup().visible()
+        layout(home.get())
+        home.get().findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(home.get())
+        val card = grid(home.get()).findViewHolderForAdapterPosition(0)!!.itemView
+        assertTrue(card.hasFocus())
+        home.pause().stop().destroy()
+    }
+
+    @Test fun enteringAnEmptySectionLandsFocusOnItsFilters() {
+        val home = Robolectric.buildActivity(SectionFixture::class.java).setup().visible()
+        layout(home.get())
+        home.get().findViewById<View>(R.id.catalogNavSeries).performClick(); layout(home.get())
+        assertTrue(home.get().findViewById<View>(R.id.catalogFilterAll).hasFocus())
+        home.pause().stop().destroy()
+    }
     @Test fun verifiedArchiveSectionShowsItemsAndOpensDetailsWithOnlyTheIdentifier() {
         val home = Robolectric.buildActivity(SectionFixture::class.java).setup().visible()
         layout(home.get())
