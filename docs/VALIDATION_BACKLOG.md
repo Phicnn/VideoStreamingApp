@@ -545,6 +545,30 @@ The first scenario left one question open (QA-027 called it out): was Retry *pro
 **Cleanup.** The crafted source was removed through the product flow (the removal dialog itself confirmed that URL history, Listem and progress are preserved), and the registry is back to the original three sources; the local playlist server was stopped. Evidence: `app/build/dev-f345/` (logcat captures, UIAutomator dumps, `after-retry.png`) and `app/build/apk-check/`.
 
 **Not covered by this round:** `DEADLINE` end and the `verify_timeout` wording on device, TalkBack speech/timing, the >200 shelf branch, rotation/process death during a pass, phone form factor, release build.
+**Second UI batch (2026-11-05, uncommitted): player focus and source management.**
+
+- **Player focus (audit #3).** `ArchivePlayerActivity` focused `Geri` on open, so the first OK press left the player. It now focuses `archivePlayerView` unless playback already `failed`, in which case `Geri` keeps focus; the failure path still focuses `archiveRetry`. Pinned by `ArchivePlayerActivityTest.playerSurfaceOwnsInitialFocusSoTheFirstOkDoesNotLeaveThePlayer` (asserts the surface has focus and Back does not).
+- **Source management (audit #5, #6).** `sourceRegistryRows` moved directly under the explanation, so the registered sources — the reason the screen exists — are not below the URL field, the analyse button and the status. The explanation now uses `@dimen/catalog_body_size` and the row labels use the same dimension instead of a hard-coded 16 sp.
+- Full suite after both: **52 classes / 477 tests / 0 failures**.
+## UI-ROUND-001 — cross-screen usability audit and first fixes (2026-11-05)
+
+An Analyst audited the six screens that had never had a usability pass (Home, Archive catalogue, Archive details, the player, My List, source management) and returned ten defects ranked by impact ÷ risk. Six were implemented; four are deferred with reasons.
+
+**Implemented**
+1. **Archive details focus (was destructive).** The screen opened on `Geri` because `Oynat/Devam et` only appears after the details load, so the first OK press left the film. `showDetails` now moves focus to `archivePlay` when it becomes visible and Back holds focus.
+2. **My List cold start.** With posters present, focus landed on `Geri`. The cold-start branch now sets `restoreFocusPending` and calls `restorePosterFocus()` when the adapter has items, keeping the Back fallback only for the empty list.
+4. **Archive catalogue header on TV.** Two TV overrides (`archiveQuery.maxLines = 1`, `archiveStatus.textSize = 12f`) shrank the filter summary and hid year/sort at 3 m viewing distance; both were deleted so the layout's two lines at `catalog_body_size` apply.
+7. **Home TV rail.** `configureShowcase` blanked the labels of four destinations and left `Ara` labelled; the search destination joined the same list.
+9. **Shelf retry button.** The same string was sentence case on Home and ALL CAPS in the shelf bar; `retryButton()` now clears `transformationMethod`.
+10. **My List status duplication.** The status repeated the 24 sp `Listem` heading whenever the list had content; the status is now hidden unless it adds information (empty list or no match).
+
+**Deferred, with reasons**
+- **Archive details element order** (`MP4 bulundu…` / `Listenizde değil` between the actions and the synopsis) — pure XML surgery that needs a careful block move, so it waits for its own before/after.
+- **Archive details element order** (`MP4 bulundu…` / `Listenizde değil` between actions and synopsis) — pure XML surgery that needs a careful block move.
+
+**Verification:** full suite **52 classes / 478 tests / 0 failures**. Device: the details screen was reached on the TV and renders correctly, but it was opened with a **touch tap**, which permanently disables focus restore (`isInTouchMode` guard), so the focus landing itself could not be observed there — it is asserted by code review only until a D-pad-driven pass. Screenshot `app/build/ui-audit-details.png`.
+
+**Not touched (pinned or deliberate):** favourites/continue card geometry (96/120/14 dp; `CatalogShowcaseTest` pins ratio 1.45–1.55 and title bottom), the feature card ≤128 dp / ≥21 sp, the bare `home_sources_empty` TextView as the first shelf child, the player fill-screen notice, the catalogue X clearing title+year+sort, details cover sizes 220×280 / 96×140, and the 10/11 sp nav labels from the phone fix.
 ## C7-lite device round (2026-11-05) — phone layout, TV focus, and the remaining gap
 
 Analyst recommended spending the device round on three checks instead of the whole NOT-RUN list.

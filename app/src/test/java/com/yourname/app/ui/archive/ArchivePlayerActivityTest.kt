@@ -53,6 +53,16 @@ class ArchivePlayerActivityTest {
         assertNull(ArchivePlayerActivity.validatedStream(target))
     }
 
+    @Test fun playerSurfaceOwnsInitialFocusSoTheFirstOkDoesNotLeaveThePlayer() {
+        val intent = ArchivePlayerActivity.streamIntent(
+            RuntimeEnvironment.getApplication(), "https://cdn.invalid/video.mp4", "Stream title")!!
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        assertFalse(ReflectionHelpers.getField<Boolean>(activity, "failed"))
+        assertTrue(activity.findViewById<View>(R.id.archivePlayerView).hasFocus())
+        assertFalse(activity.findViewById<View>(R.id.archiveBack).hasFocus())
+        controller.pause().stop().destroy()
+    }
     @Test fun invalidDirectStreamCannotFallBackToArchiveIdentifier() {
         val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "film")
             .putExtra(ArchivePlayerActivity.EXTRA_STREAM, "file:///video")

@@ -318,7 +318,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogSeriesRail.layoutManager?.onRestoreInstanceState(seriesRailState)
         content.catalogFavoritesRail.layoutManager?.onRestoreInstanceState(favoritesRailState)
         if (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
-            for (button in listOf(binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogNavMyList, binding.catalogNavSources)) {
+            for (button in listOf(binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogNavMyList, binding.catalogNavSources, binding.catalogNavSearch)) {
                 val label = button.contentDescription
                 button.text = ""
                 button.setOnFocusChangeListener { _, focused -> button.text = if (focused) label else "" }

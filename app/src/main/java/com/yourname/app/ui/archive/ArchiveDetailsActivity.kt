@@ -197,6 +197,12 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         showSnapshot(ArchiveDetailsSnapshot.from(details))
         val available = details.availability == ArchiveAvailability.AVAILABLE
         binding.archivePlay.visibility = if (available) View.VISIBLE else View.GONE
+        // A remote user must land on the primary action, not on Back. Skip when someone else already owns
+        // focus (touch mode, TalkBack, or a return from the player).
+        val holder = window.decorView.findFocus()
+        if (available && !binding.root.isInTouchMode && (holder == null || holder === binding.archiveBack)) {
+            binding.archivePlay.requestFocus()
+        }
         binding.archivePlay.setText(if (position > 0) R.string.archive_resume else R.string.archive_play)
         binding.archivePlay.isEnabled = available && !launchingPlayer
         binding.archiveStartOver.visibility = if (available && position > 0) View.VISIBLE else View.GONE

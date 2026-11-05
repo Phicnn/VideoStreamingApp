@@ -363,6 +363,10 @@ class ArchiveCatalogFiltersTest {
         assertEquals(R.id.archiveYear, activity.findViewById<TextView>(R.id.archiveYearLabel).labelFor)
         assertEquals(R.id.archiveSort, activity.findViewById<TextView>(R.id.archiveSortLabel).labelFor)
         assertTrue(activity.findViewById<TextView>(R.id.archiveQuery).maxLines in 1..2)
+                
+        // The TV header keeps the layout scale (no 12 sp override) so year and sort stay readable.
+                
+        assertEquals(activity.resources.getDimension(R.dimen.catalog_body_size), activity.findViewById<TextView>(R.id.archiveStatus).textSize, 0.5f)
         listOf(title(activity), year, sort, submit, activity.findViewById<View>(R.id.archiveSearchClear)).forEach {
             assertTrue(it.requestFocus())
             assertTrue(it.hasFocus())

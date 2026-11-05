@@ -749,6 +749,8 @@ internal class HomeSourceShelves(
     }
     private fun retryButton() = Button(activity).apply {
         setText(R.string.archive_retry)
+        // Same string is sentence case elsewhere on Home; keep the shelf button consistent.
+        transformationMethod = null
         minHeight = dp(48)
         backgroundTintList = null
         setBackgroundResource(R.drawable.catalog_card_background)

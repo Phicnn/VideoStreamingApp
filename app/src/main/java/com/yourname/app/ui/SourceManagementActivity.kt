@@ -174,7 +174,7 @@ open class SourceManagementActivity : AppCompatActivity() {
             else dialog.setMessage(getString(R.string.registry_write_error))
         }
     }
-    private fun label(text: String) = TextView(this).apply { this.text = text; setTextColor(getColor(R.color.app_text_secondary)); textSize = 16f }
+    private fun label(text: String) = TextView(this).apply { this.text = text; setTextColor(getColor(R.color.app_text_secondary)); setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.catalog_body_size)) }
     private fun button(text: String, action: String, clicked: () -> Unit) = Button(this).apply {
         this.text = text; tag = action; minHeight = dp(48); minimumWidth = dp(48)
         layoutParams = LinearLayout.LayoutParams(0, -2, 1f)

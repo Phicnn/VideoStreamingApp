@@ -73,6 +73,33 @@ class ArchiveMyListActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun refreshFailureAfterASuccessfulRenderBringsTheExplanationBack() {
+        MyListFixture.readFailure = false
+        MyListFixture.items = (1..3).map { ArchiveEntry("film$it", "Film $it", null) }
+        val controller = screen()
+        val activity = controller.get()
+        assertEquals(3, list(activity).adapter!!.itemCount)
+        // Content hides the status; a failure must bring the explanation back instead of a silent Retry.
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.myListStatus).visibility)
+        MyListFixture.readFailure = true
+        controller.pause().resume(); layout(activity)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.myListStatus).visibility)
+        assertEquals(activity.getString(R.string.archive_my_list_error), status(activity))
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.myListRetry).visibility)
+        controller.pause().stop().destroy()
+        MyListFixture.readFailure = false
+        MyListFixture.items = emptyList()
+    }
+    @Test fun coldStartLandsOnTheFirstPosterInsteadOfBack() {
+        MyListFixture.readFailure = false
+        MyListFixture.items = (1..3).map { ArchiveEntry("film$it", "Film $it", null) }
+        val controller = screen()
+        val activity = controller.get()
+        assertEquals(3, list(activity).adapter!!.itemCount)
+        assertTrue("Cold start must land on the first poster", poster(activity, 0).hasFocus())
+        controller.pause().stop().destroy()
+        MyListFixture.items = emptyList()
+    }
     @Test fun titleMatchingUsesTurkishCasingNormalizedWhitespaceAndLiteralSubstring() {
         val films = listOf(ArchiveEntry("a", "IŞIK", null), ArchiveEntry("b", "İNCİ", null),
             ArchiveEntry("c", "A\t  [.*] film", null), ArchiveEntry("d", "x".repeat(180) + " SON", null))

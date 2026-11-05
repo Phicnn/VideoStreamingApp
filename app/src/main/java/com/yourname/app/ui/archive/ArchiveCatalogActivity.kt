@@ -80,8 +80,6 @@ open class ArchiveCatalogActivity : AppCompatActivity() {
         if (television) {
             val verticalPadding = (8 * resources.displayMetrics.density).toInt()
             binding.root.setPadding(binding.root.paddingLeft, verticalPadding, binding.root.paddingRight, verticalPadding)
-            binding.archiveQuery.maxLines = 1
-            binding.archiveStatus.textSize = 12f
         }
         binding.archiveRetry.setOnClickListener { loadNextPage() }
         binding.archiveSearch.filters = arrayOf(InputFilter.LengthFilter(ArchiveRepository.MAX_TITLE_QUERY_LENGTH))

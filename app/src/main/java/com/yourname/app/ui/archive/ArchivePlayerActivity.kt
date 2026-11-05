@@ -87,7 +87,9 @@ class ArchivePlayerActivity : AppCompatActivity() {
             updateResizeMode()
             binding.archivePlayerView.showController()
         }
-        binding.archiveBack.requestFocus()
+        // The surface is the primary control (play/pause), so a remote's first OK must not leave the player.
+        // On a playback failure the error actions own focus instead.
+        if (failed) binding.archiveBack.requestFocus() else binding.archivePlayerView.requestFocus()
         if (failed) showPlaybackError()
     }
 

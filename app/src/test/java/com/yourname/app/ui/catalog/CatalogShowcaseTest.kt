@@ -88,7 +88,7 @@ class CatalogShowcaseTest {
         val nav = activity.findViewById<LinearLayout>(R.id.catalogNavigation)
         assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
         assertEquals(5, nav.childCount)
-        for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources)) {
+        for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources, R.id.catalogNavSearch)) {
             val button = activity.findViewById<Button>(id)
             assertTrue(button.getGlobalVisibleRect(Rect()))
             assertTrue(button.width >= 48 && button.height >= 48)

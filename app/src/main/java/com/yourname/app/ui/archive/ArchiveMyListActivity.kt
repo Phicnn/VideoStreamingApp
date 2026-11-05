@@ -118,7 +118,13 @@ open class ArchiveMyListActivity : AppCompatActivity() {
         when (focus) {
             "search" -> binding.myListSearch.requestFocus()
             "clear" -> binding.myListSearchClear.requestFocus()
-            else -> binding.myListBack.requestFocus()
+            else -> {
+                // Cold start: the adapter does not exist until the first load, so keep restoration pending and
+                // let restorePosterFocus() decide — it lands on the first poster when items arrive and falls
+                // back to Back when the list is genuinely empty.
+                restoreFocusPending = true
+                restorePosterFocus()
+                }
         }
     }
 
@@ -143,6 +149,7 @@ open class ArchiveMyListActivity : AppCompatActivity() {
         updateImages()
         binding.myListProgress.visibility = View.VISIBLE
         binding.myListRetry.visibility = View.GONE
+        binding.myListStatus.visibility = View.VISIBLE
         binding.myListStatus.setText(R.string.archive_my_list_loading)
         request = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -171,8 +178,15 @@ open class ArchiveMyListActivity : AppCompatActivity() {
         items = saved
         binding.myListProgress.visibility = View.GONE
         binding.myListRetry.visibility = View.GONE
-        binding.myListStatus.setText(if (allItems.isEmpty()) R.string.archive_my_list_empty
-            else if (saved.isEmpty()) R.string.archive_my_list_no_match else R.string.archive_my_list)
+        // The heading already says "Listem"; only show a status when it adds information.
+        val statusRes = when {
+            allItems.isEmpty() -> R.string.archive_my_list_empty
+            saved.isEmpty() -> R.string.archive_my_list_no_match
+            else -> 0
+        }
+        binding.myListStatus.visibility = if (statusRes != 0) View.VISIBLE else View.GONE
+        // Clear the text as well: a GONE view must not keep a stale message for later readers.
+        binding.myListStatus.setText(if (statusRes != 0) getString(statusRes) else "")
         binding.myListItems.visibility = if (saved.isEmpty()) View.GONE else View.VISIBLE
         binding.myListItems.adapter = ArchiveMyListAdapter(saved, lifecycleScope, { loadThumbnail(it) }, { item ->
             if (!restoreFocusPending && item in items) selectedId = item.identifier
@@ -226,6 +240,8 @@ open class ArchiveMyListActivity : AppCompatActivity() {
         busy = false
         (binding.myListItems.adapter as? ArchiveMyListAdapter)?.setBusy(false)
         binding.myListProgress.visibility = View.GONE
+        // renderItems hides the status when content exists; an error must bring the explanation back.
+        binding.myListStatus.visibility = View.VISIBLE
         binding.myListStatus.setText(message)
         binding.myListRetry.visibility = View.VISIBLE
         if (restoreRetryFocus) {

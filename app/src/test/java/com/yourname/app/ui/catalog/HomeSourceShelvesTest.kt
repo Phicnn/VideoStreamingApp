@@ -59,7 +59,10 @@ class HomeSourceShelvesTest {
     private fun status(activity: SourcesFixture) = (shelf(activity).getChildAt(1) as TextView).text.toString()
     private fun countText(activity: SourcesFixture, count: Int) =
         activity.resources.getQuantityString(R.plurals.home_sources_count, count, count)
-    private fun retry(activity: SourcesFixture) = shelf(activity).getChildAt(2) as Button
+    private fun retry(activity: SourcesFixture) = (shelf(activity).getChildAt(2) as Button).also {
+        // The same string is sentence case elsewhere; the shelf must not force capitals.
+        assertNull(it.transformationMethod)
+    }
     private fun click(activity: SourcesFixture) { rail(activity).findViewHolderForAdapterPosition(0)!!.itemView.performClick(); layout(activity) }
 
     @Test fun realTitlesRenderTheNaturalPageAndM3uUsesSharedPlayerOnlyAfterClick() {
