@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Local text protection; the scene outside this information column stays visible. -->
+    <gradient android:angle="0" android:startColor="#44090B10" android:endColor="#A6090B10" />
+</shape>

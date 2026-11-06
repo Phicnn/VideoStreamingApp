@@ -175,7 +175,7 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(2, PlayabilityFixture.loads.size)
         assertEquals((4 until 10).map { "id$it" } + (0 until 4).map { "id$it" }, PlayabilityFixture.calls.drop(4))
         assertEquals(6, rail(activity).adapter!!.itemCount)
-        assertEquals(countText(activity, 6), status(activity))
+        assertEquals(healthText(activity, countText(activity, 6)), status(activity))
         assertEquals(4, summaries(activity).single().count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
         assertEquals(6, summaries(activity).single().count(VerificationMeasurement.Outcome.NEW_VERIFIED))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20)); layout(activity)
@@ -439,7 +439,7 @@ class HomeSourceShelvesPlayabilityTest {
         val controller = screen(); val activity = controller.get()
         assertEquals(4, PlayabilityFixture.calls.size)
         assertEquals(3, rail(activity).adapter!!.itemCount)
-        assertEquals(countText(activity, 3), status(activity))
+        assertEquals(healthText(activity, countText(activity, 3)), status(activity))
         assertEquals(VerificationMeasurement.End.COMPLETED, summaries(activity).single().end)
         assertEquals(View.GONE, retry(activity).visibility)
         rail(activity).findViewHolderForAdapterPosition(0)!!.itemView.performClick(); layout(activity)
@@ -530,7 +530,8 @@ class HomeSourceShelvesPlayabilityTest {
         PlayabilityFixture.loadFailure = IllegalStateException("fixture load failure")
         val screen = screen(); val activity = screen.get()
         val statusView = shelf(activity).getChildAt(1) as TextView
-        assertEquals(activity.getString(R.string.source_results_error), statusView.text.toString())
+        assertEquals(activity.getString(R.string.source_health_operation_failed,
+            activity.getString(R.string.source_health_unknown)), statusView.text.toString())
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, statusView.accessibilityLiveRegion)
         assertFalse(statusView.isFocusable)
         assertEquals(View.VISIBLE, retry(activity).visibility)
@@ -565,7 +566,7 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(1, rail(activity).adapter!!.itemCount)
         assertEquals("Beta", rail(activity).findViewHolderForAdapterPosition(0)!!.itemView
             .findViewById<TextView>(R.id.myListTitle).text)
-        assertEquals(countText(activity, 1), status(activity))
+        assertEquals(healthText(activity, countText(activity, 1)), status(activity))
         // Every card candidate is probed exactly once, including the ones that fail.
         assertEquals(listOf("a", "b", "c"), PlayabilityFixture.calls)
         screen.pause().stop().destroy()
@@ -579,7 +580,7 @@ class HomeSourceShelvesPlayabilityTest {
 
         assertEquals(0, rail(activity).adapter!!.itemCount)
         assertEquals(View.GONE, rail(activity).visibility)
-        assertEquals(activity.getString(R.string.home_sources_none_playable), status(activity))
+        assertEquals(healthText(activity, activity.getString(R.string.home_sources_none_playable)), status(activity))
         assertEquals(View.VISIBLE, retry(activity).visibility)
         val before = PlayabilityFixture.calls.size
         retry(activity).performClick(); layout(activity)
@@ -603,7 +604,7 @@ class HomeSourceShelvesPlayabilityTest {
         PlayabilityFixture.failing = setOf("live")
         screen = screen(); activity = screen.get()
         assertEquals(0, rail(activity).adapter!!.itemCount)
-        assertEquals(activity.getString(R.string.home_sources_none_playable), status(activity))
+        assertEquals(healthText(activity, activity.getString(R.string.home_sources_none_playable)), status(activity))
         assertEquals(View.VISIBLE, retry(activity).visibility)
         screen.pause().stop().destroy()
     }
@@ -661,7 +662,10 @@ class HomeSourceShelvesPlayabilityTest {
         assertEquals(PlayabilityCoordinator.ABORT_AFTER_FAILURES, PlayabilityFixture.calls.size)
         assertEquals(0, rail(activity).adapter!!.itemCount)
         assertEquals(View.GONE, rail(activity).visibility)
-        assertEquals(activity.getString(R.string.home_sources_verify_timeout), status(activity))
+        assertEquals(healthText(activity), status(activity))
+        assertTrue(status(activity).contains("4 içeriğin doğrulaması başarısız"))
+        assertTrue(status(activity).contains("2 içerik henüz kontrol edilmedi"))
+        assertFalse(status(activity).contains(activity.getString(R.string.home_sources_verify_timeout)))
         assertEquals(View.VISIBLE, retry(activity).visibility)
         assertEquals(View.VISIBLE, shelf(activity).getChildAt(4).visibility)
         assertEquals(4, summaries(activity).single().count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
@@ -692,7 +696,7 @@ class HomeSourceShelvesPlayabilityTest {
         val summary = summaries(activity).single()
         assertEquals(1, summary.count(VerificationMeasurement.Outcome.NEW_VERIFIED))
         assertEquals(1, summary.publishedCards)
-        assertEquals(countText(activity, 1), status(activity))
+        assertEquals(healthText(activity, countText(activity, 1)), status(activity))
         screen.pause().stop().destroy()
     }
 
@@ -763,7 +767,7 @@ class HomeSourceShelvesPlayabilityTest {
 
         // Only the first six entries are verified; two fail, so four cards and a count of four.
         assertEquals(4, rail(activity).adapter!!.itemCount)
-        assertEquals(countText(activity, 4), status(activity))
+        assertEquals(healthText(activity, countText(activity, 4)), status(activity))
         assertEquals((1..6).map { "film_$it" }.toSet(), PlayabilityFixture.calls.toSet())
         assertEquals(6, PlayabilityFixture.calls.size)
         assertEquals(listOf("archive"), PlayabilityFixture.loads)
@@ -860,7 +864,7 @@ class HomeSourceShelvesPlayabilityTest {
         PlayabilityFixture.rateLimited = setOf("film_1")
         val screen = screen(); val activity = screen.get()
 
-        assertEquals(activity.getString(R.string.source_rate_limit), status(activity))
+        assertEquals(healthText(activity), status(activity))
         assertEquals(View.VISIBLE, retry(activity).visibility)
         val written = recordTextChanges(shelf(activity).getChildAt(1) as TextView)
         val probes = PlayabilityFixture.calls.size
@@ -869,7 +873,7 @@ class HomeSourceShelvesPlayabilityTest {
         retry(activity).performClick(); layout(activity)
         assertEquals("a Retry inside the cooldown must not probe", probes, PlayabilityFixture.calls.size)
         assertTrue("identical cooldown messages must not rewrite the live status", written.isEmpty())
-        assertEquals(activity.getString(R.string.source_rate_limit), status(activity))
+        assertEquals(healthText(activity), status(activity))
         screen.pause().stop().destroy()
     }
 
@@ -979,6 +983,29 @@ class HomeSourceShelvesPlayabilityTest {
     private fun shelf(activity: PlayabilityFixture, index: Int = 0) =
         activity.findViewById<LinearLayout>(R.id.catalogSourceShelves).getChildAt(index) as LinearLayout
     private fun rail(activity: PlayabilityFixture, index: Int = 0) = shelf(activity, index).getChildAt(3) as RecyclerView
+    @Test fun mixedFailureAndDeadlineKeepCardsAndRetryClearsExplanation() {
+        PlayabilityFixture.sources = listOf(source("one"))
+        PlayabilityFixture.contents = mapOf("one" to listOf(item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")))
+        PlayabilityFixture.failing = setOf("b")
+        PlayabilityFixture.gates["c"] = CompletableDeferred()
+        val controller = screen(); val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(9)); layout(activity)
+        assertEquals(1, rail(activity).adapter!!.itemCount)
+        assertTrue(status(activity).startsWith(countText(activity, 1)))
+        assertTrue(status(activity).contains("1 içeriğin doğrulaması başarısız"))
+        assertTrue(status(activity).contains(activity.getString(R.string.source_health_unavailable)))
+        assertTrue(status(activity).contains(activity.getString(R.string.home_sources_verify_timeout)))
+        assertFalse(status(activity).contains("2 içeriğin doğrulaması başarısız"))
+        PlayabilityFixture.failing = emptySet(); PlayabilityFixture.gates.clear()
+        retry(activity).performClick(); layout(activity)
+        assertEquals(3, rail(activity).adapter!!.itemCount)
+        assertEquals(countText(activity, 3), status(activity))
+        assertEquals(View.GONE, retry(activity).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    private fun healthText(activity: PlayabilityFixture, headline: String? = null): String =
+        (listOfNotNull(headline) + com.yourname.app.ui.SourceHealthText.verification(activity, summaries(activity).single())).joinToString("\n")
     private fun status(activity: PlayabilityFixture) = (shelf(activity).getChildAt(1) as TextView).text.toString()
     private fun countText(activity: PlayabilityFixture, count: Int) =
         activity.resources.getQuantityString(R.plurals.home_sources_count, count, count)

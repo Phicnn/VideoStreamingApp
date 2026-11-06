@@ -1,0 +1,11 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true"><layer-list>
+        <item><shape><solid android:color="#402C1820" /><corners android:radius="6dp" /></shape></item>
+        <item android:width="4dp" android:gravity="start"><shape><solid android:color="@color/app_primary" /><corners android:radius="2dp" /></shape></item>
+    </layer-list></item>
+    <item android:state_focused="true"><layer-list>
+        <item><shape><solid android:color="#70452A34" /><corners android:radius="6dp" /></shape></item>
+        <item android:width="4dp" android:gravity="start"><shape><solid android:color="@color/app_primary" /></shape></item>
+    </layer-list></item>
+    <item><shape><solid android:color="#00000000" /></shape></item>
+</selector>

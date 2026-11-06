@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -35,6 +36,119 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ArchivePlayerActivityTest {
+    @Test fun bottomControlsBelongToNativeBarAndUseRemoteFocusOnTv() {
+        assertNativeBottomControls()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-port-mdpi")
+    fun bottomControlsUseNativeOverflowWithoutCoveringTimeOnNarrowScreen() {
+        assertNativeBottomControls(forceOverflow = true)
+    }
+
+    private fun assertNativeBottomControls(forceOverflow: Boolean = false) {
+        val controller = player(); val activity = controller.get()
+        val surface = activity.findViewById<PlayerView>(R.id.archivePlayerView)
+        if (forceOverflow) {
+            // Reserve a long timestamp/large-text footprint, then let a real width change trigger
+            // Media3's own overflow layout rather than moving any native controls in the test.
+            val time = surface.findViewById<View>(androidx.media3.ui.R.id.exo_time)
+            time.layoutParams = time.layoutParams.apply { width = 220 }
+            val native = surface.findViewById<View>(androidx.media3.ui.R.id.exo_controller)
+            native.layoutParams = native.layoutParams.apply { width = 319 }
+        }
+        surface.showController(); layout(activity)
+        val resize = activity.findViewById<ImageButton>(R.id.archiveResize)
+        val tracks = activity.findViewById<ImageButton>(R.id.archiveTracks)
+        val bottom = surface.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_bottom_bar)
+        val chrome = activity.findViewById<ViewGroup>(R.id.archivePlayerChrome)
+        fun contains(parent: ViewGroup, child: View): Boolean =
+            child.parent == parent || (child.parent as? ViewGroup)?.let { contains(parent, it) } == true
+        assertTrue(contains(bottom, resize)); assertTrue(contains(bottom, tracks))
+        assertFalse(contains(chrome, resize)); assertFalse(contains(chrome, tracks))
+        val extra = surface.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_extra_controls)
+        if (forceOverflow) assertTrue(contains(extra, resize) && contains(extra, tracks))
+        if (contains(extra, resize) || contains(extra, tracks)) {
+            val overflow = surface.findViewById<View>(androidx.media3.ui.R.id.exo_overflow_show)
+            assertTrue(overflow.isShown); overflow.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)); layout(activity)
+        }
+        for (control in listOf(resize, tracks)) {
+            assertTrue(control.isShown)
+            val controlRect = android.graphics.Rect(); val bottomRect = android.graphics.Rect()
+            control.getGlobalVisibleRect(controlRect); bottom.getGlobalVisibleRect(bottomRect)
+            assertTrue(controlRect.width() >= 48 && controlRect.height() >= 48)
+            assertTrue(bottomRect.contains(controlRect))
+            val time = surface.findViewById<View>(androidx.media3.ui.R.id.exo_time)
+            if (time.isShown && time.alpha > 0f) {
+                val timeRect = android.graphics.Rect(); time.getGlobalVisibleRect(timeRect)
+                assertFalse(android.graphics.Rect.intersects(timeRect, controlRect))
+            }
+        }
+        assertEquals(activity.getString(R.string.player_track_options), tracks.contentDescription)
+        tracks.isEnabled = true // Focus-only fixture; does not fabricate player tracks.
+        resize.requestFocus(); key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(tracks.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_LEFT); assertTrue(resize.hasFocus())
+        surface.hideController()
+        assertFalse(resize.isShown); assertFalse(tracks.isShown)
+        surface.showController(); layout(activity)
+        assertTrue(resize.isShown)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun trackPopupSuspendsControllerTimeoutAcrossStagesAndRestoresItOnClose() {
+        val controller = player(); val activity = controller.get()
+        val surface = activity.findViewById<PlayerView>(R.id.archivePlayerView)
+        val controls = ReflectionHelpers.getField<com.yourname.app.player.PlayerTrackControls>(activity, "trackControls")
+        val format = androidx.media3.common.Format.Builder().setSampleMimeType("video/avc").setHeight(720).build()
+        val tracks = androidx.media3.common.Tracks(listOf(androidx.media3.common.Tracks.Group(
+            androidx.media3.common.TrackGroup(format), false, intArrayOf(androidx.media3.common.C.FORMAT_HANDLED), booleanArrayOf(true))))
+        val fake = java.lang.reflect.Proxy.newProxyInstance(androidx.media3.common.Player::class.java.classLoader,
+            arrayOf(androidx.media3.common.Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "isCommandAvailable" -> true
+                "getCurrentTracks" -> tracks
+                "getTrackSelectionParameters" -> androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT
+                "addListener", "removeListener" -> null
+                else -> throw AssertionError("Unexpected player call: " + method.name)
+            }
+        } as androidx.media3.common.Player
+        controls.attach(fake)
+        surface.showController(); layout(activity)
+        surface.controllerShowTimeoutMs = 3200
+        activity.findViewById<View>(R.id.archiveTracks).performClick()
+        val popup = ReflectionHelpers.getField<android.widget.PopupWindow>(controls, "popup")
+        assertTrue(popup.isShowing)
+        assertEquals(0, surface.controllerShowTimeoutMs)
+        assertTrue(surface.isControllerFullyVisible)
+        val rows = (popup.contentView as android.widget.ScrollView).getChildAt(0) as android.widget.LinearLayout
+        rows.getChildAt(0).performClick()
+        assertTrue(popup.isShowing); assertEquals(0, surface.controllerShowTimeoutMs)
+        popup.dismiss() // Native Back returns to categories without resetting the timeout.
+        assertTrue(popup.isShowing); assertEquals(0, surface.controllerShowTimeoutMs)
+        popup.dismiss(); shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(popup.isShowing)
+        assertEquals(3200, surface.controllerShowTimeoutMs)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun sessionTrackChoicesSurviveBackgroundPlayerReleaseWithoutPersistingPreferences() {
+        val intent = ArchivePlayerActivity.streamIntent(RuntimeEnvironment.getApplication(), "https://cdn.invalid/movie.mp4", "Movie")!!
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).setup()
+        val activity = controller.get()
+        val first = ReflectionHelpers.getField<ExoPlayer>(activity, "player")
+        first.trackSelectionParameters = first.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+        controller.pause().stop()
+        assertNull(activity.findViewById<PlayerView>(R.id.archivePlayerView).player)
+        controller.restart().start().resume()
+        val second = ReflectionHelpers.getField<ExoPlayer>(activity, "player")
+        assertNotSame(first, second)
+        assertTrue(androidx.media3.common.C.TRACK_TYPE_TEXT in second.trackSelectionParameters.disabledTrackTypes)
+        assertStoreUnused(activity)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun directStreamFactoryValidatesUrlsAndRejectsAmbiguousArchiveExtras() {
         val context = RuntimeEnvironment.getApplication()
         for (url in listOf("https://cdn.invalid/movie.mp4?sig=one", "http://cdn.invalid/live.m3u8")) {
@@ -126,7 +240,9 @@ class ArchivePlayerActivityTest {
         val state = Bundle().apply { putBoolean("failed", true); putLong("position", 42_000) }
         val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).create(state).start().resume().visible()
         val activity = controller.get(); layout(activity)
-        val resize = activity.findViewById<Button>(R.id.archiveResize)
+        val resize = activity.findViewById<ImageButton>(R.id.archiveResize)
+        val surface = activity.findViewById<PlayerView>(R.id.archivePlayerView)
+        surface.showController(); layout(activity)
         resize.requestFocus(); key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, activity.findViewById<PlayerView>(R.id.archivePlayerView).resizeMode)
         assertTrue(activity.findViewById<View>(R.id.archiveRetry).isShown)
@@ -224,27 +340,26 @@ class ArchivePlayerActivityTest {
         val player = player()
         val activity = player.get()
         val surface = activity.findViewById<PlayerView>(R.id.archivePlayerView)
-        val resize = activity.findViewById<Button>(R.id.archiveResize)
+        val resize = activity.findViewById<ImageButton>(R.id.archiveResize)
         assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FIT, surface.resizeMode)
-        assertEquals(activity.getString(R.string.archive_fill_screen), resize.text.toString())
         assertEquals(activity.getString(R.string.archive_fill_screen_description), resize.contentDescription)
+        surface.showController(); layout(activity)
         resize.requestFocus()
         key(activity, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, surface.resizeMode)
-        assertEquals(activity.getString(R.string.archive_keep_aspect), resize.text.toString())
-        assertEquals(resize.text.toString(), resize.contentDescription)
-        assertTrue(textViews(root(activity)).any { it.text.toString() == activity.getString(R.string.archive_fill_screen_notice) && it.isShown })
+        assertEquals(activity.getString(R.string.archive_keep_aspect), resize.contentDescription.toString())
+        assertFalse(textViews(root(activity)).any { it.text.toString() == activity.getString(R.string.archive_fill_screen_notice) && it.isShown })
         val state = Bundle()
         player.pause().saveInstanceState(state).stop().destroy()
         val recreated = Robolectric.buildActivity(ArchivePlayerActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible()
         layout(recreated.get())
         val restoredSurface = recreated.get().findViewById<PlayerView>(R.id.archivePlayerView)
-        val restoredResize = recreated.get().findViewById<Button>(R.id.archiveResize)
+        val restoredResize = recreated.get().findViewById<ImageButton>(R.id.archiveResize)
         assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, restoredSurface.resizeMode)
-        assertEquals(recreated.get().getString(R.string.archive_keep_aspect), restoredResize.text.toString())
+        assertEquals(recreated.get().getString(R.string.archive_keep_aspect), restoredResize.contentDescription.toString())
         restoredResize.performClick()
         assertEquals(AspectRatioFrameLayout.RESIZE_MODE_FIT, restoredSurface.resizeMode)
-        assertEquals(recreated.get().getString(R.string.archive_fill_screen), restoredResize.text.toString())
+        assertEquals(recreated.get().getString(R.string.archive_fill_screen_description), restoredResize.contentDescription.toString())
         recreated.pause().stop().destroy()
     }
 
@@ -281,15 +396,14 @@ class ArchivePlayerActivityTest {
         val activity = player.get()
         val surface = activity.findViewById<PlayerView>(R.id.archivePlayerView)
         val back = activity.findViewById<Button>(R.id.archiveBack)
-        val resize = activity.findViewById<Button>(R.id.archiveResize)
+        val resize = activity.findViewById<ImageButton>(R.id.archiveResize)
         val retry = activity.findViewById<Button>(R.id.archiveRetry)
         surface.showController()
         surface.hideController()
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archivePlayerChrome).visibility)
         assertTrue(retry.isShown)
         back.requestFocus()
-        key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue(resize.hasFocus())
+        assertFalse(resize.isShown)
         key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(retry.hasFocus())
         // No identifier is supplied: Retry fails local validation before any repository/network work.

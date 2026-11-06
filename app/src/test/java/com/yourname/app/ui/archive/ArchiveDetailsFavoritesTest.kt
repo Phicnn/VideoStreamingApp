@@ -96,6 +96,39 @@ class ArchiveDetailsFavoritesTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun passiveFavoriteStateIsQuietButLoadingWriteConfirmationAndReadErrorRemainVisible() {
+        val read = CompletableDeferred<Boolean>()
+        FavoriteDetailsFixture.pendingRead = read
+        val controller = details()
+        val activity = controller.get()
+        val status = activity.findViewById<TextView>(R.id.archiveFavoriteStatus)
+        assertEquals(View.VISIBLE, status.visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_loading), status.text.toString())
+        read.complete(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, status.visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_not_saved), status.text.toString())
+        val write = CompletableDeferred<Result<Unit>>()
+        FavoriteDetailsFixture.pendingWrite = write
+        activity.findViewById<Button>(R.id.archiveFavorite).performClick()
+        assertEquals(View.VISIBLE, status.visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_loading), status.text.toString())
+        write.complete(Result.success(Unit))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, status.visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_saved), status.text.toString())
+        assertEquals(activity.getString(R.string.archive_favorite_remove), activity.findViewById<Button>(R.id.archiveFavorite).text.toString())
+        FavoriteDetailsFixture.pendingRead = null
+        controller.pause().resume()
+        assertEquals(View.GONE, status.visibility)
+        FavoriteDetailsFixture.readFailure = true
+        controller.pause().resume()
+        assertEquals(View.VISIBLE, status.visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_error), status.text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavoriteRetry).visibility)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun favoriteActionRemainsUsableWhileMetadataIsLoading() {
         FavoriteDetailsFixture.metadataGate = CompletableDeferred()
         val controller = details()
@@ -119,6 +152,7 @@ class ArchiveDetailsFavoritesTest {
         val controller = details()
         val activity = controller.get()
         assertFalse(activity.findViewById<Button>(R.id.archiveFavorite).isEnabled)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavoriteStatus).visibility)
         assertEquals(activity.getString(R.string.archive_favorite_error), activity.findViewById<TextView>(R.id.archiveFavoriteStatus).text.toString())
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavoriteRetry).visibility)
         FavoriteDetailsFixture.readFailure = false
@@ -135,6 +169,8 @@ class ArchiveDetailsFavoritesTest {
         val activity = controller.get()
         activity.findViewById<Button>(R.id.archiveFavorite).performClick()
         assertFalse(FavoriteDetailsFixture.saved)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavoriteStatus).visibility)
+        assertEquals(activity.getString(R.string.archive_favorite_error), activity.findViewById<TextView>(R.id.archiveFavoriteStatus).text.toString())
         assertEquals(activity.getString(R.string.archive_favorite_add), activity.findViewById<Button>(R.id.archiveFavorite).text.toString())
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavoriteRetry).visibility)
         FavoriteDetailsFixture.writeFailure = false
@@ -179,6 +215,7 @@ class ArchiveDetailsFavoritesTest {
 }
 
 class IdentityDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadTmdbDetails(details: ArchiveDetails): com.yourname.app.data.tmdb.TmdbMovie? = null
     override fun createProgressStore()=store
     override suspend fun loadArchiveDetails()=ArchiveDetails(ArchiveEntry("identity-film","Current title",null),null,null,null,emptyList(),ArchiveAvailability.AVAILABLE)
     override suspend fun loadSnapshot():ArchiveDetailsSnapshot?=null
@@ -201,6 +238,7 @@ class IdentityDetailsHistory : HistoryDao {
 }
 
 class FavoriteDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadTmdbDetails(details: ArchiveDetails): com.yourname.app.data.tmdb.TmdbMovie? = null
     override suspend fun loadSnapshot(): com.yourname.app.data.archive.ArchiveDetailsSnapshot? = null
     override suspend fun saveSnapshot(details: ArchiveDetails) = true
     override suspend fun loadCachedCover(id: String): android.graphics.Bitmap? = null

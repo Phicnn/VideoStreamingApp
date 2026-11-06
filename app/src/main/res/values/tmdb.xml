@@ -1,0 +1,9 @@
+<resources>
+    <string name="tmdb_rating">TMDB %1$.1f/10 · %2$d oy</string>
+    <string name="tmdb_cast">Oyuncular: %1$s</string>
+    <string name="tmdb_director">Yönetmen: %1$s</string>
+    <string name="tmdb_credits_heading">Veri kaynakları</string>
+    <string name="tmdb_logo_description">TMDB</string>
+    <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="tmdb_website">https://www.themoviedb.org</string>
+</resources>

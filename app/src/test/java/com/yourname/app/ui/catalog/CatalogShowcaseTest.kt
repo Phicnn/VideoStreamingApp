@@ -87,9 +87,13 @@ class CatalogShowcaseTest {
         val home = screen(); val activity = home.get()
         val nav = activity.findViewById<LinearLayout>(R.id.catalogNavigation)
         assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
-        assertEquals(5, nav.childCount)
+        assertEquals(if (television) 7 else 5, nav.childCount)
         for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources, R.id.catalogNavSearch)) {
             val button = activity.findViewById<Button>(id)
+            if (rail) {
+                assertTrue("Scrollable rail destination must accept focus", button.requestFocus())
+                layout(activity)
+            }
             assertTrue(button.getGlobalVisibleRect(Rect()))
             assertTrue(button.width >= 48 && button.height >= 48)
             assertTrue(button.contentDescription.isNotBlank())
@@ -98,7 +102,7 @@ class CatalogShowcaseTest {
                 assertEquals(button.contentDescription, button.text)
             }
         }
-        if (television) assertEquals(76, nav.width)
+        if (television) assertEquals(176, activity.findViewById<View>(R.id.catalogRail).width)
         val feature = activity.findViewById<View>(R.id.catalogFeature)
         val titleMetrics = activity.findViewById<TextView>(R.id.catalogFeatureTitle)
         val metadataMetrics = activity.findViewById<TextView>(R.id.catalogFeatureMetadata)

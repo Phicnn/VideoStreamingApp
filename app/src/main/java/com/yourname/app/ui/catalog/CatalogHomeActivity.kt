@@ -49,6 +49,7 @@ import kotlin.math.abs
 open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCatalogHomeBinding
     private lateinit var content: CatalogHomeContentBinding
+    private val settingsEntry: View get() = binding.catalogRailSettings ?: content.catalogSettings
     private lateinit var grid: GridLayoutManager
     private val sectionCoordinator by lazy { createPlayabilityCoordinator() }
     private val sectionCatalogue by lazy {
@@ -61,7 +62,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var sectionRows = emptyList<VerifiedCatalogue.Row>()
     private var sectionJob: kotlinx.coroutines.Job? = null
     private val sectionExpiry = android.os.Handler(android.os.Looper.getMainLooper())
-    private lateinit var navigation: Map<CatalogSection, Button>
+    private lateinit var navigation: Map<CatalogSection, View>
     private lateinit var categoryBack: OnBackPressedCallback
     private val sourceRegistry by lazy { createRegistryStore() }
     private val sectionStates = CatalogSection.values().associateWith { CatalogSectionState() }.apply {
@@ -87,6 +88,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var discoverSection = CatalogSection.DISCOVER
     private var searchQuery = ""
     private var searchLaunchInProgress = false
+    private var settingsLaunchInProgress = false
     private var demoLaunchInProgress = false
     private var sourcesLaunchInProgress = false
     private var favoritesItems = emptyList<ArchiveEntry>()
@@ -125,6 +127,18 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding = ActivityCatalogHomeBinding.inflate(layoutInflater)
         content = binding.catalogContent
         setContentView(binding.root)
+        if (binding.catalogRailSettings != null) content.catalogSettings.visibility = View.GONE
+        if (binding.catalogRailMovies != null) {
+            content.catalogBrand.visibility = View.GONE
+            (content.catalogManageSource.parent as android.widget.LinearLayout).gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        }
+        settingsLaunchInProgress = savedInstanceState?.getBoolean("catalog.settingsLaunch", false) ?: false
+        settingsEntry.setOnClickListener {
+            if (!settingsLaunchInProgress) {
+                settingsLaunchInProgress = true
+                startActivity(Intent(this, com.yourname.app.ui.SettingsActivity::class.java))
+            }
+        }
         content.catalogManageSource.setOnClickListener { showSourceManagement() }
         refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
@@ -147,13 +161,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
         navigation = mapOf(
             CatalogSection.HOME to binding.catalogNavHome,
             CatalogSection.DISCOVER to binding.catalogNavDiscover,
-            CatalogSection.MOVIES to content.catalogNavMovies,
-            CatalogSection.SERIES to content.catalogNavSeries
+            CatalogSection.MOVIES to (binding.catalogRailMovies ?: content.catalogNavMovies),
+            CatalogSection.SERIES to (binding.catalogRailSeries ?: content.catalogNavSeries)
         )
         navigation.forEach { (section, button) ->
             button.setOnClickListener { navigateTo(section, button.hasFocus()) }
         }
-        binding.catalogNavDiscover.setOnClickListener { navigateTo(discoverSection, binding.catalogNavDiscover.hasFocus()) }
+        content.catalogNavMovies.setOnClickListener { navigateTo(CatalogSection.MOVIES, true) }
+        content.catalogNavSeries.setOnClickListener { navigateTo(CatalogSection.SERIES, true) }
+        binding.catalogNavDiscover.setOnClickListener { navigateTo(if (binding.catalogRailMovies != null) CatalogSection.DISCOVER else discoverSection, binding.catalogNavDiscover.hasFocus()) }
         content.catalogFilterAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER, true) }
         binding.catalogNavMyList.setOnClickListener { openMyList(MY_LIST_FOCUS) }
         content.catalogFavoritesAll.setOnClickListener { openMyList(FAVORITES_ALL_FOCUS) }
@@ -243,6 +259,32 @@ open class CatalogHomeActivity : AppCompatActivity() {
         refreshHomeFavorites()
         sourceShelves.resume()
         updateContinueImages()
+        if (settingsLaunchInProgress) {
+            settingsLaunchInProgress = false
+            homeFocusPending = false; continueFocusPending = false
+            if (!binding.root.isInTouchMode) settingsEntry.requestFocus()
+        }
+        consumeDestination()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    private fun consumeDestination() {
+        val destination = intent.getStringExtra(DESTINATION) ?: return
+        intent.removeExtra(DESTINATION)
+        when (destination) {
+            "home", "discover", "movies", "series" -> {
+                val section = CatalogSection.fromKey(destination)
+                navigateTo(section, true)
+                navigation[section]?.requestFocus()
+            }
+            "mylist" -> binding.catalogNavMyList.performClick()
+            "sources" -> binding.catalogNavSources.performClick()
+            "search" -> binding.catalogNavSearch.performClick()
+        }
     }
 
     private fun refreshContinueItems() {
@@ -317,13 +359,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogMovieRail.layoutManager?.onRestoreInstanceState(movieRailState)
         content.catalogSeriesRail.layoutManager?.onRestoreInstanceState(seriesRailState)
         content.catalogFavoritesRail.layoutManager?.onRestoreInstanceState(favoritesRailState)
-        if (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
-            for (button in listOf(binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogNavMyList, binding.catalogNavSources, binding.catalogNavSearch)) {
-                val label = button.contentDescription
-                button.text = ""
-                button.setOnFocusChangeListener { _, focused -> button.text = if (focused) label else "" }
-            }
-        }
     }
 
     /** Routes a verified row the way Home does, after re-checking the registry and the evidence TTL. */
@@ -736,8 +771,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val selectedPosition = rows.indexOfFirst { it.token == state.selectedId }.takeIf { it >= 0 } ?: 0
         state.selectedId = rows.getOrNull(selectedPosition)?.token
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
-        binding.catalogNavDiscover.isSelected = !home
+        binding.catalogNavDiscover.isSelected = if (binding.catalogRailMovies != null) section == CatalogSection.DISCOVER else !home
         content.catalogFilterAll.isSelected = section == CatalogSection.DISCOVER
+        content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES
+        content.catalogNavSeries.isSelected = section == CatalogSection.SERIES
         content.catalogHeading.setText(section.titleResource())
         content.catalogEmpty.setText(sectionEmptyText(section, rows))
         categoryBack.isEnabled = section != CatalogSection.HOME
@@ -892,6 +929,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         outState.putParcelable("catalog.favoritesRail", favoritesRailState)
         outState.putBoolean(CONTINUE_LAUNCH, continueLaunchInProgress)
         outState.putBoolean(MY_LIST_LAUNCH, myListLaunchInProgress)
+        outState.putBoolean("catalog.settingsLaunch", settingsLaunchInProgress)
         outState.putBundle(SECTIONS, Bundle().apply {
             sectionStates.forEach { (section, state) ->
                 putBundle(section.key, Bundle().apply {
@@ -932,28 +970,32 @@ open class CatalogHomeActivity : AppCompatActivity() {
         CatalogSection.SERIES -> R.string.catalog_empty_series
     }
 
-    private companion object {
-        const val ACTIVE_SECTION = "catalog.activeSection"
-        const val SECTIONS = "catalog.sections"
-        const val SELECTED_ID = "catalog.selectedId"
-        const val GRID_STATE = "catalog.gridState"
-        const val WIDTH = "catalog.width"
-        const val COLUMNS = "catalog.columns"
-        const val FOCUS_TARGET = "catalog.focusTarget"
-        const val GRID_FOCUS = "grid"
-        const val LEGACY_FOCUS = "legacy"
-        const val SOURCE_FOCUS = "source"
-        const val NAV_FOCUS = "nav:"
-        const val CONTINUE_FOCUS = "continue:"
-        const val CONTINUE_LAUNCH = "catalog.continueLaunch"
-        const val MY_LIST_FOCUS = "myList"
-        const val MY_LIST_LAUNCH = "catalog.myListLaunch"
-        const val FEATURE_FOCUS = "feature"
-        const val MOVIE_FOCUS = "movie:"
-        const val SERIES_FOCUS = "series:"
-        const val FAVORITES_FOCUS = "favorites:"
-        const val FAVORITES_ALL_FOCUS = "favoritesAll"
-        const val SOURCES_NAV_FOCUS = "sourcesNav"
-        const val SEARCH_FOCUS = "search"
+    companion object {
+        private const val DESTINATION = "catalog.destination"
+        fun destinationIntent(context: android.content.Context, destination: String): Intent =
+            Intent(context, CatalogHomeActivity::class.java).putExtra(DESTINATION, destination)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        private const val ACTIVE_SECTION = "catalog.activeSection"
+        private const val SECTIONS = "catalog.sections"
+        private const val SELECTED_ID = "catalog.selectedId"
+        private const val GRID_STATE = "catalog.gridState"
+        private const val WIDTH = "catalog.width"
+        private const val COLUMNS = "catalog.columns"
+        private const val FOCUS_TARGET = "catalog.focusTarget"
+        private const val GRID_FOCUS = "grid"
+        private const val LEGACY_FOCUS = "legacy"
+        private const val SOURCE_FOCUS = "source"
+        private const val NAV_FOCUS = "nav:"
+        private const val CONTINUE_FOCUS = "continue:"
+        private const val CONTINUE_LAUNCH = "catalog.continueLaunch"
+        private const val MY_LIST_FOCUS = "myList"
+        private const val MY_LIST_LAUNCH = "catalog.myListLaunch"
+        private const val FEATURE_FOCUS = "feature"
+        private const val MOVIE_FOCUS = "movie:"
+        private const val SERIES_FOCUS = "series:"
+        private const val FAVORITES_FOCUS = "favorites:"
+        private const val FAVORITES_ALL_FOCUS = "favoritesAll"
+        private const val SOURCES_NAV_FOCUS = "sourcesNav"
+        private const val SEARCH_FOCUS = "search"
     }
 }

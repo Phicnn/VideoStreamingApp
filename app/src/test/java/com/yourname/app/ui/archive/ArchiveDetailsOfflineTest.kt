@@ -86,6 +86,7 @@ class ArchiveDetailsOfflineTest {
         assertTrue(status(activity).contains(activity.getString(R.string.archive_saved_details_unavailable)))
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "refreshProgress")
         assertNoPlay(activity)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.archiveWatchProgressGroup).visibility)
         OfflineDetailsFixture.failure = ArchiveFailure(ArchiveErrorKind.TIMEOUT)
         activity.findViewById<View>(R.id.archiveRetry).performClick()
         assertEquals(View.VISIBLE, body.visibility)
@@ -121,10 +122,12 @@ class ArchiveDetailsOfflineTest {
         await { title(activity) == "Fresh title" }
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archivePlay).visibility)
         assertTrue(activity.findViewById<View>(R.id.archivePlay).isEnabled)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.archiveStatus).visibility)
         assertNull(OfflineDetailsFixture.snapshot)
         OfflineDetailsFixture.failure = ArchiveFailure(ArchiveErrorKind.NETWORK)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "load")
         assertEquals("Fresh title", title(activity)); assertNoPlay(activity)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveStatus).visibility)
         controller.pause().stop().destroy()
     }
     @Test fun freshDataAndCoverSurviveNewActivityAndNewDiskStoreOfflineWithoutBundleBitmaps() {
@@ -142,6 +145,8 @@ class ArchiveDetailsOfflineTest {
         OfflineDetailsFixture.failure = ArchiveFailure(ArchiveErrorKind.NETWORK)
         val recreated = screen(state); val restored = recreated.get()
         await { title(restored) == "Fresh title" && restored.findViewById<ImageView>(R.id.archiveCover).drawable is BitmapDrawable && restored.findViewById<View>(R.id.archiveRetry).visibility == View.VISIBLE }
+        assertSame((restored.findViewById<ImageView>(R.id.archiveCover).drawable as BitmapDrawable).bitmap,
+            (restored.findViewById<ImageView>(R.id.archiveBackdrop).drawable as BitmapDrawable).bitmap)
         assertTrue(status(restored).contains(restored.getString(R.string.archive_saved_details_unavailable)))
         assertNoPlay(restored)
         recreated.pause().stop().destroy()
@@ -184,6 +189,7 @@ class ArchiveDetailsOfflineTest {
 }
 
 class OfflineDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadTmdbDetails(details: ArchiveDetails): com.yourname.app.data.tmdb.TmdbMovie? = null
     override suspend fun loadSnapshot() = disk?.load("offline_film") ?: snapshot
     override suspend fun saveSnapshot(details: ArchiveDetails): Boolean {
         if (saveFails) return false

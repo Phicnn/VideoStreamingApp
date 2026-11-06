@@ -1,0 +1,4 @@
+<resources>
+    <string name="archive_full_summary">Açıklamanın tamamı</string>
+    <string name="archive_watched_time">%1$s / %2$s izlendi</string>
+</resources>

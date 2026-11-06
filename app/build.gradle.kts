@@ -1,7 +1,31 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
+}
+
+val localSecrets = Properties().apply {
+    val propertiesFile = rootProject.file("local.properties")
+    if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
+}
+// Escape Java source literals without logging or interpolating credential contents into build scripts.
+fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { character ->
+        when (character) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (character.code < 32 || character.code > 126) {
+                append("\\u").append(character.code.toString(16).padStart(4, '0'))
+            } else append(character)
+        }
+    }
+    append('"')
 }
 
 android {
@@ -14,6 +38,9 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "com.yourname.app.c7.C7MyListErrorInstrumentation"
+        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", javaStringLiteral(localSecrets.getProperty("TMDB_READ_ACCESS_TOKEN", "").trim()))
+        buildConfigField("String", "TMDB_API_KEY", javaStringLiteral(localSecrets.getProperty("TMDB_API_KEY", "").trim()))
     }
 
     buildTypes {
@@ -31,6 +58,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

@@ -43,6 +43,10 @@ class ArchiveDetailsCoverTest {
         shadowOf(Looper.getMainLooper()).idle()
         val cover = activity.findViewById<ImageView>(R.id.archiveCover)
         assertSame(bitmap, (cover.drawable as BitmapDrawable).bitmap)
+        val backdrop = activity.findViewById<ImageView>(R.id.archiveBackdrop)
+        assertSame(bitmap, (backdrop.drawable as BitmapDrawable).bitmap)
+        assertFalse(backdrop.isFocusable)
+        assertEquals(1, CoverDetailsFixture.calls)
         assertFalse(cover.isFocusable)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.archiveFavorite).visibility)
         assertTrue(activity.findViewById<View>(R.id.archiveFavorite).isEnabled)
@@ -86,6 +90,7 @@ class ArchiveDetailsCoverTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, CoverDetailsFixture.calls)
         assertSame(fresh, (controller.get().findViewById<ImageView>(R.id.archiveCover).drawable as BitmapDrawable).bitmap)
+        assertSame(fresh, (controller.get().findViewById<ImageView>(R.id.archiveBackdrop).drawable as BitmapDrawable).bitmap)
         controller.pause().stop().destroy()
     }
     private fun screen(id: String = "film") = Robolectric.buildActivity(CoverDetailsFixture::class.java,
@@ -94,6 +99,7 @@ class ArchiveDetailsCoverTest {
 }
 
 class CoverDetailsFixture : ArchiveDetailsActivity() {
+    override suspend fun loadTmdbDetails(details: ArchiveDetails): com.yourname.app.data.tmdb.TmdbMovie? = null
     override suspend fun loadSnapshot(): com.yourname.app.data.archive.ArchiveDetailsSnapshot? = null
     override suspend fun saveSnapshot(details: ArchiveDetails) = true
     override suspend fun loadCachedCover(id: String): android.graphics.Bitmap? = null

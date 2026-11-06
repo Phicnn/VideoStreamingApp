@@ -188,7 +188,8 @@ class HomeSourceShelvesTest {
     @Test fun rateLimitRetryWaitsForCooldownThenLoads() {
         SourcesFixture.failure = ArchiveFailure(ArchiveErrorKind.RATE_LIMIT, 2)
         val screen = screen(); val a = screen.get()
-        assertEquals(a.getString(R.string.source_rate_limit), status(a))
+        assertEquals(a.getString(R.string.source_health_operation_failed,
+            a.getString(R.string.source_health_rate_limit)), status(a))
         assertTrue(retry(a).minimumHeight >= 48)
         assertNull(retry(a).backgroundTintList)
         assertTrue(retry(a).background is android.graphics.drawable.StateListDrawable)

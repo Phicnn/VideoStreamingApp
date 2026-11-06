@@ -103,7 +103,8 @@ open class SourceManagementActivity : AppCompatActivity() {
                 val kind = (failure as? ArchiveFailure)?.kind
                 if (kind == ArchiveErrorKind.RATE_LIMIT) retryAt[source.key] = SystemClock.elapsedRealtime() + ((failure.retryAfterSeconds ?: 30) * 1000)
                 val recorded = existing?.let { registry.analyzed(source.key, source.revision, null, kind?.name ?: "NETWORK") }
-                binding.sourceRegistryStatus.setText(if (recorded?.isFailure == true) R.string.registry_write_error else if (kind == ArchiveErrorKind.RATE_LIMIT) R.string.source_rate_limit else R.string.registry_analysis_error)
+                binding.sourceRegistryStatus.text = if (recorded?.isFailure == true) getString(R.string.registry_write_error)
+                    else getString(R.string.registry_analysis_error) + "\n" + SourceHealthText.reason(this@SourceManagementActivity, kind)
                 if (existing != null) renderRegistry()
             }
         }
@@ -129,7 +130,8 @@ open class SourceManagementActivity : AppCompatActivity() {
             root.addView(label(when (row.status) {
                 "LEGACY" -> getString(R.string.registry_legacy)
                 "READY", "EMPTY" -> getString(R.string.registry_row_result, row.count ?: 0)
-                else -> getString(R.string.registry_row_error)
+                else -> getString(R.string.registry_row_error) + "\n" + SourceHealthText.reason(this,
+                    ArchiveErrorKind.values().firstOrNull { it.name == row.status })
             }))
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             actions.addView(button(getString(if (row.enabled) R.string.registry_disable else R.string.registry_enable), "toggle") {

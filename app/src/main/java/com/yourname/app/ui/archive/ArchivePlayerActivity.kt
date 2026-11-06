@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.view.LayoutInflater
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -16,12 +19,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.yourname.app.R
+import com.yourname.app.player.PlayerTrackControls
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
@@ -53,6 +58,11 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var playbackErrorMessage = R.string.archive_player_error
     private var fillScreen = false
     private var controllerVisible = false
+    private lateinit var resizeButton: ImageButton
+    private lateinit var tracksButton: ImageButton
+    private var menuTimeout: Int? = null
+    private lateinit var trackControls: PlayerTrackControls
+    private var sessionTrackParameters: TrackSelectionParameters? = null
     private val directMode get() = intent.hasExtra(EXTRA_STREAM)
     private val directUrl get() = validatedStream(intent)
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
@@ -61,6 +71,27 @@ class ArchivePlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        val basic = binding.archivePlayerView.findViewById<LinearLayout>(androidx.media3.ui.R.id.exo_basic_controls)
+        val extras = LayoutInflater.from(this).inflate(R.layout.archive_player_controls, basic, false) as LinearLayout
+        var insertion = basic.indexOfChild(basic.findViewById<View>(androidx.media3.ui.R.id.exo_settings))
+        while (extras.childCount > 0) {
+            val control = extras.getChildAt(0)
+            extras.removeView(control)
+            basic.addView(control, insertion++)
+        }
+        resizeButton = binding.archivePlayerView.findViewById(R.id.archiveResize)
+        tracksButton = binding.archivePlayerView.findViewById(R.id.archiveTracks)
+        trackControls = PlayerTrackControls(tracksButton, menuVisibility = { opened ->
+            val surface = binding.archivePlayerView
+            if (opened) {
+                if (menuTimeout == null) menuTimeout = surface.controllerShowTimeoutMs
+                surface.controllerShowTimeoutMs = 0
+                surface.showController()
+            } else {
+                menuTimeout?.let { surface.controllerShowTimeoutMs = it }
+                menuTimeout = null
+            }
+        }, restoreControls = { binding.archivePlayerView.showController() })
         configureFullscreen()
         progressLoaded = directMode || savedInstanceState?.containsKey("position") == true
         resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
@@ -79,10 +110,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
             updateChromeVisibility()
         })
         binding.archivePlayerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
-            .nextFocusUpId = R.id.archiveResize
+            .nextFocusUpId = R.id.archiveBack
+        binding.archivePlayerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+            .nextFocusDownId = R.id.archiveResize
         binding.archiveBack.setOnClickListener { finish() }
         binding.archiveRetry.setOnClickListener { startPlayback() }
-        binding.archiveResize.setOnClickListener {
+        resizeButton.setOnClickListener {
             fillScreen = !fillScreen
             updateResizeMode()
             binding.archivePlayerView.showController()
@@ -121,15 +154,17 @@ class ArchivePlayerActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        if (::binding.isInitialized && controllerVisible && binding.archivePlayerChrome.hasFocus()) {
+        if (::binding.isInitialized && controllerVisible && (binding.archivePlayerChrome.hasFocus() || resizeButton.hasFocus() || tracksButton.hasFocus())) {
             binding.archivePlayerView.showController()
         }
     }
 
     private fun updateResizeMode() {
         binding.archivePlayerView.resizeMode = if (fillScreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-        binding.archiveResize.setText(if (fillScreen) R.string.archive_keep_aspect else R.string.archive_fill_screen)
-        binding.archiveResize.contentDescription = getString(if (fillScreen) R.string.archive_keep_aspect else R.string.archive_fill_screen_description)
+        resizeButton.setImageResource(if (fillScreen) androidx.media3.ui.R.drawable.exo_ic_fullscreen_exit else androidx.media3.ui.R.drawable.exo_ic_fullscreen_enter)
+        resizeButton.contentDescription = getString(if (fillScreen) R.string.archive_keep_aspect else R.string.archive_fill_screen_description)
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(resizeButton, resizeButton.contentDescription)
+        androidx.appcompat.widget.TooltipCompat.setTooltipText(tracksButton, tracksButton.contentDescription)
     }
 
     private fun updateChromeVisibility() {
@@ -137,7 +172,6 @@ class ArchivePlayerActivity : AppCompatActivity() {
         binding.archivePlayerChrome.visibility = if (visible) View.VISIBLE else View.GONE
         val downId = if (binding.archiveRetry.visibility == View.VISIBLE) R.id.archiveRetry else androidx.media3.ui.R.id.exo_play_pause
         binding.archiveBack.nextFocusDownId = downId
-        binding.archiveResize.nextFocusDownId = downId
         if (!visible) binding.archivePlayerView.requestFocus()
     }
 
@@ -182,7 +216,9 @@ class ArchivePlayerActivity : AppCompatActivity() {
                 binding.archivePlayerTitle.text = title
                 resolvedTitle = title
                 val instance = ExoPlayer.Builder(this@ArchivePlayerActivity).build()
+                sessionTrackParameters?.let { instance.trackSelectionParameters = it }
                 player = instance
+                trackControls.attach(instance)
                 binding.archivePlayerView.player = instance
                 instance.addListener(object : Player.Listener {
                     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -317,6 +353,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
         progressUpdates?.cancel()
         rememberPosition()
         val previous = player
+        previous?.let { sessionTrackParameters = it.trackSelectionParameters }
+        if (::trackControls.isInitialized) trackControls.attach(null)
         player = null
         binding.archivePlayerView.player = null
         previous?.release()

@@ -1,0 +1,9 @@
+<resources>
+    <string name="player_track_options">Oynatma seçenekleri</string>
+    <string name="player_track_quality">Görüntü kalitesi</string>
+    <string name="player_track_audio">Ses dili / ses izi</string>
+    <string name="player_track_subtitles">Altyazılar</string>
+    <string name="player_track_back">‹ %1$s</string>
+    <string name="exo_track_selection_auto">Otomatik</string>
+    <string name="exo_track_selection_none">Kapalı</string>
+</resources>

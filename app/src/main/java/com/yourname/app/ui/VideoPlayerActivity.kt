@@ -10,11 +10,13 @@ import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.yourname.app.databinding.ActivityVideoPlayerBinding
 import com.yourname.app.player.ExoPlayerManager
+import com.yourname.app.player.PlayerTrackControls
 import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 
 class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityVideoPlayerBinding
     private lateinit var playerManager: ExoPlayerManager
+    private lateinit var trackControls: PlayerTrackControls
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +25,8 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         playerManager = ExoPlayerManager(this)
         binding.playerView.player = playerManager.player
+        trackControls = PlayerTrackControls(binding.videoTracks) {}
+        trackControls.attach(playerManager.player)
         binding.videoBack.setOnClickListener { finish() }
         if (intent.hasExtra(EXTRA_STREAM)) {
             val url = SubmittedUrlHistoryStore.validUrl(intent.getStringExtra(EXTRA_STREAM).orEmpty())
@@ -76,6 +80,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
         val controlPanel = binding.layoutControlPanel
         if (isInPictureInPictureMode) {
+            trackControls.dismiss()
             controlPanel.visibility = View.GONE
             binding.videoBack.visibility = View.GONE
         } else {
@@ -85,8 +90,13 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        trackControls.attach(null)
         super.onDestroy()
         playerManager.release()
+    }
+    override fun onStop() {
+        trackControls.dismiss()
+        super.onStop()
     }
     companion object {
         private const val EXTRA_STREAM = "com.yourname.app.RESOLVED_STREAM"

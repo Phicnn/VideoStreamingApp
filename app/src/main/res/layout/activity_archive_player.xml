@@ -11,25 +11,19 @@
             android:layout_gravity="top" android:orientation="vertical" android:padding="12dp" android:background="#CC000000">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
                 <Button android:id="@+id/archiveBack" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/archive_back" android:minHeight="48dp" android:minWidth="48dp" android:nextFocusRight="@id/archiveResize"
+                    android:text="@string/archive_back" android:minHeight="48dp" android:minWidth="48dp"
                     style="@style/CatalogCardButton" android:background="@drawable/catalog_card_background" android:textColor="@color/app_text_primary" />
                 <TextView android:id="@+id/archivePlayerTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                     android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:maxLines="2" android:ellipsize="end"
                     android:text="@string/archive_title" android:textSize="20sp" android:textColor="@color/app_text_primary" />
-                <Button android:id="@+id/archiveResize" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/archive_fill_screen" android:minHeight="48dp" android:minWidth="48dp" android:nextFocusLeft="@id/archiveBack"
-                    style="@style/CatalogCardButton" android:background="@drawable/catalog_card_background" android:textColor="@color/app_text_primary"
-                    android:paddingStart="16dp" android:paddingEnd="16dp" />
             </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                android:text="@string/archive_fill_screen_notice" android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
                 <ProgressBar android:id="@+id/archivePlayerProgress" android:layout_width="24dp" android:layout_height="24dp"
                     android:layout_marginEnd="12dp" android:visibility="gone" />
                 <TextView android:id="@+id/archivePlayerStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                     android:textSize="@dimen/catalog_body_size" android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
                 <Button android:id="@+id/archiveRetry" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/archive_retry" android:minHeight="48dp" android:minWidth="48dp" android:visibility="gone" android:nextFocusUp="@id/archiveResize"
+                    android:text="@string/archive_retry" android:minHeight="48dp" android:minWidth="48dp" android:visibility="gone" android:nextFocusUp="@id/archiveBack"
                     style="@style/CatalogCardButton" android:background="@drawable/catalog_card_background" android:textColor="@color/app_text_primary" android:paddingStart="16dp" android:paddingEnd="16dp" />
             </LinearLayout>
         </LinearLayout>

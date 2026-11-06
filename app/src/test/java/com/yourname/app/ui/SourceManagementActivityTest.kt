@@ -131,6 +131,25 @@ class SourceManagementActivityTest {
         assertEquals("NETWORK",registry.read().single().status); assertEquals(0,registry.read().single().count)
         controller.pause().stop().destroy()
     }
+    @Test fun storedAnalysisReasonsRemainSeparateFromPlaybackAndSuccessfulRefreshClearsThem() {
+        val registry = SourceRegistryStore(context)
+        registry.confirm(source(), 2).getOrThrow()
+        val row = registry.read().single()
+        registry.analyzed(row.source.key, row.source.revision, null, "ACCESS").getOrThrow()
+        val controller = screen(); val a = controller.get()
+        fun rowText(): String {
+            val root = a.findViewById<LinearLayout>(R.id.sourceRegistryRows).getChildAt(0) as LinearLayout
+            return (root.getChildAt(1) as TextView).text.toString()
+        }
+        assertTrue(rowText().contains("Son analiz başarısız"))
+        assertTrue(rowText().contains("Erişim reddedildi"))
+        assertFalse(rowText().contains("secret"))
+        action(a, 0, "refresh").performClick(); layout(a)
+        assertTrue(rowText().contains("Oynatma doğrulanmadı"))
+        assertFalse(rowText().contains("Erişim reddedildi"))
+        assertEquals("READY", registry.read().single().status)
+        controller.pause().stop().destroy()
+    }
     @Test fun removalRequiresConfirmFailurePreservesRowAndSuccessFocusesNeighbour() {
         val registry=SourceRegistryStore(context); registry.confirm(source(0),2).getOrThrow(); registry.confirm(source(1),3).getOrThrow()
         val controller=screen(); val a=controller.get()

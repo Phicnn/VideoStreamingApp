@@ -26,6 +26,7 @@ import com.yourname.app.data.catalog.*
 import com.yourname.app.data.playability.PlayabilityCoordinator
 import com.yourname.app.data.playability.VerificationMeasurement
 import com.yourname.app.ui.M3uCatalogAdapter
+import com.yourname.app.ui.SourceHealthText
 import com.yourname.app.ui.SourceResultsActivity
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
 import com.yourname.app.ui.archive.ArchiveDetailsActivity
@@ -157,7 +158,7 @@ internal class HomeSourceShelves(
             if (shelf.ready && shelf.items.isNotEmpty() && shelf.retry.visibility != View.VISIBLE &&
                 shelf.request?.isActive != true && !shelf.verifying && shelf.action?.isActive != true) {
                 shelf.pending = null
-                setStatus(shelf, countStatus(shelf.items.size))
+                setStatus(shelf, readyStatus(shelf, shelf.items, shelf.window))
             }
         }
         if (sources.isEmpty()) {
@@ -209,7 +210,9 @@ internal class HomeSourceShelves(
     }
     private fun cooldown(shelf: Shelf): Boolean {
         if (SystemClock.elapsedRealtime() >= shelf.retryAt) return false
-        setStatus(shelf, activity.getString(R.string.source_rate_limit)); shelf.retry.visibility = View.VISIBLE
+        if (shelf.measurement?.summary()?.end != VerificationMeasurement.End.RATE_LIMIT)
+            setStatus(shelf, activity.getString(R.string.source_rate_limit))
+        shelf.retry.visibility = View.VISIBLE
         if (shelf.items.isEmpty()) shelf.rail.visibility = View.GONE
         return true
     }
@@ -418,7 +421,6 @@ internal class HomeSourceShelves(
         publish(shelf, items, loaded)
         when {
             rateLimited -> {
-                setStatus(shelf, activity.getString(R.string.source_rate_limit))
                 shelf.retry.visibility = View.VISIBLE
             }
         }
@@ -504,14 +506,19 @@ internal class HomeSourceShelves(
         renderCards(shelf, items)
         shelf.ready = true
         shelf.showAll.visibility = if (shelf.hasMore || shelf.incomplete) View.VISIBLE else View.GONE
-        setStatus(shelf, when {
-            items.isNotEmpty() -> countStatus(items.size) + if (shelf.incomplete) "\n" + activity.getString(R.string.home_sources_verify_timeout) else ""
-            shelf.incomplete -> activity.getString(R.string.home_sources_verify_timeout)
-            loaded.isNotEmpty() -> activity.getString(R.string.home_sources_none_playable)
-            else -> activity.getString(R.string.home_sources_no_items)
-        })
+        setStatus(shelf, readyStatus(shelf, items, loaded))
         if (shelf.incomplete || (items.isEmpty() && loaded.isNotEmpty())) shelf.retry.visibility = View.VISIBLE
         restoreFocus()
+    }
+    private fun readyStatus(shelf: Shelf, items: List<HomeSourceItem>, loaded: List<HomeSourceItem>): String {
+        val details = SourceHealthText.verification(activity, shelf.measurement?.summary())
+        val headline = when {
+            items.isNotEmpty() -> countStatus(items.size)
+            shelf.incomplete -> null
+            loaded.isNotEmpty() -> activity.getString(R.string.home_sources_none_playable)
+            else -> activity.getString(R.string.home_sources_no_items)
+        }
+        return (listOfNotNull(headline) + details).joinToString("\n")
     }
     /**
      * A page above [HomeSources.MAX_SHELF_ITEMS] is never a rail: the count is reported without any
@@ -534,12 +541,7 @@ internal class HomeSourceShelves(
     private fun failed(shelf: Shelf, failure: Exception) {
         val kind = (failure as? ArchiveFailure)?.kind
         if (kind == ArchiveErrorKind.RATE_LIMIT) shelf.retryAt = SystemClock.elapsedRealtime() + (failure.retryAfterSeconds ?: 30) * 1000
-        setStatus(shelf, activity.getString(when (kind) {
-            ArchiveErrorKind.RATE_LIMIT -> R.string.source_rate_limit
-            ArchiveErrorKind.ACCESS -> R.string.source_access_error
-            ArchiveErrorKind.UNAVAILABLE -> R.string.source_unavailable
-            else -> R.string.source_results_error
-        }))
+        setStatus(shelf, activity.getString(R.string.source_health_operation_failed, SourceHealthText.reason(activity, kind)))
         shelf.retry.visibility = View.VISIBLE
         val fresh = playability.freshness(shelf.source, shelf.window, shelf.items).items
         if (fresh.size != shelf.items.size) renderCards(shelf, fresh)
