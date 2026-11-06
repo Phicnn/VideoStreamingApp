@@ -112,6 +112,18 @@ class ArchiveProgressStore internal constructor(private val hiddenPreferences: S
         }
     }
 
+    /** Watched fraction (0..1) for the continue row; stored next to the hidden set, no schema change. */
+    fun rememberFraction(identifier: String, position: Long, duration: Long) {
+        val prefs = hiddenPreferences ?: return
+        if (duration <= 0L) { prefs.edit().remove(fractionKey(identifier)).apply(); return }
+        val value = (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        prefs.edit().putFloat(fractionKey(identifier), value).apply()
+    }
+
+    fun fractionOf(identifier: String): Float =
+        hiddenPreferences?.getFloat(fractionKey(identifier), 0f) ?: 0f
+
+    private fun fractionKey(identifier: String) = "fraction_$identifier"
     fun save(identifier: String, position: Long, title: String? = null) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         if (!ArchiveSource.validIdentifier(identifier)) return@launch
         mutex.withLock {

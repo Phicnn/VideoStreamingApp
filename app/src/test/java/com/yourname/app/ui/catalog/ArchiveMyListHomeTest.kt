@@ -73,6 +73,7 @@ class ArchiveMyListHomeTest {
         layout(activity)
         val button = activity.findViewById<Button>(R.id.catalogNavMyList)
         button.requestFocus()
+        layout(activity)
         assertEquals(activity.getString(R.string.archive_my_list), button.text.toString())
         assertTrue(button.width >= 48 && button.height >= 48 && button.getGlobalVisibleRect(Rect()))
         button.requestFocus()

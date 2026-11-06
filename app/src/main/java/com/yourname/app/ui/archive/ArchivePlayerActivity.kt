@@ -1,4 +1,4 @@
-package com.yourname.app.ui.archive
+﻿package com.yourname.app.ui.archive
 
 import android.content.Context
 import android.content.Intent
@@ -69,6 +69,10 @@ class ArchivePlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getBundle(TRACK_SELECTION)?.let { saved ->
+            runCatching { TrackSelectionParameters.fromBundle(saved) }.getOrNull()
+                ?.let { sessionTrackParameters = it }
+        }
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         val basic = binding.archivePlayerView.findViewById<LinearLayout>(androidx.media3.ui.R.id.exo_basic_controls)
@@ -167,6 +171,54 @@ class ArchivePlayerActivity : AppCompatActivity() {
         androidx.appcompat.widget.TooltipCompat.setTooltipText(tracksButton, tracksButton.contentDescription)
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && ::binding.isInitialized && !failed) {
+            val surface = binding.archivePlayerView
+            val playPause = surface.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+            when {
+                // The surface is the only focusable target by default, so a remote cannot reach the control
+                // row at all. Down/Up open it and land on the first control the remote can focus.
+                surface.hasFocus() &&
+                    (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN ||
+                        event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) -> {
+                    pinController()
+                    surface.showController()
+                    val target = listOf(playPause, binding.archiveBack, tracksButton, resizeButton)
+                        .firstOrNull { it?.isFocusable == true }
+                    surface.post { if (::binding.isInitialized && !failed) target?.requestFocus() }
+                    return true
+                }
+                // Up from the primary control returns to the surface instead of trapping the remote.
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && playPause?.hasFocus() == true -> {
+                    surface.requestFocus()
+                    unpinController()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+    private var pinnedTimeout: Int? = null
+
+    /** Keeps Media3's controller visible while the remote is inside it. */
+    private fun pinController() {
+        if (pinnedTimeout != null) return
+        val surface = binding.archivePlayerView
+        pinnedTimeout = surface.controllerShowTimeoutMs
+        surface.controllerShowTimeoutMs = 0
+    }
+
+    private fun unpinController() {
+        val restore = pinnedTimeout ?: return
+        pinnedTimeout = null
+        if (::binding.isInitialized) binding.archivePlayerView.controllerShowTimeoutMs = restore
+    }
+
+    override fun onStop() {
+        unpinController()
+        stopPlayback()
+        super.onStop()
+    }
     private fun updateChromeVisibility() {
         val visible = controllerVisible || failed || player == null || binding.archivePlayerProgress.visibility == View.VISIBLE
         binding.archivePlayerChrome.visibility = if (visible) View.VISIBLE else View.GONE
@@ -344,7 +396,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     private fun saveArchivePosition(position: Long) {
-        if (!directMode) progressStore.save(identifier, position, resolvedTitle)
+        if (!directMode) { progressStore.save(identifier, position, resolvedTitle); progressStore.rememberFraction(identifier, position, player?.duration ?: 0L) }
     }
 
     private fun stopPlayback() {
@@ -375,12 +427,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
         outState.putLong("retryAt", retryAt)
         outState.putInt("errorMessage", playbackErrorMessage)
         outState.putBoolean("fillScreen", fillScreen)
+        // Keep the audio/subtitle/quality choice across Activity recreation; before this the session
+        // parameters only survived a normal background return.
+        (player?.trackSelectionParameters ?: sessionTrackParameters)?.let {
+            outState.putBundle(TRACK_SELECTION, it.toBundle())
+        }
         super.onSaveInstanceState(outState)
-    }
-
-    override fun onStop() {
-        stopPlayback()
-        super.onStop()
     }
 
     override fun onDestroy() {
@@ -391,6 +443,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
     companion object {
         internal const val EXTRA_STREAM = "com.yourname.app.player.STREAM"
         private const val EXTRA_STREAM_TITLE = "com.yourname.app.player.TITLE"
+        private const val TRACK_SELECTION = "com.yourname.app.player.TRACK_SELECTION"
 
         internal fun validatedStream(intent: Intent): String? {
             if (!intent.hasExtra(EXTRA_STREAM) || intent.hasExtra(EXTRA_ARCHIVE_IDENTIFIER) || intent.hasExtra(EXTRA_START_OVER)) return null

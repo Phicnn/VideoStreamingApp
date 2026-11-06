@@ -177,6 +177,48 @@ class ArchivePlayerActivityTest {
         assertFalse(activity.findViewById<View>(R.id.archiveBack).hasFocus())
         controller.pause().stop().destroy()
     }
+    @Test fun trackSelectionSurvivesActivityRecreationThroughSavedState() {
+        val intent = ArchivePlayerActivity.streamIntent(
+            RuntimeEnvironment.getApplication(), "https://cdn.invalid/video.mp4", "Stream title")!!
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        val params = androidx.media3.common.TrackSelectionParameters.Builder(activity)
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+            .build()
+        // The real user choice lives on the player; the field is the session fallback. Cover both.
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ReflectionHelpers.getField<androidx.media3.exoplayer.ExoPlayer?>(activity, "player")
+            ?.let { it.trackSelectionParameters = params }
+        ReflectionHelpers.setField(activity, "sessionTrackParameters", params)
+        val state = Bundle()
+        controller.pause().saveInstanceState(state).stop().destroy()
+        assertTrue("saved state must carry the track choice",
+            state.containsKey("com.yourname.app.player.TRACK_SELECTION"))
+        val recreated = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent)
+            .create(state).start().resume().visible()
+        val restored = ReflectionHelpers.getField<androidx.media3.common.TrackSelectionParameters?>(
+            recreated.get(), "sessionTrackParameters")
+        assertNotNull("recreated activity must restore the track parameters", restored)
+        assertTrue(restored!!.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT))
+        recreated.pause().stop().destroy()
+    }
+    @Test fun dpadOpensTheControlRowAndUpReturnsToTheSurface() {
+        val intent = ArchivePlayerActivity.streamIntent(
+            RuntimeEnvironment.getApplication(), "https://cdn.invalid/video.mp4", "Stream title")!!
+        val controller = Robolectric.buildActivity(ArchivePlayerActivity::class.java, intent).setup().visible()
+        val activity = controller.get()
+        val surface = activity.findViewById<View>(R.id.archivePlayerView)
+        val playPause = surface.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+        assertNotNull("the controller must expose a primary control", playPause)
+        surface.requestFocus()
+        assertTrue("Down must open the control row",
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("the primary control must take focus", playPause!!.hasFocus())
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("Up must return to the surface", surface.hasFocus())
+        controller.pause().stop().destroy()
+    }
     @Test fun invalidDirectStreamCannotFallBackToArchiveIdentifier() {
         val intent = ArchivePlayerActivity.intent(RuntimeEnvironment.getApplication(), "film")
             .putExtra(ArchivePlayerActivity.EXTRA_STREAM, "file:///video")

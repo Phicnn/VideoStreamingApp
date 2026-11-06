@@ -1,6 +1,7 @@
 package com.yourname.app.ui.catalog
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.graphics.Bitmap
 import androidx.recyclerview.widget.RecyclerView
@@ -19,7 +20,8 @@ internal class ArchiveContinueAdapter(
     private val onFocused: (ArchiveEntry) -> Unit,
     private val onRemove: (ArchiveEntry) -> Unit = {},
     private val onRemoveFocused: (ArchiveEntry) -> Unit = {},
-    private val onSelected: (ArchiveEntry) -> Unit
+    private val fractionOf: (ArchiveEntry) -> Float = { 0f },
+    private val onSelected: (ArchiveEntry) -> Unit,
 ) : RecyclerView.Adapter<ArchiveContinueAdapter.Holder>() {
     class Holder(val binding: ItemArchiveContinueBinding) : RecyclerView.ViewHolder(binding.root) {
         var identifier: String? = null
@@ -43,6 +45,9 @@ internal class ArchiveContinueAdapter(
         holder.identifier = item.identifier
         holder.binding.continueThumbnail.setImageResource(R.drawable.catalog_movie_art)
         holder.binding.continueTitle.text = item.title
+        val fraction = fractionOf(item).coerceIn(0f, 1f)
+        holder.binding.continueProgress.visibility = if (fraction > 0f) View.VISIBLE else View.GONE
+        holder.binding.continueProgress.progress = (fraction * 1000).toInt()
         holder.itemView.contentDescription = item.title
         holder.itemView.tag = item.identifier
         holder.itemView.isEnabled = !busy

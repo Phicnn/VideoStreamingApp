@@ -209,6 +209,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
         // Each section owns its layout and selection instead of sharing RecyclerView hierarchy state.
         content.catalogGrid.isSaveEnabled = false
         configureShowcase()
+        // Home is content-first: source management lives in the rail, not under the shelves.
+        // Home is content-first: no source card either; the rail owns source management.
+        content.catalogFeature.visibility = View.GONE
+        content.catalogFooterTitle.visibility = View.GONE
+        content.catalogFooterRow.visibility = View.GONE
+        content.catalogFooterOrigin.visibility = View.GONE
+        setupCollapsibleRail()
         sourceShelves = HomeSourceShelves(this, content.catalogSourceShelves, { readHomeSources() }, { loadHomeSource(it) },
             { url, tilvids -> loadHomeSourceThumbnail(url, tilvids) }, { resolveHomeTilvids(it) }, { target ->
                 if (!homeFocusPending) sectionStates.getValue(CatalogSection.HOME).focusTarget = target
@@ -287,6 +294,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
 
+    private val archiveProgressStore by lazy { com.yourname.app.data.archive.ArchiveProgressStore.get(this) }
+
     private fun refreshContinueItems() {
         continueRequest?.cancel()
         val current = ++continueGeneration
@@ -338,6 +347,52 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(Intent(this, MainActivity::class.java))
     }
 
+    // TV rail: an icon strip while the user is browsing content, expanding with labels while focused.
+    private var railExpanded = true
+    private var railExpandedWidth = 0
+    private val railLabels = LinkedHashMap<View, CharSequence>()
+
+    private fun setupCollapsibleRail() {
+        val rail = binding.catalogRail ?: return
+        railExpandedWidth = rail.layoutParams.width
+        val buttons = listOfNotNull(
+            binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogRailMovies,
+            binding.catalogRailSeries, binding.catalogNavMyList, binding.catalogNavSources,
+            binding.catalogNavSearch,
+        )
+        buttons.forEach { button ->
+            val label = button.contentDescription?.takeIf { it.isNotBlank() }
+                ?: (button as? android.widget.TextView)?.text?.toString().orEmpty()
+            railLabels[button] = label
+            if (button.contentDescription.isNullOrBlank()) button.contentDescription = label
+            button.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) setRailExpanded(true) }
+        }
+        binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
+            setRailExpanded(newFocus != null && isInsideRail(rail, newFocus))
+        }
+        setRailExpanded(false)
+    }
+
+    private fun isInsideRail(rail: View, focused: View): Boolean {
+        var current: View? = focused
+        while (current != null) {
+            if (current === rail) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun setRailExpanded(expanded: Boolean) {
+        val rail = binding.catalogRail ?: return
+        if (railExpanded == expanded && rail.layoutParams.width != 0) return
+        railExpanded = expanded
+        val width = if (expanded) railExpandedWidth else (64 * resources.displayMetrics.density).toInt()
+        rail.layoutParams = rail.layoutParams.apply { this.width = width }
+        (rail.getChildAt(0) as? android.widget.TextView)?.visibility =
+            if (expanded) View.VISIBLE else View.GONE
+        railLabels.forEach { (view, label) -> (view as? android.widget.TextView)?.text = if (expanded) label else "" }
+        rail.requestLayout()
+    }
     private fun configureShowcase() {
         content.catalogHomeEmpty.visibility = View.GONE
         content.catalogFeatureTitle.setText(R.string.home_sources_feature_title)
@@ -479,7 +534,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 }
             }, { hideContinue(it.identifier) }, { item ->
                 if (!continueFocusPending) sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier + ":remove"
-            }) { item ->
+            }, fractionOf = { entry -> archiveProgressStore.fractionOf(entry.identifier) }) { item ->
                 if (activeSection == CatalogSection.HOME && pendingHide == null && !continueLaunchInProgress && item in continueItems) {
                     captureSectionState()
                     sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier
@@ -489,6 +544,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         content.catalogContinueSection.visibility = if (activeSection == CatalogSection.HOME && items.isNotEmpty()) View.VISIBLE else View.GONE
+        // Fractions change while the player is open; rebind so the bars are current on return.
+        content.catalogContinueRail.adapter?.notifyDataSetChanged()
         updateContinueImages()
         if (activeSection == CatalogSection.HOME) restoreContinueFocus()
     }
@@ -757,7 +814,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         layoutReady = false
         val state = sectionStates.getValue(section)
         val home = section == CatalogSection.HOME
-        if (::sourceShelves.isInitialized) sourceShelves.setVisible(home)
+        // Source-by-source shelves are gone from Home; the Keşfet grid is the single browse surface.\n        if (::sourceShelves.isInitialized) sourceShelves.setVisible(false)
+        content.catalogSourceShelves.visibility = View.GONE
+        renderDiscoverRow()
         content.catalogHomeScroll.visibility = if (home) View.VISIBLE else View.GONE
         content.catalogDiscover.visibility = if (home) View.GONE else View.VISIBLE
         continueFocusPending = section == CatalogSection.HOME && state.focusTarget.startsWith(CONTINUE_FOCUS)
@@ -793,7 +852,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                     }
                 }
             },
-            itemWidthDp = 150, imageHeightDp = 92,
+            itemWidthDp = 132, imageHeightDp = 80,
         )
         // Artwork loading is off by default (Home enables it explicitly); enable it for the visible grid.
         (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(!home)
@@ -827,8 +886,35 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding.root.requestLayout()
     }
 
+    // Home's single browse row: currently verified content, independent of which source it came from.
+    private fun renderDiscoverRow() {
+        val rail = content.catalogMovieRail
+        val title = content.catalogDiscoverTitle
+        val rows = sectionCatalogue.freshRows().take(12)
+        if (rows.isEmpty() && sectionCatalogue.all().isEmpty() && sectionJob?.isActive != true) {
+            sectionJob = lifecycleScope.launch {
+                sectionCatalogue.refresh()
+                if (activeSection == CatalogSection.HOME) renderSection()
+            }
+        }
+        title.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        rail.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        if (rows.isEmpty()) return
+        rail.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rail.adapter = M3uCatalogAdapter(
+            rows.map { M3uCatalogItem(it.item.title + "\n" + it.source.label, it.item.playbackUrl.orEmpty(), it.item.poster) },
+            lifecycleScope,
+            { url -> loadHomeSourceThumbnail(url, false) },
+            { },
+            { index -> rows.getOrNull(index)?.let { openVerified(it, "real:discover") } },
+            horizontal = true, itemWidthDp = 168, imageHeightDp = 104,
+        )
+        (rail.adapter as? M3uCatalogAdapter)?.setImagesEnabled(true)
+    }
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
         if (binding.root.isInTouchMode) return
+        // An empty section has nothing to focus in the grid; its filter row is the only useful target.
+        if (empty && activeSection != CatalogSection.HOME) { content.catalogFilterAll.requestFocus(); return }
         when {
             target.startsWith("real:") || target == FEATURE_FOCUS || target.startsWith(MOVIE_FOCUS) || target.startsWith(SERIES_FOCUS) || target.startsWith(FAVORITES_FOCUS) -> {
                 homeFocusPending = true
@@ -842,7 +928,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
             target == SOURCE_FOCUS -> if (activeSection == CatalogSection.HOME) content.catalogArchive.requestFocus() else binding.catalogNavSources.requestFocus()
             target == "source-management" -> if (!content.catalogManageSource.isInTouchMode) content.catalogManageSource.requestFocus()
-            // An empty section explains itself through its filters, so land there instead of on a nav rail.\n            target == LEGACY_FOCUS || empty -> if (activeSection == CatalogSection.HOME) content.catalogLegacy.requestFocus() else content.catalogFilterAll.requestFocus()
+            // An empty section explains itself through its filters, so land there instead of on a nav rail.
+            target == LEGACY_FOCUS || empty -> if (activeSection == CatalogSection.HOME) content.catalogLegacy.requestFocus() else content.catalogFilterAll.requestFocus()
             activeSection == CatalogSection.HOME -> { homeFocusPending = true; tryRestoreHomeFocus() }
             // Land on a card when one is laid out; otherwise hold focus in the section (filter row) instead of
             // letting it fall through to the frame's Back button until the grid lays out.

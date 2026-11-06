@@ -16,6 +16,17 @@ On a non-Codex runtime (DeepSeek Harness), `.dsh/agent-adapters.md` maps these f
 - Agent responses are **result-only**: concise status, concrete file/symbol refs, tests/evidence, risks and next owner. Send only a focused defect summary to another agent; no unnecessary back-and-forth.
 - The root agent integrates results; it must not claim independent tests or reviews occurred unless a real subagent ran them. One fresh Tester thread per correction round; after three failed corrections, stop and report the root-cause blocker.
 
+## Documentation maintenance policy (Codex and DeepSeek)
+
+Applies to the root Orchestrator on both runtimes; specialists never rewrite operational documentation.
+
+- `docs/CURRENT_STATE.md` is the only document loaded by default. Keep it ≤100 lines; it holds current restrictions, the checkpoint, latest evidence and pending work.
+- After a meaningful development task: update the current status, record the latest verification evidence, keep active restrictions and pending tasks, and **replace** superseded entries instead of appending reports.
+- `docs/VALIDATION_BACKLOG.md` keeps only open requirements, blockers and concise pointers to accepted evidence (≤200 lines). `docs/PROJECT_STRUCTURE.md` describes implemented architecture and changes only when architecture, responsibilities or significant data flows change — never as a development log. Keep it distinct from the V3 target design.
+- Move superseded or completed detail to `docs/archive/` before removing it from an active file, preserving dates, counts, decisions and evidence references. Never overwrite the existing byte-identical Phase 1/2 snapshots, never delete history silently, and update `docs/archive/INDEX.md` (topic, date, archive file, heading) when archiving.
+- Line targets are maintenance goals, not permission to drop genuinely active information.
+- Informational questions, Git-status checks and unchanged project state need no documentation rewrite, and no extra agent is spawned for maintenance.
+
 ## Android engineering and evidence
 
 - Inspect the actual repository and Gradle tasks; do not assume modules, build variants or source language.

@@ -94,6 +94,9 @@ Because review agents share the worktree and can technically write:
   agents.
 - Batch independent reads; keep full logs local and return counts, errors and evidence paths.
 - Do not start idle or speculative agents to restate a known blocker.
+- Load `docs/CURRENT_STATE.md` only, by default. History lives in `docs/archive/`; open an archive file
+  or a matching section of `docs/VALIDATION_BACKLOG.md` / `docs/PROJECT_STRUCTURE.md` only when the task
+  needs it, and never re-read a document you already loaded in the same session.
 
 ## Pause gate
 
@@ -105,5 +108,7 @@ never resume them; only a new explicit user instruction does.
 
 Root closes each task with the user-language report:
 `Status | Changes | Tests | QA rounds | PO decision | Remaining risks`.
-Root alone updates `docs/CURRENT_STATE.md` (compact) and appends the result-only backlog entry.
-Specialists never write those documents.
+Root alone updates `docs/CURRENT_STATE.md` (compact, ≤100 lines) and the open-item
+`docs/VALIDATION_BACKLOG.md` (≤200 lines), following the shared documentation maintenance policy in
+`AGENTS.md`: superseded entries are replaced, completed detail moves to `docs/archive/` with an
+`docs/archive/INDEX.md` row, and history is never deleted silently. Specialists never write those documents.
