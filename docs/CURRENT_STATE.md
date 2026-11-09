@@ -1,8 +1,20 @@
 # Current operational state
 
-Updated: 2026-11-06. Read this file first; it is the compact operational record.
+Updated: 2026-11-09. Read this file first; it is the compact operational record.
 Everything older than the entries below lives in `docs/archive/` (see **Reading guide**).
 
+## Next task — Codex handoff (2026-11-09)
+
+The user asked for five UI changes on the Keşfet / Filmler / Diziler grid. They were implemented, then **reverted**: changing `CatalogHomeActivity.kt` and `catalog_home_content.xml` destabilised the grid (blank screen) and broke `CatalogShowcaseTest`. Re-apply them **one at a time**, running `CatalogShowcaseTest` + `CatalogSectionsTest` and a device screenshot after each step.
+
+1. **Card text**: titles only. The map is `M3uCatalogItem(it.item.title + "\n" + it.source.label, ...)` in `renderSection` and again in `renderDiscoverRow`. Removing the label is safe (tests assert item counts only). Keep the label in `VerifiedCatalogue.Row.source` for routing.
+2. **Loading indicator**: a 32 dp `ProgressBar` + label above `catalogEmpty`, shown while `!home && sectionCatalogue.all().isEmpty() && readHomeSources().isNotEmpty()`, and when it is visible set `catalogEmpty` to GONE. Verified working in isolation; the trap is touching the grid/empty visibility block at the same time.
+3. **Row spacing**: `ItemDecoration` with `outRect.bottom = 10 dp`. Safe, verified.
+4. **"More" arrow**: an `ImageButton` (`archive_glass_circle` + `archive_arrow_down`) **as a sibling after** `catalogGrid` — do **not** wrap the grid in a `FrameLayout`, that collapsed its height to zero. Visible when `rows.isNotEmpty() && sectionCatalogue.hasMore()`; click calls the loader.
+5. **No scroll jump**: in the loader capture `findFirstVisibleItemPosition()` + top before `renderSection()` and `scrollToPositionWithOffset` after. Verified working.
+6. **Rail opens only with LEFT** (user request): needs a fix first — after a cold start the window sometimes has no focused view, so D-pad presses are no-ops. Give the content initial focus, then expand the rail only when LEFT is pressed and `focusSearch(FOCUS_LEFT)` returns nothing outside the rail.
+
+Backend groundwork is already in the tree and unused by the UI: `HomeSources.loadPage(source, page)` (Archive/Tilvids paging) and `VerifiedCatalogue.loadMore()/hasMore()/pageLoader`. Wire the UI to them only after steps 1–5 are stable.
 ## Checkpoint and worktree
 
 - **HEAD `be074d8`** (`feat: enrich FilmHub details with TMDB and TV controls`), 67 files committed.

@@ -36,4 +36,5 @@
     <string name="catalog_no_verified">Henüz doğrulanmış oynatılabilir içerik yok.</string>
     <string name="catalog_no_series">Sınıflandırılmış dizi bulunmuyor; kaynakların hiçbiri bölüm/seri bilgisi vermiyor.</string>
     <string name="archive_source_unknown">Kaynak bilgisi bu oturumda henüz yüklenmedi.</string>
+    <string name="archive_more">Daha fazla içerik var</string>
 </resources>

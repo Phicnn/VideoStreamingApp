@@ -98,6 +98,13 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   count.
 - Still **NOT RUN**: a title that genuinely exists in **two** sources (the current catalogues have no
   duplicate), so the `· N kaynak` branch is covered by the unit test only.
+## 9c. Keşfet grid UX round — reverted, reopening plan (2026-11-09)
+
+Five requested changes (title-only cards, loading spinner, row spacing, "more" arrow, no scroll jump on append) plus a left-only rail rule were implemented and then **reverted** because the combined edits left the grid blank on the device and broke six `CatalogShowcaseTest` cases. `CatalogShowcaseTest` + `CatalogSectionsTest` are green again at 17/17 on the reverted tree.
+
+Kept as unused backend groundwork: `HomeSources.loadPage`, `VerifiedCatalogue.loadMore/hasMore/pageLoader` (compiles, tests green, no UI caller). The step-by-step re-application order and the two specific traps (FrameLayout wrapper collapsing the grid; touching the loading and grid visibility in the same edit) are recorded at the top of `docs/CURRENT_STATE.md`.
+
+**Device state:** TV emulator `emulator-5554` runs a debug APK built from this tree. No APK from the reverted experiment remains installed.
 ## 10. Home / rail / continue-progress batch — no test run (2026-11-07)
 
 - `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.

@@ -4,6 +4,7 @@ import com.yourname.app.data.catalog.HomeSource
 import com.yourname.app.data.catalog.HomeSourceItem
 import com.yourname.app.data.catalog.HomeSources
 import com.yourname.app.data.catalog.HomeProvider
+import com.yourname.app.data.catalog.SourceIndex
 import com.yourname.app.data.playability.PlayabilityCoordinator
 import com.yourname.app.data.playability.PlayabilityKey
 import java.security.MessageDigest
@@ -24,6 +25,8 @@ internal class VerifiedCatalogue(
     private val coordinator: PlayabilityCoordinator,
     private val deadlineMillis: Long = HomeSources.VERIFY_DEADLINE_MILLIS,
     private val now: () -> Long = { System.currentTimeMillis() },
+    private val batchSize: Int = 10,
+    private val pageLoader: suspend (HomeSource, Int) -> List<HomeSourceItem> = { _, _ -> emptyList() },
 ) {
     /** A verified row plus the provenance the UI needs to label and route it. */
     data class Row(val source: HomeSource, val item: HomeSourceItem, val token: String)
@@ -31,8 +34,18 @@ internal class VerifiedCatalogue(
     private var loaded: List<Row> = emptyList()
     private var expiryAt: Long? = null
     private var inFlight = false
+    private val sourceOrder = LinkedHashMap<String, HomeSource>()
+    private val pendingItems = LinkedHashMap<String, List<HomeSourceItem>>()
+    private val cursors = HashMap<String, Int>()
+    private val pages = HashMap<String, Int>()
+    private val exhausted = HashSet<String>()
 
     fun all(): List<Row> = loaded
+
+    /** True while a source still has loaded items that were not verified yet. */
+    fun hasMore(): Boolean = sourceOrder.keys.any { key ->
+        (cursors[key] ?: 0) < (pendingItems[key]?.size ?: 0) || key !in exhausted
+    }
 
     /** Rows still verified at this instant; expired evidence is dropped rather than shown as inert. */
     fun freshRows(): List<Row> {
@@ -50,46 +63,96 @@ internal class VerifiedCatalogue(
     fun clear() {
         loaded = emptyList()
         expiryAt = null
+        sourceOrder.clear()
+        pendingItems.clear()
+        cursors.clear()
     }
 
     /**
-     * Loads and verifies every enabled source once. Concurrent callers share the same pass: the flag is
-     * checked and set on the caller's thread, which is the main thread everywhere this is used.
+     * Loads every enabled source once and verifies the first [batchSize] items of each. Later batches are
+     * requested by [loadMore], so the surface can grow 10 -> 20 -> 30 without re-reading a source.
      */
     suspend fun refresh() {
         if (inFlight) return
         inFlight = true
         try {
-            val collected = mutableListOf<Row>()
+            clear()
             for (source in sources()) {
                 val items = runCatching { load(source) }.getOrNull() ?: continue
-                val limit = if (source.provider in listOf(HomeProvider.ARCHIVE, HomeProvider.TILVIDS))
-                    HomeSources.VERIFY_WINDOW else HomeSources.MAX_SHELF_ITEMS
-                val window = items.distinctBy { it.id }.take(limit)
+                val window = items.distinctBy { it.id }.take(HomeSources.MAX_SHELF_ITEMS)
                 if (window.isEmpty()) continue
-                val keys = PlayabilityKey.keys(source, window)
-                val verified = mutableListOf<HomeSourceItem>()
-                coordinator.verifyProgressively(
-                    source, window,
-                    deadlineMillis = deadlineMillis,
-                    probeStartIndex = 0,
-                    onRateLimited = { false },
-                ) { item -> verified += item }
-                window.forEachIndexed { index, item ->
-                    if (item in verified) {
-                        collected += Row(source, item, token(source, keys[index]))
-                com.yourname.app.data.catalog.SourceIndex.remember(source, item.title)
-                    }
-                }
+                sourceOrder[source.key] = source
+                pendingItems[source.key] = window
+                cursors[source.key] = 0
+                pages[source.key] = 1
             }
-            loaded = collected
-            expiryAt = collected.mapNotNull { row ->
-                coordinator.freshness(row.source, listOf(row.item), listOf(row.item)).expiresInMillis
-            }.minOrNull()?.let { now() + it }
+            verifyNext(batchSize)
         } finally {
             inFlight = false
         }
     }
+
+    /** Verifies the next [batchSize] items of every source; false when nothing is left. */
+    suspend fun loadMore(): Boolean {
+        if (inFlight || !hasMore()) return false
+        inFlight = true
+        try {
+            val before = loaded.size
+            verifyNext(batchSize)
+            if (loaded.size == before) fetchNextPage()
+            if (loaded.size == before && hasMore()) verifyNext(batchSize)
+            return loaded.size > before
+        } finally {
+            inFlight = false
+        }
+    }
+
+    /** Asks each source whose loaded window is used up for its next page; an empty page means exhausted. */
+    private suspend fun fetchNextPage() {
+        for ((key, source) in sourceOrder) {
+            if (key in exhausted) continue
+            val items = pendingItems[key] ?: continue
+            if ((cursors[key] ?: 0) < items.size) continue
+            val next = (pages[key] ?: 1) + 1
+            val more = runCatching { pageLoader(source, next) }.getOrNull().orEmpty()
+            if (more.isEmpty()) { exhausted += key; continue }
+            pages[key] = next
+            pendingItems[key] = items + more.distinctBy { it.id }
+        }
+    }
+
+
+    private suspend fun verifyNext(size: Int) {
+        val added = mutableListOf<Row>()
+        for ((key, source) in sourceOrder) {
+            val items = pendingItems[key] ?: continue
+            val from = cursors[key] ?: 0
+            if (from >= items.size) continue
+            val slice = items.subList(from, minOf(items.size, from + size))
+            if (slice.isEmpty()) continue
+            val keys = PlayabilityKey.keys(source, slice)
+            val verified = mutableListOf<HomeSourceItem>()
+            coordinator.verifyProgressively(
+                source, slice,
+                deadlineMillis = deadlineMillis,
+                probeStartIndex = 0,
+                onRateLimited = { false },
+            ) { item -> verified += item }
+            slice.forEachIndexed { index, item ->
+                if (item in verified) {
+                    added += Row(source, item, token(source, keys[index]))
+                    SourceIndex.remember(source, item.title)
+                }
+            }
+            cursors[key] = from + slice.size
+        }
+        if (added.isEmpty()) return
+        loaded = loaded + added
+        expiryAt = loaded.mapNotNull { row ->
+            coordinator.freshness(row.source, listOf(row.item), listOf(row.item)).expiresInMillis
+        }.minOrNull()?.let { now() + it }
+    }
+
 
     private fun token(source: HomeSource, key: String): String =
         MessageDigest.getInstance("SHA-256")

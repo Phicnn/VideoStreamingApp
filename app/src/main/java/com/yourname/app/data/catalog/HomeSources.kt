@@ -67,6 +67,13 @@ object HomeSources {
     fun playlistItems(entries: List<M3uCatalogItem>): List<HomeSourceItem> = entries.map {
         HomeSourceItem(it.videoUrl, it.title, it.posterUrl, it.videoUrl, SourceContentIdentity.pending(ContentProvider.M3U))
     }
+    /** Next page of a paged provider; single-page providers return nothing. */
+    suspend fun loadPage(source: HomeSource, page: Int): List<HomeSourceItem> = when (source.provider) {
+        HomeProvider.ARCHIVE -> archiveItems(ArchiveRepository().search(page).entries)
+        HomeProvider.TILVIDS -> tilvidsItems(TilvidsRepository().list(page - 1).items)
+        else -> emptyList()
+    }.distinctBy { it.id }
+
     suspend fun load(source: HomeSource): List<HomeSourceItem> = when (source.provider) {
         HomeProvider.ARCHIVE -> archiveItems(ArchiveRepository().search(1).entries)
         HomeProvider.TILVIDS -> tilvidsItems(TilvidsRepository().list(0).items)
