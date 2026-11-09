@@ -90,6 +90,14 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   2026-11-06 batches; only affected suites were executed.
 - Physical TV/phone hardware has never been used; every device statement so far is emulator-only.
 
+## 9b. Details source row — device verified (2026-11-09)
+
+- The row is reachable and usable with the remote on the TV emulator: Up reaches Back, Down reaches the
+  row, OK opens the source list (`Internet Archive · feature_films`), OK again closes it, and no crash
+  appears in `AndroidRuntime`. `SourceIndexTest` pins the Turkish-aware normalization and the per-source
+  count.
+- Still **NOT RUN**: a title that genuinely exists in **two** sources (the current catalogues have no
+  duplicate), so the `· N kaynak` branch is covered by the unit test only.
 ## 10. Home / rail / continue-progress batch — no test run (2026-11-07)
 
 - `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.

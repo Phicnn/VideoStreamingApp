@@ -34,8 +34,10 @@ Everything older than the entries below lives in `docs/archive/` (see **Reading 
   (İzlemeye devam et · Listem · Keşfet row); per-source shelves, the source card and the legacy URL/Archive
   buttons are gone from Home, and continue cards show the watched fraction as a red bar.
 - **Details**: cinematic Archive layout (cover/backdrop/title/actions/chips), truthful source row that requires
-  fresh enabled evidence for `Oynatılabilir kaynak mevcut`, single expandable synopsis, TMDB enrichment gated on
-  unique normalized title + known year and reconfirmed by detail id/title/year.
+  fresh enabled evidence for `Oynatılabilir kaynak mevcut` and is now **clickable**: opening it lists the
+  sources that carried the title in this session (`SourceIndex`), with `· N kaynak` when there are several;
+  single expandable synopsis; TMDB enrichment gated on unique normalized title + known year and reconfirmed
+  by detail id/title/year.
 - **Player**: focused playback surface, bottom controls, anchored translucent track menu (audio/subtitle) with
   native `TrackSelectionView`; choices survive background return.
 - **Settings**: About + source credits (TMDB attribution lives here, not on Details).
@@ -61,7 +63,7 @@ Everything older than the entries below lives in `docs/archive/` (see **Reading 
   ignored `.gradle/c7-runtime/`; they are not portable proof in a clean clone. Phone, TalkBack and full PO
   acceptance of that wider scope remain out of scope, not open defects. See the C7 section of the backlog for
   the evidence table instead of reopening it.
-- **Not started:** details "N sources" badge; Keşfet-row "Tümünü gör" action; Gradle test run for the
+- **Not started:** Keşfet-row "Tümünü gör" action; Gradle test run for the
   Home/rail/progress batch (the user paused tests) and the follow-up updates to `ArchiveProgressStoreTest`
   and the continue-card tests.
 

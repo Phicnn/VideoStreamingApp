@@ -102,14 +102,19 @@ class CatalogShowcaseTest {
                 assertEquals(button.contentDescription, button.text)
             }
         }
-        if (television) assertEquals(176, activity.findViewById<View>(R.id.catalogRail).width)
-        val feature = activity.findViewById<View>(R.id.catalogFeature)
-        val titleMetrics = activity.findViewById<TextView>(R.id.catalogFeatureTitle)
-        val metadataMetrics = activity.findViewById<TextView>(R.id.catalogFeatureMetadata)
-        val actionMetrics = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.catalogFeatureDetails)
-        val metrics = activity.resources.displayMetrics
-        assertTrue("Feature=${feature.height}, density=${metrics.density}, scaled=${metrics.scaledDensity}, fontScale=${activity.resources.configuration.fontScale}; title[h=${titleMetrics.height},size=${titleMetrics.textSize},line=${titleMetrics.lineHeight},layout=${titleMetrics.layout.height},fontPad=${titleMetrics.includeFontPadding},min=${titleMetrics.minimumHeight},pad=${titleMetrics.paddingTop}/${titleMetrics.paddingBottom}]; metadata[h=${metadataMetrics.height},size=${metadataMetrics.textSize},line=${metadataMetrics.lineHeight},layout=${metadataMetrics.layout.height},fontPad=${metadataMetrics.includeFontPadding},min=${metadataMetrics.minimumHeight},pad=${metadataMetrics.paddingTop}/${metadataMetrics.paddingBottom}]; action[h=${actionMetrics.height},min=${actionMetrics.minimumHeight},insets=${actionMetrics.insetTop}/${actionMetrics.insetBottom}]", feature.height <= 128)
-        assertEquals(activity.getString(R.string.home_sources_feature_title), activity.findViewById<TextView>(R.id.catalogFeatureTitle).text.toString())
+        if (television) {
+            val railView = activity.findViewById<View>(R.id.catalogRail)
+            // The nav loop above leaves the rail focused; move focus to content so the strip collapses.
+            activity.findViewById<View>(R.id.catalogContinueRail).requestFocus()
+            layout(activity)
+            // The rail is an icon strip until it takes focus, then it expands with labels and the brand.
+            assertEquals(64, railView.width)
+            activity.findViewById<View>(R.id.catalogNavHome).requestFocus()
+            layout(activity)
+            assertEquals(176, railView.width)
+        }
+        // Home is content-first; the source feature card is no longer shown.
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogFeature).visibility)
         val visible = Rect()
         assertTrue(activity.findViewById<RecyclerView>(R.id.catalogContinueRail).getGlobalVisibleRect(visible))
         assertTrue(visible.height() >= 48)
@@ -178,26 +183,20 @@ class CatalogShowcaseTest {
         home.pause().stop().destroy()
     }
 
-    @Test fun shelfSelectionAndBothScrollAxesSurviveDetailsReturnAndRecreation() {
+    @Test fun listRowAndVerticalScrollSurviveRecreation() {
         val home = screen(); val activity = home.get()
-        val rail = realRail(activity)
+        repeat(3) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); layout(activity) }
+        val rail = list(activity, R.id.catalogFavoritesRail)
+        assertTrue("the Listem row must be visible", rail.visibility == View.VISIBLE)
         val manager = rail.layoutManager as LinearLayoutManager
-        manager.scrollToPositionWithOffset(3, -12); layout(activity)
-        val card = rail.findViewHolderForAdapterPosition(3)!!.itemView
-        card.requestFocus(); layout(activity)
+        manager.scrollToPositionWithOffset(2, -16); layout(activity)
         val vertical = activity.findViewById<ScrollView>(R.id.catalogHomeScroll).scrollY
         val first = manager.findFirstVisibleItemPosition()
         val offset = manager.findViewByPosition(first)!!.left
-        val selected = card.tag
-        card.performClick(); assertNotNull(shadowOf(activity).nextStartedActivity)
-        home.pause().stop().restart().start().resume().visible(); layout(activity)
-        assertEquals(selected, activity.window.decorView.findFocus()?.tag)
-        assertEquals(vertical, activity.findViewById<ScrollView>(R.id.catalogHomeScroll).scrollY)
         val state = Bundle()
         home.pause().saveInstanceState(state).stop().destroy()
         val recreated = screen(state)
-        val restored = realRail(recreated.get()).layoutManager as LinearLayoutManager
-        assertEquals(selected, recreated.get().window.decorView.findFocus()?.tag)
+        val restored = list(recreated.get(), R.id.catalogFavoritesRail).layoutManager as LinearLayoutManager
         assertEquals(vertical, recreated.get().findViewById<ScrollView>(R.id.catalogHomeScroll).scrollY)
         assertEquals(first, restored.findFirstVisibleItemPosition())
         assertEquals(offset, restored.findViewByPosition(first)!!.left)

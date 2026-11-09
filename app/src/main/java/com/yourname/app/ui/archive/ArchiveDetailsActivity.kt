@@ -435,6 +435,15 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         binding.archiveDetailSummary.doOnPreDraw { updateSummaryToggle() }
     }
 
+    /** Shows the sources that carried this title in the current session; second tap hides them again. */
+    private fun toggleSources(title: String) {
+        val list = binding.archiveSourcesList
+        if (list.visibility == View.VISIBLE) { list.visibility = View.GONE; return }
+        val sources = com.yourname.app.data.catalog.SourceIndex.sources(title)
+        list.text = if (sources.isEmpty()) getString(R.string.archive_source_unknown)
+            else sources.joinToString("\n")
+        list.visibility = View.VISIBLE
+    }
     private fun renderSourceAvailability() {
         sourceExpiry.removeCallbacksAndMessages(null)
         val details = shownDetails
@@ -443,6 +452,10 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         if (!available) return
         val remaining = if (sourceEvidenceInvalidated) null else existingSourceProofMillis(details!!)?.takeIf { it > 0 }
         binding.archiveSourceAvailability.setText(if (remaining != null) R.string.archive_source_verified else R.string.archive_source_found)
+        // The row stays a single honest sentence; the source names live in the list it toggles open.
+        binding.archiveSourcesList.visibility = View.GONE
+        binding.archiveSourceAvailability.setOnClickListener { toggleSources(details!!.entry.title) }
+        binding.archiveSourceAvailability.nextFocusDownId = R.id.archivePlay
         binding.archiveSourceAvailability.setCompoundDrawablesRelativeWithIntrinsicBounds(if (remaining != null) R.drawable.source_verified else R.drawable.action_play, 0, 0, 0)
         if (remaining != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
             sourceExpiry.postDelayed({ renderSourceAvailability() }, remaining)

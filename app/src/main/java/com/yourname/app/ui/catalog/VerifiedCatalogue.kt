@@ -78,6 +78,7 @@ internal class VerifiedCatalogue(
                 window.forEachIndexed { index, item ->
                     if (item in verified) {
                         collected += Row(source, item, token(source, keys[index]))
+                com.yourname.app.data.catalog.SourceIndex.remember(source, item.title)
                     }
                 }
             }

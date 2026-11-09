@@ -28,7 +28,7 @@ class ArchiveContinueAdapterTest {
     @Test fun removeIsIndependentAndBusyGuardBlocksBothActions() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         var opened = 0; var removed = 0
-        val adapter = ArchiveContinueAdapter(listOf(entry("first")), scope, { null }, {}, { removed++ }, {}, { opened++ })
+        val adapter = ArchiveContinueAdapter(listOf(entry("first")), scope, { null }, {}, { removed++ }, {}, fractionOf = { 0f }) { opened++ }
         val holder = adapter.onCreateViewHolder(FrameLayout(RuntimeEnvironment.getApplication()), 0)
         adapter.onBindViewHolder(holder, 0)
         adapter.onViewAttachedToWindow(holder)
