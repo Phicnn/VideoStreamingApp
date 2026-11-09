@@ -38,6 +38,22 @@ class TmdbRepository internal constructor(private val client: TmdbClient) {
         catch (_: Exception) { null }
     }
 
+    /** Title-only fallback for rows that lost their year: only an unambiguous exact match qualifies. */
+    suspend fun posterByTitle(sourceTitle: String): String? {
+        val title = TmdbMatch.title(sourceTitle)
+        if (!client.configured || title.isBlank() || sourceTitle.length > 240) return null
+        return try {
+            val search = client.get("search/movie", mapOf("query" to sourceTitle,
+                "language" to "tr-TR", "include_adult" to "false", "page" to "1"))
+            val results = search.getJSONArray("results")
+            if (search.optInt("total_pages", -1) != 1 || results.length() > 20) return null
+            fun matches(json: JSONObject) = !json.optBoolean("adult", false) &&
+                (TmdbMatch.title(json.optString("title")) == title || TmdbMatch.title(json.optString("original_title")) == title)
+            val candidates = (0 until results.length()).mapNotNull { results.optJSONObject(it) }.filter(::matches)
+            TmdbMatch.image(candidates.singleOrNull()?.optString("poster_path")?.take(200))
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+    }
     private fun JSONObject.text(field: String, limit: Int): String? = (opt(field) as? String)?.trim()
         ?.takeIf { it.isNotEmpty() }?.take(limit)
 

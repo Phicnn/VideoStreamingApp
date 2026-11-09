@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/app_background" android:orientation="vertical">
     <include android:id="@+id/catalogContent" layout="@layout/catalog_home_content" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
     <LinearLayout android:id="@+id/catalogNavigation" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@color/app_surface" android:padding="4dp">
         <Button android:id="@+id/catalogNavHome" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" style="@style/CatalogNavigationItem" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_margin="4dp" android:text="@string/catalog_nav_home" android:contentDescription="@string/catalog_nav_home" android:drawableTop="@drawable/catalog_nav_home"  />

@@ -20,7 +20,9 @@ data class HomeSourceItem(
     val title: String,
     val poster: String?,
     val playbackUrl: String? = null,
-    val identity: SourceContentIdentity
+      val identity: SourceContentIdentity,
+      /** Release date/year the provider reports; TMDB matches on it. */
+      val date: String? = null
 )
 
 object HomeSources {
@@ -58,7 +60,7 @@ object HomeSources {
     }
     fun archiveItems(entries: List<ArchiveEntry>): List<HomeSourceItem> = entries.mapNotNull { item ->
         SourceContentIdentity.archiveFeatureFilm(item.identifier)?.let {
-            HomeSourceItem(item.identifier, item.title, "https://archive.org/services/img/" + item.identifier, identity = it)
+            HomeSourceItem(item.identifier, item.title, "https://archive.org/services/img/" + item.identifier, date = item.date, identity = it)
         }
     }
     fun tilvidsItems(entries: List<TilvidsVideo>): List<HomeSourceItem> = entries.mapNotNull { item ->

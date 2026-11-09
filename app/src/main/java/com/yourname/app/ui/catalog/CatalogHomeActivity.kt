@@ -52,6 +52,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var content: CatalogHomeContentBinding
     private val settingsEntry: View get() = binding.catalogRailSettings ?: content.catalogSettings
     private lateinit var grid: GridLayoutManager
+    private var glowFront: View? = null
+    private var glowHandler: android.os.Handler? = null
+    private var glowPending: Runnable? = null
+    private var glowColour: Int? = null
+    private var glowBack: View? = null
+    private var glowTopIsFront = true
+
     private val sectionCoordinator by lazy { createPlayabilityCoordinator() }
     private val sectionCatalogue by lazy {
         VerifiedCatalogue(
@@ -112,8 +119,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
     protected open fun readHomeSources() = sourceRegistry.enabledSources()
     protected open fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? =
         com.yourname.app.data.catalog.CatalogIndexStore(this) { readHomeSources() }
-    protected open suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = com.yourname.app.data.catalog.HomeSources.load(source)
-    protected open suspend fun loadHomeSourcePage(source: com.yourname.app.data.catalog.HomeSource, page: Int) = com.yourname.app.data.catalog.HomeSources.loadPage(source, page)
+    private val posterEnricher = PosterEnricher()
+
+    protected open suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) =
+        posterEnricher.enrich(com.yourname.app.data.catalog.HomeSources.load(source))
+    protected open suspend fun loadHomeSourcePage(source: com.yourname.app.data.catalog.HomeSource, page: Int) =
+        posterEnricher.enrich(com.yourname.app.data.catalog.HomeSources.loadPage(source, page))
     // Catalogue cards are revealed progressively, so each probe only needs a short budget; the
     // verifier's DEFAULT envelope stays available for background or later phases. The coordinator
     // (and its store) is process-scoped so a recreated activity reuses fresh evidence.
@@ -127,7 +138,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     protected open suspend fun loadContinueItems(): List<ArchiveEntry> = ArchiveProgressStore.get(this).continuing()
     protected open fun hideContinueItem(identifier: String): Deferred<Result<Unit>> = ArchiveProgressStore.get(this).hide(identifier)
-    protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
+    protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? {
+        val entry = continueItems.firstOrNull { it.identifier == identifier }
+        val tmdb = entry?.let { posterEnricher.poster(it.title, it.date) }
+        if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
+        return thumbnailLoader.load(identifier)
+    }
     protected open suspend fun loadHomeFavorites(): List<ArchiveEntry> = ArchiveProgressStore.get(this).favorites().take(10)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,6 +152,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content = binding.catalogContent
         setContentView(binding.root)
         if (binding.catalogRailSettings != null) content.catalogSettings.visibility = View.GONE
+        glowFront = findViewById(R.id.catalogGlow)
+        glowBack = findViewById(R.id.catalogGlowBack)
         if (binding.catalogRailMovies != null) {
             content.catalogBrand.setText(R.string.filmhub_tv_brand)
 
@@ -385,6 +403,79 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var railExpandedWidth = 0
     private val railLabels = LinkedHashMap<View, CharSequence>()
 
+    /** Waits for focus to settle before sampling the poster, so fast D-pad scrolling never repaints. */
+    /** Waits for focus to settle before sampling the poster, so fast D-pad scrolling never repaints. */
+    /** Uses the bitmap the card already shows; vector placeholders are rasterised as-is. */
+    private fun posterBitmap(focused: View?): android.graphics.Bitmap? {
+        val image = focused?.findViewById<android.widget.ImageView?>(R.id.myListImage)
+            ?: focused?.findViewById(R.id.continueThumbnail) ?: return null
+        val drawable = image.drawable ?: return null
+        if (drawable is android.graphics.drawable.BitmapDrawable) return drawable.bitmap
+        // A continuing card always has a real thumbnail on the way; its placeholder must not tint
+        // the background, or a black-and-white poster would glow in the placeholder colour.
+        if (focused?.findViewById<View?>(R.id.continueRemove) != null) return null
+        val width = image.width.takeIf { it > 0 } ?: 96
+        val height = image.height.takeIf { it > 0 } ?: 96
+        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, width, height)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun scheduleGlow(focused: View?) {
+        val glow = glowFront ?: return
+        // Sections (Keşfet/Filmler/Diziler) use the same wash, sampled from their grid card.
+        val rail = binding.catalogRail
+        if (focused != null && rail != null && isInsideRail(rail, focused)) return   // keep the last glow
+        glowPending?.let { glowHandler?.removeCallbacks(it) }
+        val handler = glowHandler ?: android.os.Handler(android.os.Looper.getMainLooper()).also { glowHandler = it }
+        val task = Runnable {
+            val colour = PosterGlow.swatch(posterBitmap(focused))
+            glowColour = colour
+            fadeGlow(colour)
+        }
+        glowPending = task
+        handler.postDelayed(task, GLOW_SETTLE_MILLIS)
+    }
+
+    /** Cross-fades the new wash over the previous one; both layers only ever animate their alpha. */
+    private fun fadeGlow(colour: Int?) {
+        val front = glowFront ?: return
+        val back = glowBack
+        if (colour == null) {
+            val top = if (glowTopIsFront) front else back
+            top?.let { animateGlowAlpha(it, 0f) }
+            glowColour = null
+            return
+        }
+        glowColour = colour
+        if (back == null) {
+            front.background = PosterGlowDrawable(colour)
+            front.visibility = View.VISIBLE
+            animateGlowAlpha(front, GLOW_ALPHA)
+            return
+        }
+        val incoming = if (glowTopIsFront) back else front
+        val outgoing = if (glowTopIsFront) front else back
+        incoming.background = PosterGlowDrawable(colour)
+        incoming.visibility = View.VISIBLE
+        incoming.alpha = 0f
+        animateGlowAlpha(incoming, GLOW_ALPHA)
+        animateGlowAlpha(outgoing, 0f)
+        glowTopIsFront = !glowTopIsFront
+    }
+
+    private fun animateGlowAlpha(view: View, target: Float) {
+        val scale = runCatching {
+            android.provider.Settings.Global.getFloat(
+                contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+            )
+        }.getOrDefault(1f)
+        view.animate().cancel()
+        if (scale == 0f) view.alpha = target
+        else view.animate().alpha(target).setDuration(GLOW_FADE_MILLIS.toLong()).start()
+    }
+
     private fun setupCollapsibleRail() {
         val rail = binding.catalogRail ?: return
         railExpandedWidth = rail.layoutParams.width
@@ -402,6 +493,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             setRailExpanded(newFocus != null && isInsideRail(rail, newFocus))
+            scheduleGlow(newFocus)
         }
         setRailExpanded(false)
     }
@@ -1299,6 +1391,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val GLOW_SETTLE_MILLIS = 450L
+        private const val GLOW_FADE_MILLIS = 300
+        private const val GLOW_ALPHA = 0.72f
         private const val DISCOVER_ALL_FOCUS = "discover.all"
         private const val MORE_FOCUS = "catalog.more"
         private const val DESTINATION = "catalog.destination"

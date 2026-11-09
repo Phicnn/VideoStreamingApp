@@ -2,45 +2,30 @@
 
 Updated: 2026-11-09. Read this compact record first; historical detail is in `docs/archive/`.
 
-## Latest TV installation (user-authorized)
+## Latest task — TMDB-first posters + vivid ambient glow (2026-11-09)
 
-- User requested opening TV and installing latest APK. assembleDebug PASS21s; install-r Success on
-  Television_720p_API_30 / emulator-5554, existing data preserved; launcher Status:ok. Emulator/app
-  left OPEN for user. APK SHA256 B1914CEF…30BA6C; exact identity/logs: `docs/archive/TV_INSTALL-2026-11-09.md`.
-- Permission covered this build/install/open only. QA/PO stayed suspended; grid remote/screenshot
-  acceptance and separate live API/auth validation remain NOT RUN. No commit/push.
+- Poster order is now **TMDB first, source artwork second**: `PosterEnricher` matches a title (and year
+  when the provider reports a date) and falls back to the Archive/M3U artwork when TMDB has no poster.
+  Rows without a year (My List, continue) use a single exact title match instead of guessing.
+- Wired into the home/Keşfet/Filmler/Diziler loaders, the continue thumbnails and My List. The lookup is
+  cached per process (`PosterEnricher`), capped at 8 titles per source batch.
+- `HomeSourceItem` now carries the provider date; Archive rows fill it.
+- The ambient glow samples whichever artwork the card finally shows, so TMDB posters also drive the
+  colour. Strength was raised to alpha 0.72 with a saturation boost; sections and My List got the same
+  layer. Continue-card placeholders are never sampled (B/W posters must not tint the background).
+- Tests: `PosterEnricherTest` 5, `PosterGlowTest` 5, `PosterGlowDrawableTest` 1, plus the catalogue,
+  My List and continue suites -> 94/94 green across 12 classes. Device: TMDB posters visible on Home,
+  continue and My List on `emulator-5554`.
+- Known red test unchanged: `ArchiveSourceManagementTest.homeIgnoresHistoryLoads...` (existing
+  catalogue reload logic). No commit yet at the time of writing.
+## Earlier this session — grid + source settings (2026-11-09)
 
-## Latest task — source settings placement, option C (2026-11-09)
-
-- The header wrench (`catalogManageSource`) is gone; the rail's labelled **Kaynaklar** is now the single
-  source-management entry and opens `SourceManagementActivity` directly (one hop, no focus island).
-  `MainActivity` ("URL ile oynat") stays reachable from the footer link; the gear keeps app settings only.
-- Added a television layout for `SourceManagementActivity` (48 dp paddings, 56 dp controls), a Back-first
-  initial focus for the remote, and a pinned settings focus so returning from Settings keeps the gear.
-- Device evidence on `emulator-5554`: Kaynaklar -> manager (focus `sourceRegistryBack`, DOWN -> first row
-  action, system Back -> home with focus back on `catalogNavSources`).
-- Suites: `CatalogSettingsNavigationTest` 5/5, `CatalogShowcaseTest` 14/14, `CatalogSectionsTest` 11/11,
-  `SourceManagementActivityTest` 9/9. **Known failure:** `ArchiveSourceManagementTest`
-  `homeIgnoresHistoryLoads...` still reloads every source after a revision bump (pre-existing catalogue
-  reload logic, unrelated to this change). No commit/push.
-## Latest task — grid handoff implemented (Developer-only)
-
-- Reapplied the six DeepSeek handoff items incrementally: title-only cards on Home/section grids;
-  32dp loading indicator with honest completion/empty state; one 10dp row decoration; glass More
-  arrow as a sibling AFTER the original weighted grid; append viewport/card-focus preservation;
-  visible initial TV content focus and rail entry only through LEFT at the content boundary.
-- Connected existing `HomeSources.loadPage` / `VerifiedCatalogue.loadMore`. Paging now resets
-  cursors/exhaustion on refresh, propagates cancellation, retains retry after transient errors,
-  deduplicates IDs across pages and continues past duplicate-only pages. Existing provider caps
-  return exhaustion without invalid requests. TTL pruning recalculates the next expiry.
-- Fixed duplicate render-driven initial loading, a commented-out hidden-shelf visibility call,
-  and discover-row verified-token focus restoration. No grid wrapper, dependencies or policy upgrades.
-- Final Developer compile/unit: **32/32 PASS**,0 failures/errors/skips (Showcase13,Sections11,
-  VerifiedCatalogue8), `.gradle/catalogue-final.log` (1m6s). Unchanged HomeSources6/6 passed the
-  preceding four-suite36/36 run, `.gradle/catalogue-step6.log`; **38 unique checks across two runs,
-  not a final38-test execution**. Root read final3XML/logs; no independent QA/PO.
-- Step-by-step evidence/commands/corrections: `docs/archive/CATALOGUE_GRID-2026-11-09.md`.
-  Device screenshots requested by the old plan are **BLOCKED/NOT RUN** under active restrictions.
+- Grid: six large posters, verified paging, loading state, row spacing, "more" arrow, viewport
+  preservation; Home D-pad enters rows at their first card and reaches "Tümünü gör" from the last card.
+- Source settings: header wrench removed, rail "Kaynaklar" opens `SourceManagementActivity` (TV layout
+  added, Back-first focus), footer keeps the legacy URL player, gear keeps app settings.
+- Known red test: `ArchiveSourceManagementTest.homeIgnoresHistoryLoads...` reloads every source after a
+  revision bump (existing catalogue reload logic).
 
 ## Checkpoint and worktree
 

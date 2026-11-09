@@ -24,6 +24,8 @@ import com.yourname.app.data.archive.ArchiveEntry
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
 import com.yourname.app.data.archive.ArchiveThumbnailLoader
+import com.yourname.app.ui.catalog.PosterGlow
+import com.yourname.app.ui.catalog.PosterGlowDrawable
 import com.yourname.app.databinding.ActivityArchiveMyListBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -44,15 +46,26 @@ open class ArchiveMyListActivity : AppCompatActivity() {
     private var generation = 0
     private var busy = false
     private var launchingDetails = false
+    private var glowFront: View? = null
+    private var glowBack: View? = null
+    private var glowTopIsFront = true
+    private var glowHandler: android.os.Handler? = null
+    private var glowPending: Runnable? = null
     private var selectedId: String? = null
     private var restoreFocusPending = false
     private var focusGeneration = -1
     private var layoutState: Parcelable? = null
     private val thumbnailLoader by lazy { ArchiveThumbnailLoader() }
+    private val posterEnricher = com.yourname.app.ui.catalog.PosterEnricher()
     private var imagesActive = false
 
     protected open suspend fun loadFavorites(): List<ArchiveEntry> = store.favorites()
-    protected open suspend fun loadThumbnail(identifier: String): Bitmap? = thumbnailLoader.load(identifier)
+    protected open suspend fun loadThumbnail(identifier: String): Bitmap? {
+        val entry = items.firstOrNull { it.identifier == identifier }
+        val tmdb = entry?.let { posterEnricher.poster(it.title, it.date) }
+        if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
+        return thumbnailLoader.load(identifier)
+    }
     private val posterLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> restorePosterFocus() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +77,9 @@ open class ArchiveMyListActivity : AppCompatActivity() {
             binding.root.setPadding(binding.root.paddingLeft, padding, binding.root.paddingRight, padding)
         }
         ViewCompat.setAccessibilityHeading(binding.myListHeading, true)
+        glowFront = findViewById(R.id.myListGlow)
+        glowBack = findViewById(R.id.myListGlowBack)
+        binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused -> scheduleGlow(focused) }
         layout = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
         binding.myListItems.layoutManager = layout
         binding.myListItems.isSaveEnabled = false
@@ -288,6 +304,9 @@ open class ArchiveMyListActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val GLOW_SETTLE_MILLIS = 450L
+        private const val GLOW_FADE_MILLIS = 300
+        private const val GLOW_ALPHA = 0.72f
         internal fun filterItems(items: List<ArchiveEntry>, query: String): List<ArchiveEntry> {
             val locale = Locale("tr", "TR")
             val needle = ArchiveRepository.normalizeTitleQuery(query).lowercase(locale)
@@ -298,4 +317,57 @@ open class ArchiveMyListActivity : AppCompatActivity() {
         }
         fun intent(context: Context) = Intent(context, ArchiveMyListActivity::class.java)
     }
+    /** Same ambient behaviour as Home: settle first, then cross-fade the poster's colour. */
+    private fun scheduleGlow(focused: View?) {
+        val front = glowFront ?: return
+        val back = glowBack
+        glowPending?.let { glowHandler?.removeCallbacks(it) }
+        val handler = glowHandler ?: android.os.Handler(android.os.Looper.getMainLooper()).also { glowHandler = it }
+        val task = Runnable {
+            val colour = PosterGlow.swatch(posterBitmap(focused))
+            val incoming = if (glowTopIsFront) back else front
+            val outgoing = if (glowTopIsFront) front else back
+            if (colour == null) {
+                val top = if (glowTopIsFront) front else back
+                top?.let { animateAlpha(it, 0f) }
+                return@Runnable
+            }
+            if (incoming == null) {
+                front.background = PosterGlowDrawable(colour)
+                animateAlpha(front, GLOW_ALPHA)
+                return@Runnable
+            }
+            incoming.background = PosterGlowDrawable(colour)
+            incoming.alpha = 0f
+            animateAlpha(incoming, GLOW_ALPHA)
+            outgoing?.let { animateAlpha(it, 0f) }
+            glowTopIsFront = !glowTopIsFront
+        }
+        glowPending = task
+        handler.postDelayed(task, GLOW_SETTLE_MILLIS)
+    }
+
+    private fun animateAlpha(view: View, target: Float) {
+        val scale = runCatching {
+            android.provider.Settings.Global.getFloat(
+                contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+            )
+        }.getOrDefault(1f)
+        view.animate().cancel()
+        if (scale == 0f) view.alpha = target
+        else view.animate().alpha(target).setDuration(GLOW_FADE_MILLIS.toLong()).start()
+    }
+
+    private fun posterBitmap(focused: View?): android.graphics.Bitmap? {
+        val image = focused?.findViewById<android.widget.ImageView?>(R.id.myListImage) ?: return null
+        val drawable = image.drawable ?: return null
+        if (drawable is android.graphics.drawable.BitmapDrawable) return drawable.bitmap
+        val width = image.width.takeIf { it > 0 } ?: 96
+        val height = image.height.takeIf { it > 0 } ?: 96
+        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, width, height)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        return bitmap
+    }
+
 }
