@@ -69,8 +69,8 @@ object HomeSources {
     }
     /** Next page of a paged provider; single-page providers return nothing. */
     suspend fun loadPage(source: HomeSource, page: Int): List<HomeSourceItem> = when (source.provider) {
-        HomeProvider.ARCHIVE -> archiveItems(ArchiveRepository().search(page).entries)
-        HomeProvider.TILVIDS -> tilvidsItems(TilvidsRepository().list(page - 1).items)
+        HomeProvider.ARCHIVE -> if (page in 1..ArchiveSource.MAX_PAGES) archiveItems(ArchiveRepository().search(page).entries) else emptyList()
+        HomeProvider.TILVIDS -> if (page in 1..5) tilvidsItems(TilvidsRepository().list(page - 1).items) else emptyList()
         else -> emptyList()
     }.distinctBy { it.id }
 

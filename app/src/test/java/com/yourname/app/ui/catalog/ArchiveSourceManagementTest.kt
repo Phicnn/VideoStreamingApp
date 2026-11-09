@@ -29,7 +29,7 @@ class ArchiveSourceManagementTest {
     }
     @Test fun manageOpensExplicitManagerOnceWithoutSavingArchiveAndRestoresFocus() {
         val home = screen(); val a = home.get()
-        val button = a.findViewById<View>(R.id.catalogManageSource)
+        val button = a.findViewById<View>(R.id.catalogNavSources)
         assertTrue(button.requestFocusFromTouch()); button.performClick(); button.performClick()
         assertEquals(SourceManagementActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
         assertNull(shadowOf(a).nextStartedActivity)
@@ -65,7 +65,7 @@ class ArchiveSourceManagementTest {
     }
     @Test @Config(qualifiers = "w844dp-h411dp-television-mdpi")
     fun televisionManagementTargetRetainsMinimumBounds() {
-        val home = screen(); val button = home.get().findViewById<View>(R.id.catalogManageSource)
+        val home = screen(); val button = home.get().findViewById<View>(R.id.catalogNavSources)
         assertTrue(button.width >= 48 && button.height >= 48)
         home.pause().stop().destroy()
     }

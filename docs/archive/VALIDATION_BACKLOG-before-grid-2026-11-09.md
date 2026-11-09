@@ -1,0 +1,128 @@
+# Open validation backlog
+
+Last updated: 2026-11-06 (Phase 2 compaction). This file lists **only what is still open or not
+verified**. Executed evidence, correction rounds, QA/PO decisions and superseded scenarios live in
+`docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`; use `docs/archive/INDEX.md` to jump to the
+matching section instead of loading the archive.
+
+Status codes: **PASS** (observed with a discriminating check), **FAIL** (observed wrong), **BLOCKED**
+(cannot run under current restrictions), **NOT RUN** (never executed). A static read is never PASS.
+
+## Current global state
+
+- HEAD `be074d8`. Latest developer-only check (2026-11-06): `compileDebugKotlin` + 9 affected suites =
+  **71 tests, 0 failures/errors/skips**. No known failing test is pending a fix.
+- Tester/QA and PO are **suspended**; no independent rounds exist for the 2026-11-06 batches.
+- No APK, device, emulator, live-provider or TMDB API run is authorized.
+- The **C7 eight-check TV batch (2026-11-05) is ACCEPTED** with fixed APK `7F92BE7E…A7D`: details primary
+  focus, My List cold poster, catalogue header, five rail labels, sentence-case retry, My List
+  content/error status, player focus/first OK, source-row order. It is **not** open work.
+- Device acceptance of C7 predates the TMDB, player-popup and TV reference-layout changes; those newer
+  changes have their own open items below.
+
+## 1. TV reference layout (His Girl Friday scenario) — NOT RUN on device
+
+Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture render
+(`.gradle/his-girl-friday-details-preview.png`), explicitly not real artwork or a device capture.
+
+- Real His Girl Friday artwork/metadata comparison against the approved reference — **NOT RUN**.
+- Backdrop contrast/readability with bright and dark real artwork — **NOT RUN**.
+- Long synopsis: expand/collapse toggle, scroll and focus retention on a real TV — **NOT RUN**.
+- Three-action row spacing and bookmark state at 960 dp, narrow and large-font profiles — **NOT RUN**.
+- Real TMDB genre chips, including wrapping with many genres — **NOT RUN**.
+- Source row wording on evidence expiry or registry disable, observed live — **NOT RUN**.
+- All seven sidebar routes plus Back, and Settings return focus — **NOT RUN**.
+- Phone/tablet touch variants of the new reference layout — **NOT RUN** (phone deferred by user).
+
+## 2. TMDB enrichment — BLOCKED (no live call authorized)
+
+- Live token validity/authentication with the user's credentials — **NOT RUN**.
+- Real title/year matching, ambiguity rejection and artwork download — **NOT RUN**.
+- Real no-match/error behaviour on a device (source data must stay authoritative) — **NOT RUN**.
+- By design, no persistent TMDB cache and no series/catalogue-wide metadata: absence is not a defect.
+
+## 3. Player — track/quality menu — NOT RUN on device
+
+- Player control row and track menu are **device-reachable with the remote** (2026-11-07, TV
+  emulator): Down on the surface opens the controls, Right reaches the track button, Enter opens the
+  menu, and the audio list shows `Otomatik` / `Stereo, 0.13 Mbps`. Actual media change and the
+  post-recreation selection are still **NOT RUN** — the stream exposes one real audio track and the
+  menu does not distinguish an explicit choice from `Otomatik`.
+- System Back while the popup is open, and the category→close chain on a physical remote — **NOT RUN**.
+- TV/touch appearance, anchoring when the entry is hidden by overflow, and timeout behaviour — **NOT RUN**.
+- Track choice now survives Activity recreation and process-death restore via saved instance state
+  (pinned by `trackSelectionSurvivesActivityRecreationThroughSavedState`); a cold start without restored
+  state still uses stream defaults. Still NOT RUN on device: real media switching and system Back with
+  the popup open.
+
+## 4. Details (Archive) — NOT RUN on device for the cinematic layout
+
+- Cover/backdrop/title/action/chips hierarchy on a real TV — **NOT RUN**.
+- Play-focus landing after the C7 fix — **PASS** in C7; the newer cinematic layout has not re-proven it.
+- Offline snapshot and favourites state across process restart — **NOT RUN**.
+
+## 5. My List — NOT RUN beyond the accepted C7 checks
+
+- Cold-start poster focus and error/status line — **PASS** in C7 TV batch.
+- Phone layout, long lists, and removal-then-return focus — **NOT RUN**.
+
+## 6. Home / catalogue surface
+
+- Long source-chip overflow and many-source rows on TV — **NOT RUN**.
+- Catalogue paging past page 2 and rate-limit cooldown behaviour on device — **NOT RUN**.
+- Tilvids catalogue search and M3U/HLS catalogue cards with real providers on device — **NOT RUN**.
+- Verified-only rule under an expiring evidence set, observed on a device — **NOT RUN**.
+
+## 7. Sources and URL entry
+
+- Registered-source order (content directly under the explanation) — **PASS** in C7 TV batch.
+- Malformed/huge M3U playlists, redirect chains and HTTPS downgrade refusal on device — **NOT RUN**.
+- URL entry history, Back separation, PiP path — **NOT RUN** on device.
+
+## 8. Accessibility
+
+- TalkBack speech/announcement timing — **out of scope by user decision**; the code keeps polite live
+  regions, content descriptions and headings, but no speech verification is planned.
+
+## 9. Cross-cutting gaps
+
+- Full `:app:testDebugUnitTest --rerun-tasks`, lint and release/signing builds were **not** run for the
+  2026-11-06 batches; only affected suites were executed.
+- Physical TV/phone hardware has never been used; every device statement so far is emulator-only.
+
+## 9b. Details source row — device verified (2026-11-09)
+
+- The row is reachable and usable with the remote on the TV emulator: Up reaches Back, Down reaches the
+  row, OK opens the source list (`Internet Archive · feature_films`), OK again closes it, and no crash
+  appears in `AndroidRuntime`. `SourceIndexTest` pins the Turkish-aware normalization and the per-source
+  count.
+- Still **NOT RUN**: a title that genuinely exists in **two** sources (the current catalogues have no
+  duplicate), so the `· N kaynak` branch is covered by the unit test only.
+## 9c. Keşfet grid UX round — reverted, reopening plan (2026-11-09)
+
+Five requested changes (title-only cards, loading spinner, row spacing, "more" arrow, no scroll jump on append) plus a left-only rail rule were implemented and then **reverted** because the combined edits left the grid blank on the device and broke six `CatalogShowcaseTest` cases. `CatalogShowcaseTest` + `CatalogSectionsTest` are green again at 17/17 on the reverted tree.
+
+Kept as unused backend groundwork: `HomeSources.loadPage`, `VerifiedCatalogue.loadMore/hasMore/pageLoader` (compiles, tests green, no UI caller). The step-by-step re-application order and the two specific traps (FrameLayout wrapper collapsing the grid; touching the loading and grid visibility in the same edit) are recorded at the top of `docs/CURRENT_STATE.md`.
+
+**Device state:** TV emulator `emulator-5554` runs a debug APK built from this tree. No APK from the reverted experiment remains installed.
+## 10. Home / rail / continue-progress batch — no test run (2026-11-07)
+
+- `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.
+- `:app:testDebugUnitTest` was **not** run for this batch (the user paused test runs on purpose), so these
+  changes carry **device evidence only**: collapsible rail, Home = continue + list + Keşfet row, continue
+  cards with the watched-fraction bar, player D-pad entry into the control row, track choice across
+  recreation.
+- Expected follow-up when tests resume: update `ArchiveProgressStoreTest` and the continue-card
+  fixtures for the new `rememberFraction`/`fractionOf` API and the taller card layout; then run the rail
+  suites (`CatalogShowcaseTest`, `CatalogSettingsNavigationTest`, `ArchiveMyListHomeTest`,
+  `CatalogSectionsTest`) and the player suite.
+## Evidence pointers
+
+- Device/fixture artifacts are ignored local files (`.gradle/…`); they do not travel with a clean clone.
+- Historical commands, counts, QA/PO verdicts and artifact hashes:
+  `docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`.
+
+## Maintenance rule
+
+Add only genuinely open items here, grouped by component. When an item closes, record the verdict and its
+evidence in the archive rather than growing this file. Keep this document under ~200 lines.

@@ -14,7 +14,8 @@ import com.yourname.app.databinding.ItemArchiveMyListBinding
 internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineScope, loadThumbnail: suspend (String) -> Bitmap?, private val focused: (Int) -> Unit,
     private val selected: (Int) -> Unit, private val horizontal: Boolean = false,
     /** Optional compact sizing for grid use (search results): card width and artwork height in dp. */
-    private val itemWidthDp: Int? = null, private val imageHeightDp: Int? = null) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
+    private val itemWidthDp: Int? = null, private val imageHeightDp: Int? = null,
+    private val homePoster: HomePosterCard? = null) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
     private var items = items
     private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
@@ -55,6 +56,7 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
             holder.binding.myListImage.layoutParams.height = (height * density).toInt()
             holder.binding.myListTitle.textSize = 14f
         }
+        homePoster?.bind(holder.binding)
     }
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]

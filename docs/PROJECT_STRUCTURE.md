@@ -68,8 +68,12 @@ kalırsa satır/etiket düşer.
   doğrulama penceresi 6, son tarih 8 sn.
 - `HomeSourceShelves`: raf başına istek/doğrulama/eylem işleri, açık "Yeniden dene" devamı, aynı pencere
   koruması ve bilinen-hatalı içeriğin dışlanması. Görseller yalnız raf görünürken yüklenir.
-- `VerifiedCatalogue`: Keşfet/Filmler/Diziler için tek yükleme+doğrulama geçişi; satır başına hash'li
-  token, TTL'de yeniden çizim, boş durumda dürüst metin.
+- `VerifiedCatalogue`: Keşfet/Filmler/Diziler ortak doğrulanmış listesi; ilk yükleme sonrası açık
+  kullanıcı eylemiyle `loadMore` ve `HomeSources.loadPage` üzerinden sayfalama. Sağlayıcı sınırları,
+  sayfalar arası kimlik tekilleştirme, iptal/hata sonrası yeniden deneme ve TTL budaması bu katmandadır.
+  Satırın hash'li token'ı ve kaynak kimliği yönlendirmede korunur; kartta yalnız başlık görünür.
+- `CatalogHomeActivity`: ilk katalog yüklemesini tek lifecycle işiyle yönetir; yükleniyor/boş/grid
+  durumları ayrıdır. Daha fazla oku mevcut ağırlıklı grid'in kardeşidir; eklemede görünür konum/odak korunur.
 - `CatalogSection`: bölüm → `ContentKind` kapısı (Filmler = MOVIE, Diziler = SERIES, Keşfet = tümü).
   Sağlayıcı SERIES üretmediği için Diziler dürüstçe boştur.
 - `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
@@ -128,8 +132,9 @@ kalırsa satır/etiket düşer.
 ## 10. Gezinme ve arayüz yapısı
 
 - Yedi hedef: Ana Sayfa · Keşfet · Filmler · Diziler · Listem · Kaynaklar · Ara; altta sabitlenmiş
-  Ayarlar dişlisi. TV rayı dinamiktir: içerik odaktayken 64 dp ikon şeridi, ray odaklanınca 176 dp ve
-  marka + etiketler. Ana sayfa içerik odaklıdır (İzlemeye devam et · Listem · Keşfet satırı); kaynak
+  Ayarlar dişlisi. TV rayı dinamiktir: içerikte64dp ikon şeridi, içerik sınırında SOL ile176dp marka/
+  etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. Ana sayfa içerik
+  odaklıdır (İzlemeye devam et · Listem · Keşfet satırı); kaynak
   başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır.
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;

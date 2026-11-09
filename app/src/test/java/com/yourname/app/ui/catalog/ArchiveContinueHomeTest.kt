@@ -50,11 +50,11 @@ class ArchiveContinueHomeTest {
         val activity = home.get()
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogContinueSection).visibility)
         assertEquals(LinearLayoutManager.HORIZONTAL, (rail(activity).layoutManager as LinearLayoutManager).orientation)
-        assertEquals(88, rail(activity).height)
+        assertEquals(64, rail(activity).height)
         assertEquals(2, rail(activity).adapter!!.itemCount)
         assertEquals(entries[0].title, card(activity, 0).findViewById<TextView>(R.id.continueTitle).text.toString())
         assertEquals(entries[0].title, card(activity, 0).contentDescription)
-        assertTrue(activity.findViewById<View>(R.id.catalogFeatureDetails).hasFocus())
+        assertTrue("Initial focus must belong to visible Home content", activity.window.decorView.findFocus()?.isShown == true && activity.findViewById<View>(R.id.catalogHomeScroll).hasFocus())
         activity.findViewById<View>(R.id.catalogNavMovies).performClick()
         layout(activity)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogContinueSection).visibility)
@@ -143,6 +143,18 @@ class ArchiveContinueHomeTest {
         home.pause().stop().destroy()
     }
 
+    @Test fun leftFromTheSecondCardLandsOnTheFirstCardNotItsRemoveButton() {
+        val home = home()
+        val activity = home.get()
+        card(activity, 1).requestFocus()
+        layout(activity)
+        assertEquals("second", activity.window.decorView.findFocus()?.tag)
+        activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT))
+        layout(activity)
+        // The remove X must not be the first stop when moving back through the rail.
+        assertEquals("first", activity.window.decorView.findFocus()?.tag)
+        home.pause().stop().destroy()
+    }
     @Test fun recreationRestoresExactRemoveTargetWithoutLaunch() {
         val home = home()
         val activity = home.get()

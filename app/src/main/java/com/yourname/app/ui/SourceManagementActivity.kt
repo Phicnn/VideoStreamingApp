@@ -53,6 +53,10 @@ open class SourceManagementActivity : AppCompatActivity() {
             } else binding.sourceRegistryStatus.setText(R.string.registry_write_error)
         }
         binding.sourceRegistryRetry.setOnClickListener { renderRegistry() }
+        // Remote-first: land on Back so the D-pad always has a starting point on TV.
+        if (savedInstanceState == null) {
+            binding.root.post { if (!binding.root.isInTouchMode) binding.sourceRegistryBack.requestFocus() }
+        }
     }
     override fun onResume() { super.onResume(); renderRegistry() }
     private fun current(value: Int) = value == generation && !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)

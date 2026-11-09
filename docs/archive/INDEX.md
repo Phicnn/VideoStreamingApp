@@ -6,6 +6,13 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Operational record before approved compact Home design | 2026-11-09 | `CURRENT_STATE-before-compact-home-2026-11-09.md` | whole file |
+| Open validation before approved compact Home design | 2026-11-09 | `VALIDATION_BACKLOG-before-compact-home-2026-11-09.md` | whole file |
+| User-authorized latest TV debug APK build/install/open | 2026-11-09 | `TV_INSTALL-2026-11-09.md` | whole file |
+| Implemented grid continuation and incremental Developer checks | 2026-11-09 | `CATALOGUE_GRID-2026-11-09.md` | `Scope and decisions`, `Actual verification sequence` |
+| Architecture before catalogue paging UI/LEFT-only rail integration | 2026-11-09 | `PROJECT_STRUCTURE-before-grid-2026-11-09.md` | `Ana sayfa ve katalog yüzeyi`, `Gezinme ve arayüz yapısı` |
+| DeepSeek grid handoff before Codex continuation (includes superseded checkpoint) | 2026-11-09 | `CURRENT_STATE-before-grid-2026-11-09.md` | `Next task — Codex handoff`, `Checkpoint and worktree` |
+| Open validation register before grid continuation | 2026-11-09 | `VALIDATION_BACKLOG-before-grid-2026-11-09.md` | `Current global state`, `Home / catalogue surface` |
 | Pre-compaction operational state (all earlier status entries) | 2026-10-30 → 2026-11-06 | `CURRENT_STATE-through-2026-11-06.md` | whole file (373 lines) |
 | Original mixed structure/history document | 2026-10-30 → 2026-11-06 | `PROJECT_STRUCTURE-through-2026-11-06.md` | whole file (372 lines) |
 | Original validation register (all gates, QA/PO rounds) | 2026-10-30 → 2026-11-06 | `VALIDATION_BACKLOG-through-2026-11-06.md` | whole file (1919 lines) |

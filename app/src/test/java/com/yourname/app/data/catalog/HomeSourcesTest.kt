@@ -9,6 +9,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HomeSourcesTest {
+    @Test fun pagesOutsideExistingProviderLimitsAreExhaustedWithoutNetwork() = runBlocking {
+        for (source in listOf(HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)!!, HomeSources.fromUrl("https://tilvids.com")!!)) {
+            for (page in listOf(0, -1, 6, Int.MAX_VALUE)) {
+                assertTrue(HomeSources.loadPage(source, page).isEmpty())
+            }
+        }
+    }
     @Test fun explicitSupportedAddressesNormalizeWithoutImportingHistory() {
         assertEquals(HomeProvider.ARCHIVE, HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)?.provider)
         assertNull(HomeSources.fromUrl("https://example.org/movie.html"))

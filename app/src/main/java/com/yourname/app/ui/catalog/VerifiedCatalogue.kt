@@ -8,6 +8,9 @@ import com.yourname.app.data.catalog.SourceIndex
 import com.yourname.app.data.playability.PlayabilityCoordinator
 import com.yourname.app.data.playability.PlayabilityKey
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * One bounded, activity-scoped list of **currently verified playable** items across the enabled sources.
@@ -54,6 +57,9 @@ internal class VerifiedCatalogue(
             row.item in coordinator.freshness(row.source, listOf(row.item), listOf(row.item)).items
         }
         if (fresh.size != loaded.size) loaded = fresh
+        expiryAt = fresh.mapNotNull { row ->
+            coordinator.freshness(row.source, listOf(row.item), listOf(row.item)).expiresInMillis
+        }.minOrNull()?.let { now() + it }
         return fresh
     }
 
@@ -66,19 +72,41 @@ internal class VerifiedCatalogue(
         sourceOrder.clear()
         pendingItems.clear()
         cursors.clear()
+        pages.clear()
+        exhausted.clear()
     }
 
     /**
      * Loads every enabled source once and verifies the first [batchSize] items of each. Later batches are
      * requested by [loadMore], so the surface can grow 10 -> 20 -> 30 without re-reading a source.
      */
-    suspend fun refresh() {
+    /** Forgets sources that left the registry without re-fetching the ones that remain. */
+    fun drop(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        loaded = loaded.filterNot { it.source.key in keys }
+        for (key in keys) {
+            sourceOrder.remove(key); pendingItems.remove(key); cursors.remove(key)
+            pages.remove(key); exhausted.remove(key)
+        }
+    }
+    /** Refreshes every source, or only [only] keys when a single source changed. */
+    suspend fun refresh(only: Set<String>? = null) {
         if (inFlight) return
+            val targets = if (only == null) sources() else sources().filter { it.key in only }
         inFlight = true
         try {
-            clear()
-            for (source in sources()) {
-                val items = runCatching { load(source) }.getOrNull() ?: continue
+            if (only == null) clear() else {
+                loaded = loaded.filterNot { it.source.key in only }
+                for (key in only) {
+                    sourceOrder.remove(key); pendingItems.remove(key); cursors.remove(key)
+                    pages.remove(key); exhausted.remove(key)
+                }
+            }
+            for (source in targets) {
+                val items = try { load(source) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { continue }
+                currentCoroutineContext().ensureActive()
                 val window = items.distinctBy { it.id }.take(HomeSources.MAX_SHELF_ITEMS)
                 if (window.isEmpty()) continue
                 sourceOrder[source.key] = source
@@ -114,10 +142,13 @@ internal class VerifiedCatalogue(
             val items = pendingItems[key] ?: continue
             if ((cursors[key] ?: 0) < items.size) continue
             val next = (pages[key] ?: 1) + 1
-            val more = runCatching { pageLoader(source, next) }.getOrNull().orEmpty()
+            val more = pageLoader(source, next)
+            currentCoroutineContext().ensureActive()
             if (more.isEmpty()) { exhausted += key; continue }
             pages[key] = next
-            pendingItems[key] = items + more.distinctBy { it.id }
+            val known = items.mapTo(HashSet()) { it.id }
+            val unique = more.distinctBy { it.id }.filter { it.id !in known }
+            pendingItems[key] = items + unique
         }
     }
 
@@ -138,6 +169,7 @@ internal class VerifiedCatalogue(
                 probeStartIndex = 0,
                 onRateLimited = { false },
             ) { item -> verified += item }
+            currentCoroutineContext().ensureActive()
             slice.forEachIndexed { index, item ->
                 if (item in verified) {
                     added += Row(source, item, token(source, keys[index]))

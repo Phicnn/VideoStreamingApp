@@ -37,4 +37,5 @@
     <string name="catalog_no_series">Sınıflandırılmış dizi bulunmuyor; kaynakların hiçbiri bölüm/seri bilgisi vermiyor.</string>
     <string name="archive_source_unknown">Kaynak bilgisi bu oturumda henüz yüklenmedi.</string>
     <string name="archive_more">Daha fazla içerik var</string>
+    <string name="catalog_loading">İçerik yükleniyor ve doğrulanıyor…</string>
 </resources>

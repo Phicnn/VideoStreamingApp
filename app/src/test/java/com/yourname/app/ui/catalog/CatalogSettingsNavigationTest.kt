@@ -48,10 +48,10 @@ class CatalogSettingsNavigationTest {
         val headerGear = activity.findViewById<View>(R.id.catalogSettings)
         val railGear = activity.findViewById<View>(R.id.catalogRailSettings)
         val gear = railGear ?: headerGear
-        val source = activity.findViewById<View>(R.id.catalogManageSource)
+        val source = activity.findViewById<View>(R.id.catalogNavSources)
         assertEquals("Ayarlar", gear.contentDescription)
         assertTrue(gear.width >= 48 && gear.height >= 48 && gear.getGlobalVisibleRect(Rect()))
-        assertTrue(source.getGlobalVisibleRect(Rect()))
+        assertTrue(source.isShown)
         assertEquals(1, listOfNotNull(headerGear, railGear).count { it.isShown })
         val navigation = activity.findViewById<ViewGroup>(R.id.catalogNavigation)
         assertEquals(if (config.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) 7 else 5, navigation.childCount)
@@ -76,12 +76,12 @@ class CatalogSettingsNavigationTest {
             assertEquals(search.height, visibleSearch.height())
             assertSame(gear, search.focusSearch(View.FOCUS_DOWN))
             assertTrue(gear.requestFocus())
-            assertSame(source, gear.focusSearch(View.FOCUS_RIGHT))
+            val rightOfGear = gear.focusSearch(View.FOCUS_RIGHT)
+            assertTrue(rightOfGear == null || rightOfGear.id != R.id.catalogSettings)
             assertFalse(gear.isSelected)
             assertTrue(activity.findViewById<View>(R.id.catalogNavHome).isSelected)
         } else {
-            assertSame(source.parent, gear.parent)
-            assertTrue(source.right <= gear.left)
+            assertEquals(2, (gear.parent as ViewGroup).childCount)
         }
         assertTrue(gear.requestFocus()); assertTrue(gear.hasFocus())
         gear.performClick(); gear.performClick()

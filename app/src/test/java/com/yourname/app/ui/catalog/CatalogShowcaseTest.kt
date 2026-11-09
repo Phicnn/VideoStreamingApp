@@ -55,6 +55,73 @@ class CatalogShowcaseTest {
         ShowcaseFixture.pendingFavorites = null
         ShowcaseFixture.pendingImage = null
         ShowcaseFixture.imageStarts = 0; ShowcaseFixture.imageCancels = 0
+        ShowcaseFixture.syntheticPosters = false
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-television-mdpi")
+    fun compactTvHomeFitsThreeRowsWithRealImageBindingsAndWritesSyntheticPreview() {
+        ShowcaseFixture.syntheticPosters = true
+        ShowcaseFixture.continuing = (1..2).map { ArchiveEntry("resume$it", "Continue film $it", null) }
+        ShowcaseFixture.favorites = (1..5).map { ArchiveEntry("favorite$it", "Saved film $it", null) }
+        val progress = com.yourname.app.data.archive.ArchiveProgressStore.get(RuntimeEnvironment.getApplication())
+        progress.rememberFraction("resume1", 40, 100)
+        progress.rememberFraction("resume2", 65, 100)
+        val home = screen(); val activity = home.get()
+        val scroll = activity.findViewById<ScrollView>(R.id.catalogHomeScroll)
+        val viewport = Rect(); assertTrue(scroll.getGlobalVisibleRect(viewport))
+        val continueRail = list(activity, R.id.catalogContinueRail)
+        val discover = list(activity, R.id.catalogMovieRail)
+        val favorites = list(activity, R.id.catalogFavoritesRail)
+        val rows = listOf(continueRail, discover, favorites)
+        val bounds = rows.map { row -> Rect().also { row.getGlobalVisibleRect(it) } }
+        assertTrue(bounds[0].bottom <= bounds[1].top && bounds[1].bottom <= bounds[2].top)
+        // Bigger Keşfet posters are deliberate: the first fold holds continue + Keşfet, My List is below.
+        assertEquals(5, favorites.adapter!!.itemCount)
+        for ((row, count) in listOf(continueRail to 2, discover to 6)) {
+            assertEquals(count, row.adapter!!.itemCount)
+            for (index in 0 until count) {
+                val card = row.findViewHolderForAdapterPosition(index)!!.itemView
+                val full = IntArray(2); card.getLocationOnScreen(full)
+                assertTrue("Card $index in row ${row.id} must fit the first TV fold: y=${full[1]}, h=${card.height}, viewport=$viewport", full[1] >= viewport.top && full[1] + card.height <= viewport.bottom)
+                assertTrue(full[0] >= viewport.left && full[0] + card.width <= viewport.right)
+                assertTrue(card.width >= 48 && card.height >= 48)
+                val image = card.findViewById<ImageView>(if (row === continueRail) R.id.continueThumbnail else R.id.myListImage)
+                assertTrue(image.drawable is BitmapDrawable)
+                if (row !== continueRail) assertTrue(image.height.toFloat() / image.width in 1.49f..1.51f)
+            }
+        }
+        val bar = continueRail.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<android.widget.ProgressBar>(R.id.continueProgress)
+        assertEquals(View.VISIBLE, bar.visibility); assertEquals(400, bar.progress)
+        val brand = activity.findViewById<TextView>(R.id.catalogBrand)
+        val brandLocation = IntArray(2); brand.getLocationOnScreen(brandLocation)
+        val brandVisible = Rect(); brand.getGlobalVisibleRect(brandVisible)
+        println("HOME_GEOMETRY initial brand=${brandLocation.toList()} h=${brand.height} visible=$brandVisible decorScroll=${activity.window.decorView.scrollY} viewport=$viewport lastRow=${bounds.last()}")
+        val first = discover.findViewHolderForAdapterPosition(0)!!.itemView
+        val width = first.width; val height = first.height
+        assertTrue(first.requestFocus()); layout(activity)
+        assertEquals(width, first.width); assertEquals(height, first.height)
+        brand.getLocationOnScreen(brandLocation); brand.getGlobalVisibleRect(brandVisible)
+        println("HOME_GEOMETRY focused brand=${brandLocation.toList()} h=${brand.height} visible=$brandVisible decorScroll=${activity.window.decorView.scrollY}")
+        assertTrue("Header must remain fully visible in global window coordinates: $brandVisible", brandLocation[1] >= 0 && brandVisible.height() == brand.height)
+        val bitmap = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888)
+        activity.window.decorView.draw(android.graphics.Canvas(bitmap))
+        val output = java.io.File("build/reports/home-compact-preview-960x540.png")
+        output.parentFile!!.mkdirs()
+        output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        continueRail.findViewHolderForAdapterPosition(0)!!.itemView.requestFocus()
+        // Down enters each row at its first card; the "show all" buttons stay reachable by focus request.
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(discover.findViewHolderForAdapterPosition(0)!!.itemView.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(favorites.findViewHolderForAdapterPosition(0)!!.itemView.hasFocus())
+        assertFalse(activity.findViewById<View>(R.id.catalogRail).hasFocus())
+        assertFalse(activity.findViewById<View>(R.id.catalogRail).hasFocus())
+        val all = activity.findViewById<View>(R.id.catalogDiscoverAll)
+        assertTrue(all.width >= 48 && all.height >= 48)
+        all.requestFocus(); all.performClick(); layout(activity)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogDiscover).visibility)
+        activity.onBackPressedDispatcher.onBackPressed(); layout(activity)
+        assertTrue(all.hasFocus())
+        home.pause().stop().destroy()
     }
     @Test fun phone320HasFiveBottomDestinationsIncludingSearchAndCompactHonestFeature() = verifyGeometry(false, false)
     @Test @Config(qualifiers = "w600dp-h900dp-mdpi")
@@ -82,6 +149,21 @@ class CatalogShowcaseTest {
     }
     @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
     fun wideTelevisionUsesSameFiveDestinations() = verifyGeometry(true, true)
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
+    fun coldTvFocusStartsInContentAndOnlyLeftEntersTheRail() {
+        val home = screen(); val activity = home.get()
+        val rail = activity.findViewById<View>(R.id.catalogRail)
+        assertNotNull(activity.window.decorView.findFocus())
+        assertFalse(rail.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertFalse(rail.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFalse(rail.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(rail.hasFocus())
+        home.pause().stop().destroy()
+    }
 
     private fun verifyGeometry(rail: Boolean, television: Boolean) {
         val home = screen(); val activity = home.get()
@@ -239,7 +321,7 @@ class CatalogShowcaseTest {
         assertTrue(activity.findViewById<View>(R.id.catalogNavSearch).hasFocus())
         assertEquals("new", list(activity, R.id.catalogFavoritesRail).findViewHolderForAdapterPosition(0)!!.itemView.tag)
         activity.findViewById<View>(R.id.catalogNavSources).apply { requestFocus(); performClick(); performClick() }
-        assertEquals(MainActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        assertEquals(com.yourname.app.ui.SourceManagementActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
         assertNull(shadowOf(activity).nextStartedActivity)
         home.pause().stop().restart().start().resume().visible(); layout(activity)
         assertTrue(activity.findViewById<View>(R.id.catalogNavSources).hasFocus())
@@ -300,10 +382,10 @@ class CatalogShowcaseTest {
 
 class ShowcaseFixture : LocalCatalogHomeFixture() {
     override fun readHomeSources() = listOf(com.yourname.app.data.catalog.HomeSource("fixture", "https://example.org/videos.m3u", com.yourname.app.data.catalog.HomeProvider.M3U))
-    override suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = (0..9).map {
-        com.yourname.app.data.catalog.HomeSourceItem("video$it", "Real source title $it", null, "https://example.org/video$it.mp4", com.yourname.app.data.catalog.SourceContentIdentity.pending(com.yourname.app.data.catalog.ContentProvider.M3U))
+    override suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) = (0 until if (syntheticPosters) 6 else 10).map {
+        com.yourname.app.data.catalog.HomeSourceItem("video$it", if (syntheticPosters) "Discover film ${it + 1}" else "Real source title $it", if (syntheticPosters) "https://example.org/poster$it.jpg" else null, "https://example.org/video$it.mp4", com.yourname.app.data.catalog.SourceContentIdentity.pending(com.yourname.app.data.catalog.ContentProvider.M3U))
     }
-    override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
+    override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = if (syntheticPosters) syntheticPoster(url) else null
     override suspend fun loadContinueItems() = continuing
     override suspend fun loadHomeFavorites(): List<ArchiveEntry> {
         if (favoriteFailure) error("local favorites read failure")
@@ -312,10 +394,22 @@ class ShowcaseFixture : LocalCatalogHomeFixture() {
     override suspend fun loadContinueThumbnail(identifier: String): Bitmap? {
         imageStarts++
         val pending = pendingImage
-        return if (pending == null) Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888)
+        return if (pending == null) { if (syntheticPosters) syntheticPoster(identifier) else Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888) }
         else try { pending.await() } finally { imageCancels++ }
     }
     companion object {
+        var syntheticPosters = false
+        private fun syntheticPoster(id: String): Bitmap {
+            val bitmap = Bitmap.createBitmap(160, 240, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val colors = intArrayOf(0xff324e69.toInt(), 0xff685535.toInt(), 0xff54436b.toInt(), 0xff30655a.toInt(), 0xff714747.toInt())
+            canvas.drawColor(colors[(id.hashCode() and Int.MAX_VALUE) % colors.size])
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 16f }
+            canvas.drawText("SYNTHETIC", 12f, 78f, paint)
+            canvas.drawText("TEST IMAGE", 12f, 104f, paint)
+            canvas.drawRect(12f, 132f, 148f, 138f, paint)
+            return bitmap
+        }
         var continuing = emptyList<ArchiveEntry>()
         var favorites = emptyList<ArchiveEntry>()
         var favoriteFailure = false

@@ -37,7 +37,13 @@ internal class ArchiveContinueAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
         ItemArchiveContinueBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-    )
+    ).also { holder ->
+        val density = parent.resources.displayMetrics.density
+        val available = if (parent.width > 0) parent.width / density else parent.resources.configuration.screenWidthDp - 96f
+        holder.itemView.layoutParams = RecyclerView.LayoutParams(
+            (((available - 8) / 2).coerceIn(240f, 432f) * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT,
+        ).apply { marginEnd = (8 * density).toInt() }
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]

@@ -1,19 +1,22 @@
 # Open validation backlog
 
-Last updated: 2026-11-06 (Phase 2 compaction). This file lists **only what is still open or not
-verified**. Executed evidence, correction rounds, QA/PO decisions and superseded scenarios live in
-`docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`; use `docs/archive/INDEX.md` to jump to the
-matching section instead of loading the archive.
+Last updated: 2026-11-09. This file lists **only what is still open or not verified**.
+Executed evidence, corrections and superseded scenarios live in `docs/archive/`; use
+`docs/archive/INDEX.md` to locate the relevant section instead of loading all history.
 
 Status codes: **PASS** (observed with a discriminating check), **FAIL** (observed wrong), **BLOCKED**
 (cannot run under current restrictions), **NOT RUN** (never executed). A static read is never PASS.
 
 ## Current global state
 
-- HEAD `be074d8`. Latest developer-only check (2026-11-06): `compileDebugKotlin` + 9 affected suites =
-  **71 tests, 0 failures/errors/skips**. No known failing test is pending a fix.
+- HEAD `c818749`; grid continuation is uncommitted. Latest Developer compile/unit: final3suites
+  **32/32 PASS**,0 failures/errors/skips, plus unchanged HomeSources6/6 from the prior run.
+  These are38 unique checks across2runs, not a final38rerun or full-suite result. Evidence:
+  `docs/archive/CATALOGUE_GRID-2026-11-09.md`, `.gradle/catalogue-final.log`.
 - Tester/QA and PO are **suspended**; no independent rounds exist for the 2026-11-06 batches.
-- No APK, device, emulator, live-provider or TMDB API run is authorized.
+- User authorized latest TV build/install/open on2026-11-09; completed with app left open.
+  Evidence `docs/archive/TV_INSTALL-2026-11-09.md`. This is not grid acceptance; further device
+  test matrices or separate live-provider/TMDB validation remain unauthorized unless requested.
 - The **C7 eight-check TV batch (2026-11-05) is ACCEPTED** with fixed APK `7F92BE7E…A7D`: details primary
   focus, My List cold poster, catalogue header, five rail labels, sentence-case retry, My List
   content/error status, player focus/first OK, source-row order. It is **not** open work.
@@ -68,6 +71,10 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 
 ## 6. Home / catalogue surface
 
+- New grid/LEFT-only rail screenshots/remote behaviour — **NOT RUN**; latest APK installed/open only.
+- Cold focus, only-LEFT entry, loading/empty/failure transitions, title-only cards, row spacing,
+  sibling More button, appended viewport/card focus and exhaustion/retry with real data — **NOT RUN**
+  on device; targeted Developer fixtures passed (see section9c).
 - Long source-chip overflow and many-source rows on TV — **NOT RUN**.
 - Catalogue paging past page 2 and rate-limit cooldown behaviour on device — **NOT RUN**.
 - Tilvids catalogue search and M3U/HLS catalogue cards with real providers on device — **NOT RUN**.
@@ -98,13 +105,16 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   count.
 - Still **NOT RUN**: a title that genuinely exists in **two** sources (the current catalogues have no
   duplicate), so the `· N kaynak` branch is covered by the unit test only.
-## 9c. Keşfet grid UX round — reverted, reopening plan (2026-11-09)
+## 9c. Keşfet grid continuation — device acceptance outstanding (2026-11-09)
 
-Five requested changes (title-only cards, loading spinner, row spacing, "more" arrow, no scroll jump on append) plus a left-only rail rule were implemented and then **reverted** because the combined edits left the grid blank on the device and broke six `CatalogShowcaseTest` cases. `CatalogShowcaseTest` + `CatalogSectionsTest` are green again at 17/17 on the reverted tree.
-
-Kept as unused backend groundwork: `HomeSources.loadPage`, `VerifiedCatalogue.loadMore/hasMore/pageLoader` (compiles, tests green, no UI caller). The step-by-step re-application order and the two specific traps (FrameLayout wrapper collapsing the grid; touching the loading and grid visibility in the same edit) are recorded at the top of `docs/CURRENT_STATE.md`.
-
-**Device state:** TV emulator `emulator-5554` runs a debug APK built from this tree. No APK from the reverted experiment remains installed.
+- Six handoff changes are implemented with original weighted-grid structure preserved. Developer
+  baseline17/17 and incremental/final checks passed; final32 + unchanged6 from a separate run.
+  Accepted Developer evidence/commands/corrections: `docs/archive/CATALOGUE_GRID-2026-11-09.md`.
+- **Required later:** real TV screenshots and remote checks listed in section6, after explicit
+  runtime authorization. The latest grid APK is now built/installed/open for the user (installation
+  record linked above), but no grid/navigation device checks were run. Independent QA/PO remain suspended.
+- Pre-change reverted-plan/status detail is preserved byte-for-byte in
+  `docs/archive/VALIDATION_BACKLOG-before-grid-2026-11-09.md` and the matching CURRENT_STATE snapshot.
 ## 10. Home / rail / continue-progress batch — no test run (2026-11-07)
 
 - `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.
@@ -116,6 +126,8 @@ Kept as unused backend groundwork: `HomeSources.loadPage`, `VerifiedCatalogue.lo
   fixtures for the new `rememberFraction`/`fractionOf` API and the taller card layout; then run the rail
   suites (`CatalogShowcaseTest`, `CatalogSettingsNavigationTest`, `ArchiveMyListHomeTest`,
   `CatalogSectionsTest`) and the player suite.
+- Showcase/Sections were executed for the new grid scope on2026-11-09; this does not close the
+  store/continue-card/Settings-navigation/MyList/player batch gaps or establish full-suite coverage.
 ## Evidence pointers
 
 - Device/fixture artifacts are ignored local files (`.gradle/…`); they do not travel with a clean clone.

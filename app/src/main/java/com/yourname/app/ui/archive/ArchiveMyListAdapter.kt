@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.data.archive.ArchiveEntry
 import com.yourname.app.databinding.ItemArchiveMyListBinding
+import com.yourname.app.ui.HomePosterCard
 import kotlinx.coroutines.CoroutineScope
 
 internal class ArchiveMyListAdapter(
@@ -14,6 +15,7 @@ internal class ArchiveMyListAdapter(
     loadThumbnail: suspend (String) -> Bitmap?,
     private val onFocused: (ArchiveEntry) -> Unit,
     private val horizontal: Boolean = false,
+    private val homePoster: HomePosterCard? = null,
     private val onOpen: (ArchiveEntry) -> Unit
 ) : RecyclerView.Adapter<ArchiveMyListAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
@@ -41,6 +43,7 @@ internal class ArchiveMyListAdapter(
             androidx.core.widget.TextViewCompat.setLineHeight(holder.binding.myListTitle,
                 android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 18f, parent.resources.displayMetrics).toInt())
         }
+        homePoster?.bind(holder.binding)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
