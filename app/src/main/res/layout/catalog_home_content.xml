@@ -58,6 +58,9 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="@string/catalog_loading" android:textColor="@color/app_text_secondary" android:accessibilityLiveRegion="polite" />
         </LinearLayout>
         <TextView android:id="@+id/catalogEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:text="@string/catalog_empty" android:textColor="@color/app_text_secondary" android:visibility="gone" />
+        <HorizontalScrollView android:id="@+id/catalogGenreScroll" android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none" android:visibility="gone">
+            <LinearLayout android:id="@+id/catalogGenreChips" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
+        </HorizontalScrollView>
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/catalogGrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="8dp" android:descendantFocusability="afterDescendants" />
         <ImageButton android:id="@+id/catalogMore" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_marginTop="4dp" android:src="@drawable/archive_arrow_down" android:background="@drawable/archive_glass_circle" android:contentDescription="@string/archive_more" android:padding="12dp" app:tint="@color/app_text_primary" android:focusable="true" android:focusableInTouchMode="false" android:visibility="gone" />
     </LinearLayout>

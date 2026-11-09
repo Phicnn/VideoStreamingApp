@@ -16,7 +16,8 @@ data class TmdbMovie(
     val cast: List<String>,
     val directors: List<String>,
     val posterUrl: String?,
-    val backdropUrl: String?
+    val backdropUrl: String?,
+    val genreIds: List<Int> = emptyList(),
 ) {
     fun matches(sourceTitle: String, sourceDate: String?): Boolean =
         TmdbMatch.year(sourceDate) == year && TmdbMatch.title(sourceTitle).let {

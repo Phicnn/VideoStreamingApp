@@ -2,6 +2,17 @@
 
 Updated: 2026-11-09. Read this compact record first; historical detail is in `docs/archive/`.
 
+## Latest task — TMDB genre chips (2026-11-09)
+
+- Filmler/Diziler (and Keşfet) show a horizontal chip row under the filters: `Tümü`, the TMDB genres
+  found for the loaded rows (Korku, Dram, Komedi, …) and `Diğer` for rows whose genre is not resolved
+  yet. Selecting a chip filters the grid; the active chip uses the red accent and the section change
+  resets it.
+- `TmdbLookup` now carries `genreIds`; the first batch fills genres for 8 rows per source and a
+  background job resolves the rest of the loaded rows, refreshing the chips every six lookups (and
+  re-filtering only when `Diğer` is active). Labels live in `TmdbGenres` (Turkish).
+- Tests: PosterEnricher 5 + catalogue suites -> 43/43 green. Device: chips grow while the background
+  pass runs (Müzik appeared later), Dram and Müzik filters verified on `emulator-5554`. No commit yet.
 ## Latest task — TMDB-first posters + vivid ambient glow (2026-11-09)
 
 - Poster order is now **TMDB first, source artwork second**: `PosterEnricher` matches a title (and year

@@ -9,6 +9,7 @@ import android.view.View
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
 import com.yourname.app.data.archive.ArchiveSource
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -72,6 +73,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var sectionJob: kotlinx.coroutines.Job? = null
     private var sectionLoadAttempted = false
     private var sectionLoading = false
+    private var genreFilterId: Int? = null
+    private var genreJob: kotlinx.coroutines.Job? = null
     private var catalogueSources = emptyList<com.yourname.app.data.catalog.HomeSource>()
     private var moreJob: Job? = null
     private var moreLoading = false
@@ -1041,6 +1044,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(SourceManagementActivity.intent(this))
     }
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
+        if (section != activeSection) { genreFilterId = null; genreJob?.cancel() }
         // Focusing navigation, or activating the current destination, must not reset its grid.
         if (section == activeSection) return
         captureSectionState()
@@ -1068,6 +1072,75 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }, remaining + 250)
     }
+    /** TMDB genres of the loaded rows become chips above the grid; unknown rows stay in "Tümü". */
+    /** Fills in genres for the rows the first TMDB batch did not cover, then refreshes the chips. */
+    private fun resolveRemainingGenres(allRows: List<VerifiedCatalogue.Row>, home: Boolean) {
+        genreJob?.cancel()
+        if (home || allRows.isEmpty()) return
+        genreJob = lifecycleScope.launch {
+            var resolved = 0
+            for (row in allRows) {
+                if (posterEnricher.cachedIds(row.item.title, row.item.date) != null) continue
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+                posterEnricher.lookup(row.item.title, row.item.date)
+                resolved++
+                if (resolved % 6 == 0) renderGenreChips(allRows, false)
+            }
+            if (resolved > 0) {
+                renderGenreChips(allRows, false)
+                if (genreFilterId == OTHER_GENRE) renderSection(preserveGridPosition = true)
+            }
+        }
+    }
+
+    private fun renderGenreChips(allRows: List<VerifiedCatalogue.Row>, home: Boolean) {
+        val scroll = content.catalogGenreScroll
+        if (home) { scroll.visibility = View.GONE; return }
+        val counts = LinkedHashMap<Int, Int>()
+        for (row in allRows) {
+            posterEnricher.cachedIds(row.item.title, row.item.date)?.forEach { id ->
+                counts[id] = (counts[id] ?: 0) + 1
+            }
+        }
+        val available = counts.entries.sortedByDescending { it.value }.take(8)
+        if (available.isEmpty()) {
+            scroll.visibility = View.GONE
+            if (genreFilterId != null) genreFilterId = null
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        val chips = content.catalogGenreChips
+        chips.removeAllViews()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun addChip(label: String, id: Int?) {
+            val chip = Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 14f
+                minHeight = dp(40)
+                minimumHeight = dp(40)
+                setPadding(dp(14), 0, dp(14), 0)
+                setBackgroundResource(R.drawable.catalog_card_background)
+                setTextColor(getColor(if (genreFilterId == id) R.color.app_primary else R.color.app_text_primary))
+                isSelected = genreFilterId == id
+                contentDescription = label
+                setOnClickListener {
+                    if (genreFilterId != id) {
+                        genreFilterId = id
+                        captureSectionState()
+                        renderSection(preserveGridPosition = false)
+                    }
+                }
+            }
+            chips.addView(chip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40),
+            ).apply { marginEnd = dp(8) })
+        }
+        addChip("Tümü", null)
+        available.forEach { (id, _) -> TmdbGenres.label(id)?.let { addChip(it, id) } }
+        if (allRows.any { posterEnricher.cachedIds(it.item.title, it.item.date).isNullOrEmpty() }) addChip("Diğer", OTHER_GENRE)
+    }
     private fun renderSection(preserveGridPosition: Boolean = false) {
         val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
         val top = grid.findViewByPosition(first)?.top
@@ -1087,10 +1160,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogContinueSection.visibility = if (section == CatalogSection.HOME && continueItems.isNotEmpty()) View.VISIBLE else View.GONE
         content.catalogContinueRetry.visibility = if (section == CatalogSection.HOME && continueError) View.VISIBLE else View.GONE
         updateContinueImages()
-        val rows = if (home) emptyList() else sectionCatalogue.freshRows()
+        val allRows = if (home) emptyList() else sectionCatalogue.freshRows()
             .filter { section.accepts(it.item) }
             .filter { searchQuery.isBlank() || SourceSearchActivity.matchesTitle(it.item.title, searchQuery) }
+        val rows = allRows.filter { row ->
+            genreFilterId == null ||
+                if (genreFilterId == OTHER_GENRE) posterEnricher.cachedIds(row.item.title, row.item.date).isNullOrEmpty()
+                else posterEnricher.cachedIds(row.item.title, row.item.date)?.contains(genreFilterId) == true
+        }
         sectionRows = rows
+        renderGenreChips(allRows, home)
+        resolveRemainingGenres(allRows, home)
         val selectedPosition = rows.indexOfFirst { it.token == state.selectedId }.takeIf { it >= 0 } ?: 0
         state.selectedId = rows.getOrNull(selectedPosition)?.token
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
@@ -1391,6 +1471,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val OTHER_GENRE = -1
         private const val GLOW_SETTLE_MILLIS = 450L
         private const val GLOW_FADE_MILLIS = 300
         private const val GLOW_ALPHA = 0.72f
