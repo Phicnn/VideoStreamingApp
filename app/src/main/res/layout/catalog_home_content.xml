@@ -47,7 +47,6 @@
     <LinearLayout android:id="@+id/catalogDiscover" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/catalog_demo_notice" android:textSize="12sp" android:textColor="@color/app_text_secondary" />
         <TextView android:id="@+id/catalogHeading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/catalog_heading" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
-        <EditText android:id="@+id/catalogQuery" android:layout_width="match_parent" android:layout_height="48dp" android:minHeight="48dp" android:singleLine="true" android:inputType="text" android:imeOptions="actionSearch|flagNoExtractUi" android:hint="@string/catalog_home_search" android:textColor="@color/app_text_primary" android:textColorHint="@color/app_text_secondary" android:saveEnabled="false" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal">
             <Button android:id="@+id/catalogFilterAll" style="@style/CatalogCardButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="@string/catalog_demo_all" android:background="@drawable/catalog_navigation_background" android:textColor="@color/app_text_primary" />
             <Button android:id="@+id/catalogNavMovies" style="@style/CatalogCardButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="@string/catalog_nav_movies" android:background="@drawable/catalog_navigation_background" android:textColor="@color/app_text_primary" />
@@ -62,6 +61,10 @@
             <LinearLayout android:id="@+id/catalogGenreChips" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
         </HorizontalScrollView>
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/catalogGrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="8dp" android:descendantFocusability="afterDescendants" />
+        <LinearLayout android:id="@+id/catalogMoreLoading" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center" android:visibility="gone">
+            <ProgressBar android:layout_width="24dp" android:layout_height="24dp" android:indeterminateTint="@color/app_text_secondary" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="@string/catalog_loading_more" android:textColor="@color/app_text_secondary" android:textSize="14sp" />
+        </LinearLayout>
         <ImageButton android:id="@+id/catalogMore" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center_horizontal" android:layout_marginTop="4dp" android:src="@drawable/archive_arrow_down" android:background="@drawable/archive_glass_circle" android:contentDescription="@string/archive_more" android:padding="12dp" app:tint="@color/app_text_primary" android:focusable="true" android:focusableInTouchMode="false" android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

@@ -399,11 +399,12 @@ class PlayabilityEvidenceStoreTest {
 
     @Test fun theEncoderCapsTheRecordCountSoAnOversizedSnapshotStaysReadable() = runBlocking {
         val dir = temporary.newFolder()
-        val (store, persister) = build(dir, capacity = 300)
-        // Strictly increasing checkedAt: index 0 oldest, index 299 newest.
-        repeat(300) { index ->
-            store.record(record(content = "m3u:" + index.toString().padStart(3, '0'),
-                checkedAt = now - 300 + index))
+        // Seed one more than the cap: the oldest 44 records must be dropped.
+        val seeded = PlayabilityEvidenceStore.MAX_RECORDS + 44
+        val (store, persister) = build(dir, capacity = seeded)
+        repeat(seeded) { index ->
+            store.record(record(content = "m3u:" + index.toString().padStart(4, '0'),
+                checkedAt = now - seeded + index))
         }
         assertTrue(persister.flush())
         val records = JSONObject(File(dir, "evidence.json").readText()).getJSONArray("records")
@@ -411,15 +412,15 @@ class PlayabilityEvidenceStoreTest {
         val retained = (0 until records.length())
             .map { records.getJSONObject(it).getLong("checkedAt") }
             .toSet()
-        val expected = (44..299).map { now - 300 + it }.toSet()
-        assertEquals("exactly the newest 256 records are retained", expected, retained)
-        assertFalse("the oldest seeded record must be absent", (now - 300L) in retained)
+        val expected = (44 until seeded).map { now - seeded + it }.toSet()
+        assertEquals("exactly the newest records are retained", expected, retained)
+        assertFalse("the oldest seeded record must be absent", (now - seeded) in retained)
 
-        val (restored, restoredPersister) = build(dir, capacity = 300)
+        val (restored, restoredPersister) = build(dir, capacity = seeded)
         restoredPersister.hydrateOnce(restored, now)
         assertEquals("the capped document must still hydrate", PlayabilityEvidenceStore.MAX_RECORDS, restored.size)
-        assertNotNull("the newest record must survive", restored.fresh(source.key, "m3u:299", now))
-        assertNull("the oldest seeded record must be absent", restored.get(source.key, "m3u:000"))
+        assertNotNull("the newest record must survive", restored.fresh(source.key, "m3u:" + (seeded - 1).toString().padStart(4, '0'), now))
+        assertNull("the oldest seeded record must be absent", restored.get(source.key, "m3u:0000"))
     }
 
     @Test fun aShortWriteIsRejectedBeforeCommitAndKeepsThePreviousSnapshot() = runBlocking {

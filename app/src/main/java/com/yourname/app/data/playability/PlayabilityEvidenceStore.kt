@@ -274,7 +274,7 @@ class PlayabilityEvidenceStore internal constructor(
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     internal companion object {
-        const val MAX_RECORDS = 256
+        const val MAX_RECORDS = 512
         const val MAX_BYTES = 128 * 1024
         const val MAX_CONTENT_KEY = 200
         const val COALESCE_MILLIS = 1_000L

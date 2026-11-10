@@ -8,7 +8,8 @@ enum class ArchiveSourceMatch { SUPPORTED, INVALID_ARCHIVE, OTHER }
 
 object ArchiveSource {
     const val CANONICAL_URL = "https://archive.org/details/feature_films"
-    const val MAX_PAGES = 5
+    // Archive search pages are 20 rows each; 20 pages keep a busy source browsable without one huge request.
+    const val MAX_PAGES = 20
     const val PAGE_SIZE = 20
     private val identifierPattern = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 

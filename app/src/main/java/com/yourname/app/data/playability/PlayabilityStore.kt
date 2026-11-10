@@ -94,6 +94,6 @@ class PlayabilityStore(
     val size: Int get() = synchronized(lock) { records.size }
 
     companion object {
-        const val DEFAULT_CAPACITY = 256
+        const val DEFAULT_CAPACITY = 512
     }
 }

@@ -32,7 +32,7 @@ object HomeSources {
      * rendered as a rail on Home; it offers the provider's full list instead. Pages at or below the
      * ceiling are kept untrimmed so the shelf can report its true count.
      */
-    const val MAX_SHELF_ITEMS = 200
+    const val MAX_SHELF_ITEMS = 400
     /**
      * Single-origin providers (Archive/Tilvids) verify only this many leading entries on Home; the
      * rest of the page is reached through the existing full-list screen.

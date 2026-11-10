@@ -28,7 +28,7 @@ internal class VerifiedCatalogue(
     private val coordinator: PlayabilityCoordinator,
     private val deadlineMillis: Long = HomeSources.VERIFY_DEADLINE_MILLIS,
     private val now: () -> Long = { System.currentTimeMillis() },
-    private val batchSize: Int = 10,
+    private val batchSize: Int = 20,
     private val pageLoader: suspend (HomeSource, Int) -> List<HomeSourceItem> = { _, _ -> emptyList() },
 ) {
     /** A verified row plus the provenance the UI needs to label and route it. */

@@ -103,7 +103,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var continueError = false
     private var myListLaunchInProgress = false
     private var discoverSection = CatalogSection.DISCOVER
-    private var searchQuery = ""
     private var searchLaunchInProgress = false
     private var settingsLaunchInProgress = false
     private var demoLaunchInProgress = false
@@ -206,16 +205,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
         binding.catalogNavSources.setOnClickListener { showSourceManagement(SOURCES_NAV_FOCUS) }
         content.catalogFavoritesRetry.setOnClickListener { refreshHomeFavorites() }
-        content.catalogQuery.setText(searchQuery)
-        content.catalogQuery.doAfterTextChanged {
-            val query = it?.toString().orEmpty().take(240)
-            if (query != searchQuery) {
-                captureSectionState()
-                searchQuery = query
-                sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
-                renderSection()
-            }
-        }
         binding.catalogNavSearch.setOnClickListener {
             if (!searchLaunchInProgress) {
                 captureSectionState()
@@ -235,6 +224,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         grid = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
+        content.catalogGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val last = grid.findLastVisibleItemPosition()
+                val total = grid.itemCount
+                // Prefetch the next verified batch just before the reader reaches the end.
+                if (total > 0 && last >= total - 4) loadMoreCatalogue()
+            }
+        })
         content.catalogGrid.layoutManager = grid
         content.catalogGrid.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
@@ -1162,7 +1160,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         updateContinueImages()
         val allRows = if (home) emptyList() else sectionCatalogue.freshRows()
             .filter { section.accepts(it.item) }
-            .filter { searchQuery.isBlank() || SourceSearchActivity.matchesTitle(it.item.title, searchQuery) }
         val rows = allRows.filter { row ->
             genreFilterId == null ||
                 if (genreFilterId == OTHER_GENRE) posterEnricher.cachedIds(row.item.title, row.item.date).isNullOrEmpty()
@@ -1267,8 +1264,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
             sectionCatalogue.all().isEmpty() && runCatching { readHomeSources().isNotEmpty() }.getOrDefault(false)
         content.catalogLoading.visibility = if (loading) View.VISIBLE else View.GONE
         content.catalogEmpty.visibility = if (activeSection != CatalogSection.HOME && sectionRows.isEmpty() && !loading) View.VISIBLE else View.GONE
-        content.catalogMore.visibility = if (activeSection != CatalogSection.HOME && sectionRows.isNotEmpty() && sectionCatalogue.hasMore()) View.VISIBLE else View.GONE
+        content.catalogMore.visibility = if (activeSection != CatalogSection.HOME && !moreLoading && sectionRows.isNotEmpty() && sectionCatalogue.hasMore()) View.VISIBLE else View.GONE
         content.catalogMore.isEnabled = !moreLoading
+        content.catalogMoreLoading.visibility = if (activeSection != CatalogSection.HOME && moreLoading) View.VISIBLE else View.GONE
     }
 
     private fun loadCatalogue() {
@@ -1320,7 +1318,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
             target == FAVORITES_ALL_FOCUS -> content.catalogFavoritesAll.requestFocus()
             target == SOURCES_NAV_FOCUS -> binding.catalogNavSources.requestFocus()
-            target == SEARCH_FOCUS -> if (activeSection == CatalogSection.HOME) binding.catalogNavSearch.requestFocus() else content.catalogQuery.requestFocus()
+            target == SEARCH_FOCUS -> binding.catalogNavSearch.requestFocus()
             target == MY_LIST_FOCUS -> if (!binding.catalogNavMyList.isInTouchMode) binding.catalogNavMyList.requestFocus()
             target.startsWith(CONTINUE_FOCUS) -> restoreContinueFocus()
             target.startsWith(NAV_FOCUS) -> navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]?.requestFocus()
@@ -1371,7 +1369,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             content.catalogSeriesRail.hasFocus() -> SERIES_FOCUS + (content.catalogSeriesRail.findFocus()?.tag as? String).orEmpty()
             content.catalogFavoritesRail.hasFocus() -> FAVORITES_FOCUS + (content.catalogFavoritesRail.findFocus()?.tag as? String).orEmpty()
             content.catalogFeatureDetails.hasFocus() -> FEATURE_FOCUS
-            content.catalogQuery.hasFocus() || binding.catalogNavSearch.hasFocus() -> SEARCH_FOCUS
+            binding.catalogNavSearch.hasFocus() -> SEARCH_FOCUS
             archiveLaunchInProgress -> SOURCE_FOCUS
             focusedNavigation != null -> NAV_FOCUS + focusedNavigation.key
             content.catalogArchive.hasFocus() -> SOURCE_FOCUS
@@ -1387,7 +1385,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         activeSection = CatalogSection.fromKey(savedInstanceState?.getString(ACTIVE_SECTION))
         discoverSection = if (activeSection != CatalogSection.HOME) activeSection else
             CatalogSection.fromKey(savedInstanceState?.getString("catalog.discoverSection")).takeIf { it != CatalogSection.HOME } ?: CatalogSection.DISCOVER
-        searchQuery = savedInstanceState?.getString("catalog.query").orEmpty()
         homeScrollPosition = savedInstanceState?.getInt("catalog.homeScroll") ?: 0
         movieRailState = savedInstanceState?.let { BundleCompat.getParcelable(it, "catalog.movieRail", Parcelable::class.java) }
         seriesRailState = savedInstanceState?.let { BundleCompat.getParcelable(it, "catalog.seriesRail", Parcelable::class.java) }
@@ -1414,7 +1411,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         sourceShelves.save(outState)
         outState.putString(ACTIVE_SECTION, activeSection.key)
         outState.putString("catalog.discoverSection", discoverSection.key)
-        outState.putString("catalog.query", searchQuery)
         outState.putInt("catalog.homeScroll", homeScrollPosition)
         outState.putParcelable("catalog.movieRail", movieRailState)
         outState.putParcelable("catalog.seriesRail", seriesRailState)

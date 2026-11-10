@@ -2,33 +2,35 @@
 
 Updated: 2026-11-09. Read this compact record first; historical detail is in `docs/archive/`.
 
-## Latest task — TMDB genre chips (2026-11-09)
+## Latest task — search field removal + device TMDB fix (2026-11-10)
 
-- Filmler/Diziler (and Keşfet) show a horizontal chip row under the filters: `Tümü`, the TMDB genres
-  found for the loaded rows (Korku, Dram, Komedi, …) and `Diğer` for rows whose genre is not resolved
-  yet. Selecting a chip filters the grid; the active chip uses the red accent and the section change
-  resets it.
-- `TmdbLookup` now carries `genreIds`; the first batch fills genres for 8 rows per source and a
-  background job resolves the rest of the loaded rows, refreshing the chips every six lookups (and
-  re-filtering only when `Diğer` is active). Labels live in `TmdbGenres` (Turkish).
-- Tests: PosterEnricher 5 + catalogue suites -> 43/43 green. Device: chips grow while the background
-  pass runs (Müzik appeared later), Dram and Müzik filters verified on `emulator-5554`. No commit yet.
-## Latest task — TMDB-first posters + vivid ambient glow (2026-11-09)
+- The "Başlıklarda ara" field is gone from Keşfet/Filmler/Diziler (layout and its focus/save wiring).
+- Catalogue limits widened: `MAX_SHELF_ITEMS` 400, verification batch 20, Archive `MAX_PAGES` 20
+  (400 candidates), playability evidence store 512 so wide windows are not silently dropped.
+- **Device note:** TMDB posters and genre chips disappeared on `emulator-5554` because the emulator
+  clock had drifted ~11.5 h behind; TLS then failed with `SSLHandshakeException: Chain validation
+  failed` and the client reported `NETWORK`. Restarting the emulator resyncs the clock and TMDB works
+  again; the app code needed no change. If posters fall back to source art, check `adb shell date`.
+## Latest task — wider catalogue windows (2026-11-10)
 
-- Poster order is now **TMDB first, source artwork second**: `PosterEnricher` matches a title (and year
-  when the provider reports a date) and falls back to the Archive/M3U artwork when TMDB has no poster.
-  Rows without a year (My List, continue) use a single exact title match instead of guessing.
-- Wired into the home/Keşfet/Filmler/Diziler loaders, the continue thumbnails and My List. The lookup is
-  cached per process (`PosterEnricher`), capped at 8 titles per source batch.
-- `HomeSourceItem` now carries the provider date; Archive rows fill it.
-- The ambient glow samples whichever artwork the card finally shows, so TMDB posters also drive the
-  colour. Strength was raised to alpha 0.72 with a saturation boost; sections and My List got the same
-  layer. Continue-card placeholders are never sampled (B/W posters must not tint the background).
-- Tests: `PosterEnricherTest` 5, `PosterGlowTest` 5, `PosterGlowDrawableTest` 1, plus the catalogue,
-  My List and continue suites -> 94/94 green across 12 classes. Device: TMDB posters visible on Home,
-  continue and My List on `emulator-5554`.
-- Known red test unchanged: `ArchiveSourceManagementTest.homeIgnoresHistoryLoads...` (existing
-  catalogue reload logic). No commit yet at the time of writing.
+- The verified window per source is now `MAX_SHELF_ITEMS = 400` (was 200) and the verification batch is
+  20 (was 10), so a section fills twice as fast and can hold twice as many verified rows.
+- The playability evidence store was raised with it (`MAX_RECORDS`/`DEFAULT_CAPACITY` 256 -> 512);
+  otherwise the renderer silently dropped records above the old store cap.
+- Archive paging cap was raised earlier to 20 pages x 20 rows = 400 candidates per source. Genres and
+  posters still resolve in the background; the grid shows "Daha fazla yükleniyor..." while a batch runs.
+- Targeted suites (Playability coordinator/evidence/store, VerifiedCatalogue, CatalogSections,
+  CatalogShowcase, PosterEnricher) are green. `HomeSourceShelvesPlayabilityTest` and
+  `HomeSourcesTest.pagesOutsideExistingProviderLimits...` fail independently of this change: the shelf
+  UI was retired earlier and the latter needs an Android Uri runtime. No commit yet.
+## Earlier this session — posters, glow, genres (2026-11-09)
+
+- Poster order: TMDB first (title + year, or a single exact title match for saved rows), source artwork
+  as fallback; `PosterEnricher` caches per process. The ambient background samples whatever artwork the
+  card shows (alpha 0.72, two-layer 300 ms cross-fade, sections and My List included).
+- Filmler/Diziler/Keşfet have TMDB genre chips (`Tümü`, genres, `Diğer`); the first batch covers 8 rows
+  per source and a background job resolves the rest while refreshing the chips.
+
 ## Earlier this session — grid + source settings (2026-11-09)
 
 - Grid: six large posters, verified paging, loading state, row spacing, "more" arrow, viewport
