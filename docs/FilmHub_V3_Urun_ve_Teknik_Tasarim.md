@@ -1,6 +1,6 @@
 # FilmHub V3 — Güncel ürün ve teknik tasarım
 
-> Sürüm: 0.2 — 03.11.2026
+> Sürüm: 0.3 — 10.11.2026
 >
 > Durum: Kullanıcıyla görüşülen ürün kararlarının proje kaydı; geliştirme ve test tamamlanma beyanı değildir.
 >
@@ -11,11 +11,10 @@
 ## 1. Belge sınırı ve diğer kayıtlar
 
 - Bu dosya **hedef ürün davranışını** tutar. Uygulama izni veya test sonucu yerine geçmez. Her geliştirme, kullanıcının verdiği kapsam içinde mevcut kod incelenerek yapılır.
-- `FilmHub_Codex_Blueprint.md`: hedef mimariye giriş, belge önceliği ve tarihsel başlangıç planı.
 - `PROJECT_STRUCTURE.md`: gerçekten mevcut dosyalar, modüller ve davranışlar; hedefler uygulanmış gibi yazılmaz.
 - `CURRENT_STATE.md`: güncel çalışma noktası, kısıtlamalar ve bir sonraki iş.
 - `VALIDATION_BACKLOG.md`: gerçek test kanıtları ve henüz çalıştırılmamış kabul kontrolleri.
-- En son açık kullanıcı talimatı önceliklidir. Eski Blueprint veya v0.1 önerisi bu görüşmede değiştirilen kararı geri getirmez.
+- En son açık kullanıcı talimatı önceliklidir. Eski v0.1 veya kaldırılmış Blueprint önerisi bu görüşmede değiştirilen kararı geri getirmez.
 
 ## 2. Ürün ve kaynak yaklaşımı
 
@@ -32,7 +31,7 @@
 
 İlk açılışta kaynak yoksa **Hazır kaynak seç / URL ile ekle** yolları sunulur. Kullanıcı kaynak ekledikten sonra katalog dolar; boş raflar gizlenir.
 
-Kaynaklarım'da ad, etkinlik durumu, analiz/güncelleme durumu, bulunan kayıt ve güncel doğrulanmış içerik sayıları ile son kontrol zamanı gösterilir. Sayılar yalnızca gerçekten ölçüldüyse yazılır; ilk sayfa sayısı toplam katalog gibi sunulmaz.
+Kaynaklarım ekranı (10.11.2026 revizyonu): başlık + açıklama, dinamik `Tümü / Etkin / Devre Dışı` filtreleri, tek yatay kaynak kartları ve ince alt bilgi satırı. Kartta tür rozeti, ad, host, `● Etkin · n içerik · Oynatma kontrol edilmedi` durumu, `İçeriği Gör` ve `⋯` bulunur. Ayrıntılar §6 "Kaynaklar" bölümündedir. Analiz/güncelleme durumu, bulunan kayıt ve güncel doğrulanmış içerik sayıları ile son kontrol zamanı yalnızca gerçekten ölçüldüyse gösterilir; ilk sayfa sayısı toplam katalog gibi sunulmaz.
 
 - **Devre dışı bırak:** Kaydı korur, kaynağın katalog/oynatma katkısını kapatır.
 - **Yenile:** Seçilen kaynağı kontrollü günceller; diğer kaynakların çalışmasını engellemez.
@@ -82,8 +81,8 @@ Hedef ilişki: **Content → 0..N SourceContent / Availability → oynat anında
 
 ### Ortak menü
 
-- **TV:** Sol menüde Ana Sayfa, Filmler, Diziler, Videolar ve Listem; Ayarlar üzerinden Kaynaklarım ve oynatma tercihleri. Görünür odak, D-pad ve Back zorunlu.
-- **Telefon:** Alt menüde Ana Sayfa, Filmler, Diziler, Listem ve Diğer. Videolar ve kaynak/oynatma yönetimi Diğer alanından erişilebilir.
+- **TV:** Sol menüde Ana Sayfa, Keşfet, Filmler, Diziler, Listem, Kaynaklar ve Ara; en altta sabit Ayarlar dişlisi. Görünür odak, D-pad ve Back zorunlu.
+- **Telefon:** Alt menüde Ana Sayfa, Keşfet, Filmler, Diziler, Listem ve Ara; kaynak/oynatma yönetimi ile Ayarlar başlıktan erişilir.
 - **Tablet:** Pencere alanına göre uyarlanan gezinme; geniş yerleşimde yan menü ve önizleme kullanılabilir.
 - Arama üstte kolay erişilebilir olur. Mockup ölçüleri kesin dp şartnamesi değildir; cihazda ölçülerek uygulanır.
 
@@ -93,7 +92,11 @@ Ana Sayfa sırası: **İzlemeye Devam Et → Keşfet → Son Eklenenler → Aksi
 
 - İlk sürümde **kişisel öneri algoritması yok; Önerilenler yerine Keşfet** kullanılır. Keşfet etkin kaynakların uygun içeriklerinden oluşur, bağımsız oynatılamaz metadata kataloğu değildir.
 - Büyük kalıcı hero yerine içeriklere alan bırakan **kısa vitrin / kompakt üst alan** yaklaşımı korunur.
-- Filmler ve Diziler ana ekranları da türlere ayrılan yatay rafları kullanır. **Üstte kalıcı tür/yıl/sıralama filtre satırı yoktur; arama bulunur.** Önceki filtreli dizi taslağı bu kararla değiştirilmiştir.
+- Filmler ve Diziler ana ekranları, Keşfet ile aynı **"Tür seç" çip satırını** kullanır (uygulanan
+  revizyon, 10.11.2026): `Tümü` + gerçek türler, sağa sabitlenmiş **Tüm türler ›** taşması ve
+  **İçerikler** özet satırı. Kısa TV'de çipler kompakt ölçektedir (28 dp / 13 sp) ve bölüm başına tür
+  seçimi korunur. Yıl/sıralama filtresi yoktur; arama ayrı arama yüzeyindedir. Önceki filtreli dizi
+  taslağı bu kararla değiştirilmiştir.
 - Diziler'de devam edilenler, Keşfet, Son Eklenen Diziler, Komedi/Dram/Bilim Kurgu gibi dizi rafları bulunabilir. Aynı dizi sezon/bölüm başına ayrı katalog kartı olmaz.
 - **Tür başlığı / Tümünü gör ›** o türün bütün uygun kayıtlarını açar. Geri dönüşte aynı raf, kart odağı ve kaydırma konumu korunur. Bu alt listenin ek yıl/sıralama kontrolleri kesinleştirilmedi.
 - Bir içerik birden fazla türde olabilir; kaynak/metadata türü bilinmiyorsa tahmin edilmez. Boş raf gösterilmez.
@@ -122,9 +125,51 @@ Ana Sayfa sırası: **İzlemeye Devam Et → Keşfet → Son Eklenenler → Aksi
 ### Arama ve Listem
 
 - **Arama:** Tek alan tüm etkin kaynakların ortak kataloğunu arar. Tümü / Filmler / Diziler / Videolar ve Aksiyon/Komedi gibi tür filtreleri vardır. Sonuçlar tekilleştirilmiş ve güncel uygun kaynağı olan kayıtlardır.
-- **Listem:** Tümü / Filmler / Diziler / Videolar sekmeleri. Film/dizi detay, video doğrudan oynatıcı açar.
+- **Listem:** Katalogun içinde, sol menü görünür kalarak açılan gömülü panel (uygulanan revizyon,
+  10.11.2026): dört sütunlu büyük poster ızgarası, TMDB-önce kapak, boş liste mesajı; Back paneli kapatır
+  ve Ana Sayfa'yı yeniden çizer, menüdeki Listem vurgusu kalkar. Ayrı `ArchiveMyListActivity` sınıfı
+  kod tabanında durur ancak güncel gezinme onu kullanmaz. Tümü / Filmler / Diziler / Videolar sekmeleri
+  hedeftir; gömülü panelde henüz uygulanmadı. Film/dizi detay, video doğrudan oynatıcı açar.
 - Uygun kaynak kalmasa da favori içerik kaydı korunur; Şu an uygun kaynak yok durumu gösterilir. Güvenilir eşleşen yeni kaynak bulunduğunda aynı karta bağlanır; tekrar favori eklemek gerekmez.
 - Mevcut devam listesinden gizleme, konumu koruma ve yeniden izleyince görünme davranışı korunur; sıfırdan yazılmaz.
+
+### Kaynaklar (Kaynak Yönetimi) — onaylı revizyon, 10.11.2026
+
+Amaç: kaynak ekleme/analiz etme, etkinleştirme, yeniden analiz, detay ve kaldırma işlemlerini az
+düğmeyle, net durum göstergeleriyle ve TV kumandasına uygun odakla sunmak. Tasarım siyah-kırmızı
+kimliği korur (`#09090B` zemin, `#19191E` kart, `#E50914` vurgu, `#FFFFFF` / `#A1A1AA` metin).
+
+- **Başlık alanı:** Solda geri düğmesi (←), "Kaynaklar" başlığı ve "Film ve dizi kaynaklarını buradan
+  yönet." açıklaması; sağda marka bloğu ve kırmızı **+ Kaynak Ekle**.
+- **Filtreler:** `Tümü (n)` · `Etkin (n)` · `Devre Dışı (n)`; sayılar kayıt defterinden türetilir,
+  seçili filtre görünür biçimde işaretlenir. Filtre değişimi odak bağlamını korur.
+- **Kaynak kartı:** Tek yatay kart; solda tür rozeti (M3U/HLS/IA), ortada ad ve host, altında
+  `● Etkin · n içerik · Oynatma kontrol edilmedi` (devre dışıysa durum açıkça belirtilir); sağda
+  **İçeriği Gör** ve **⋯**. Kartlar genişlik/hiza bakımından tutarlıdır; liste dikey kaydırılır.
+- **⋯ işlem menüsü:** Yeniden Analiz Et · Kaynak Detayları · Devre Dışı Bırak / Etkinleştir ·
+  Kaydı Kaldır. Kaldırma öncesi onay penceresi zorunludur; menü Back ile kapanır ve odak `⋯`'ye döner.
+- **Kaynak ekleme (modal):** "Yeni Kaynak Ekle" başlığı, URL alanı, tür ipucu
+  (Otomatik Algıla / M3U / HLS / Internet Archive), bilgi notu, **İptal** ve **Kaynağı Analiz Et**.
+  Analiz sırasında ilerleme gösterilir; başarıda bulunan içerik sayısı ve **Kaynağı Ekle** onayı,
+  başarısızlıkta anlaşılır açıklama (teknik ayrıntı detay görünümünde) sunulur. Otomatik kayıt yoktur.
+- **Kaynak detayları:** Sağ panel görünümünde tür, adres/host, etkinlik, bulunan içerik, katalog analizi,
+  oynatma durumu **Doğrulanmadı** ve varsa son hata; **İçeriği Gör** / **Yeniden Analiz Et**.
+- **Alt bilgi:** Tek satır, 10–11 sp, `#71717A`, sayfa zeminiyle aynı, sol alt; kart/panel değildir.
+- **Durum dili:** "Etkin", "analiz başarılı" ve "oynatma doğrulandı" birbirinden ayrıdır. Katalog
+  analizi oynatma kanıtı değildir; uygulama gerçek oynatma testi yapmadıkça "Çalışıyor/Oynatılabilir"
+  denmez. Host gösterilir; sorgu parametreleri gösterilmez.
+
+**Uyarlanabilir davranış (hedef):**
+
+| Ortam | Davranış |
+| --- | --- |
+| TV / Google TV (D-pad) | Aşağı: başlık/filtrelerden ilk karta; kartlar arası Yukarı/Aşağı otomatik kaydırmayla; kart içinde Sol/Sağ `İçeriği Gör` ↔ `⋯`; OK çalıştırır; Back menü/modal kapatır ve odağı açan öğeye döndürür; belirgin beyaz odak çerçevesi. |
+| Telefon (<600 dp) | Dikey kaydırma ve dokunma; kart eylemleri dar genişlikte ikon olarak; modal ortalı geniş pencere; hover'a bağımlı işlem yok. |
+| Tablet (≥600 dp) | Etiketli kart eylemleri; ortalı ekle modalı ve sağ panel detay; TV'deki içerik hiyerarşisi korunur. |
+
+Uygulanmış dosyalar ve odak mekanizması `PROJECT_STRUCTURE.md` §3'te; açık doğrulamalar
+`VALIDATION_BACKLOG.md` "Kaynaklar" bölümündedir. Telefon/tablet ve döndürme davranışı bu revizyonda
+henüz cihazda doğrulanmamıştır.
 
 ## 7. Ortak oynatıcı
 

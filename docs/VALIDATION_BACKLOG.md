@@ -9,11 +9,12 @@ Status codes: **PASS** (observed with a discriminating check), **FAIL** (observe
 
 ## Current global state
 
-- HEAD `74e4300`; DeepSeek's compact Home/source settings, posters/genres and wider-window changes
-  are committed. Historical grid evidence: `docs/archive/CATALOGUE_GRID-2026-11-09.md`;
-  it does not validate the later poster/genre/window changes. Three recorded failure areas are now
-  closed: Developer **54/54 PASS**, one test correction round, no production edits. Evidence:
-  `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`. Full-suite/lint/device gaps remain open.
+- Code HEAD `76afb52`; DeepSeek's compact Home/source settings, posters/genres, wider-window changes and the
+  Kaynaklar redesign + TV focus round are committed. Historical grid evidence:
+  `docs/archive/CATALOGUE_GRID-2026-11-09.md`; it does not validate the later poster/genre/window
+  changes. Three recorded failure areas are now closed: Developer **54/54 PASS**, one test correction
+  round, no production edits. Evidence: `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`.
+  Kaynaklar's open checks are in §11; full-suite/lint/device gaps remain open.
 - Tester/QA and PO are **suspended**; no independent rounds exist for the 2026-11-06 batches.
 - User authorized latest TV build/install/open on2026-11-09; completed with app left open.
   Evidence `docs/archive/TV_INSTALL-2026-11-09.md`. This is not grid acceptance; further device
@@ -107,7 +108,8 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 
 ## 7. Sources and URL entry
 
-- Registered-source order (content directly under the explanation) — **PASS** in C7 TV batch.
+- Registered-source order (content directly under the explanation) — **PASS** in C7 TV batch; superseded
+  by the 2026-11-10 card redesign, whose open checks are in §11.
 - Malformed/huge M3U playlists, redirect chains and HTTPS downgrade refusal on device — **NOT RUN**.
 - URL entry history, Back separation, PiP path — **NOT RUN** on device.
 
@@ -154,6 +156,28 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 - SettingsNavigation5 checks passed in the reference redesign's54-case run (see its archive).
   Still pending: player regression suites for the later DeepSeek batch, full-suite/lint coverage and
   current device comparison. Unit passes do not close device acceptance.
+## 11. Kaynaklar redesign — device partial, phone/tablet open (2026-11-10)
+
+Implemented and observed on the TV emulator (`emulator-5554`, 720p, adb-injected D-pad). Unit evidence:
+`:app:testDebugUnitTest` — SourceManagement 13, ArchiveSource 5, SettingsNavigation 5, CatalogSections 12
+= **35/35 PASS**. These cover analysis confirm, edit/cancel invalidation, write failure, stop/interrupted,
+per-source toggle/refresh, removal confirmation + neighbour focus fallback, filters, type hint and dialog
+dismiss focus.
+
+- **Down** from the header (back/add/filters) enters the first card — **PASS** on device.
+- Cards 1→2→3 with Up/Down and auto-scroll — **PASS** on device (white card frame, header stays visible).
+- `⋯` opens with OK, options navigate, Back closes and focus returns to `⋯`; background not focusable —
+  **PASS** on device.
+- Add modal opens on the URL field, Back closes it, focus returns to `+ Kaynak Ekle` — **PASS** on device.
+- Details panel opens from the menu; Back restores `⋯` — **PASS** on device.
+- **NOT RUN:** phone layout (<600 dp, icon-only card actions) and tablet layout (≥600 dp, labelled actions).
+- **NOT RUN:** rotation/recreation with an open menu/add/details dialog and while a filter is selected.
+- **NOT RUN:** touch interactions (tapping card actions, scrolling, modal fields) on phone/tablet.
+- **NOT RUN:** deleting a source on device and observing focus move to a neighbour (unit-only so far).
+- **NOT RUN:** long list (10+ sources) auto-scroll, first/last edge cards and focused-card visibility.
+- **NOT RUN:** physical remote key timing (rapid presses, hold-to-repeat); only adb-injected keys.
+- **NOT RUN:** TalkBack/accessibility for the new cards, menu and dialogs.
+
 ## Evidence pointers
 
 - Device/fixture artifacts are ignored local files (`.gradle/…`); they do not travel with a clean clone.

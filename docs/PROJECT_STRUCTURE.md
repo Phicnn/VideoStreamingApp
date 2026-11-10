@@ -57,8 +57,22 @@ kalırsa satır/etiket düşer.
 - `SourceAnalyzer` bir URL'yi çözümler: Archive ayrıntı/kanal, Tilvids, M3U/M3U8, doğrudan akış.
 - `SourceRegistryStore`: onaylı kaynakların kalıcı kaydı; ekleme/kaldırma `Result` döndürür, kısmi
   yazma kabul edilmez. `SavedArchiveSourceStore` Archive kısayolunun kaydını tutar.
-- `SourceManagementActivity`: kayıtlı kaynaklar (içerik) açıklamanın hemen altında; analiz onayı
-  kullanıcı eylemiyle yapılır, otomatik kayıt yoktur.
+- `SourceManagementActivity`: Kaynaklar ekranının sahibi. Yeni düzen `activity_source_management.xml`
+  (tek layout; `layout-television` kopyası kaldırıldı): geri/başlık/açıklama, dinamik
+  `Tümü/Etkin/Devre Dışı` filtreleri, `sourceRegistryList` RecyclerView ve ince `sourceRegistryFooter`.
+  Analiz/onay/kaldırma semantiği eski formdan korunur; otomatik kayıt yoktur.
+- `SourceRegistryAdapter` + `item_source_registry.xml` (`layout-w600dp` varyantı etiketli eylemler):
+  kartı tür rozeti, host, durum satırı ve `İçeriği Gör` / `⋯` eylemleriyle çizer. Host gösterilir,
+  sorgu parametreleri gösterilmez; "Oynatma kontrol edilmedi" metni değişmez.
+- Diyaloglar ayrı layout'lardadır: `dialog_source_add.xml` (URL, tür ipucu, analiz/onay, ilerleme),
+  `dialog_source_menu.xml` (Yeniden Analiz Et · Kaynak Detayları · Devre Dışı/Etkinleştir · Kaydı
+  Kaldır) ve `dialog_source_details.xml` (sağ panel). Kaldırma onayı `AlertDialog` ile yapılır.
+- **Odak mekanizması:** `SourceManagementActivity.dispatchKeyEvent` dikey D-pad'i sahiplenir —
+  header'dan Aşağı ilk kartı açar (`focusFirstCard`), kartlar arası `moveBetweenCards` + `focusCard`
+  `scrollToPosition` ile otomatik kaydırır. Menü/ekle/detay `Dialog` pencerelerdir; Back kapanışta
+  `focusBeforeDialog` (yoksa `+ Kaynak Ekle`) odağı geri alır, `restoreActivityFocus` touch modunda
+  `requestFocusFromTouch` kullanır. Ölçüler `values/source_management_dimens.xml`,
+  `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile ölçeklenir.
 - `SourceResultsActivity`: kaynak sayfası/oynatma listesi; kart seçimi çözümleme sonrası oynatıcıyı açar,
   girişte otomatik oynatma yoktur. `SubmittedUrlHistoryStore` yalnız kullanıcı onaylı URL geçmişini tutar.
 
@@ -82,12 +96,15 @@ kalırsa satır/etiket düşer.
   Keşfet/Filmler/Diziler TV grid'i altı sütun kullanır; `M3uCatalogAdapter` yalnız katalog grid'lerinde
   `CatalogPosterImageView` ölçümünü 2:3 oranına geçirir. Diğer kart çağrıları yerel ImageView ölçümünü kullanır.
 - Keşfet'in Tümü/Filmler/Diziler kontrolleri sayfa içinde `CatalogSectionState.kind` ile yerel tür
-  kapısı uygular; ayrı ray hedeflerine geçmez. Tür seç ve İçerikler/seçim özeti
-  satırları Keşfet'e özeldir. Ayrı temizleme eylemi yoktur; iki Tümü seçeneği kendi filtresini sıfırlar. Başlık arama simgesi
-  mevcut ortak aramaya gider ve dönüş odağını saklar. Keşfet de TV'de altı 2:3 afiş kullanır.
-  Tür satırı gerçek genişliğe sığdırılır, tüm-türler düğmesi Keşfet'te kaydırma alanı dışında sabittir;
-  aktif/odaklı seçimin korunması asenkron metadata güncellemelerinden ayrıdır.
-  Tüm türler odağı açık dolgu/koyu yazı/kırmızı çerçeveyle ayrıca belirtilir; yerel ve AppCompat
+  kapısı uygular; ayrı ray hedeflerine geçmez. **"Tür seç" + çip satırı + sabit "Tüm türler ›" +
+  "İçerikler" özeti artık Keşfet, Filmler ve Diziler'de ortaktır** (10.11.2026); seçim bölüm bazlıdır.
+  Kısa TV'de çipler kompakt ölçekte (28 dp/13 sp) ve taşma düğmesi sağa sabittir; bölüm sayfasında tür
+  satırının alt boşluğu sıfırlanır, böylece "İçerikler" Keşfet'teki sıkılıkta kalır. Ayrı temizleme
+  eylemi yoktur; iki Tümü seçeneği kendi filtresini sıfırlar. Başlık arama simgesi mevcut ortak aramaya
+  gider ve dönüş odağını saklar. Keşfet/Filmler/Diziler TV'de altı 2:3 afiş kullanır.
+  Aktif/odaklı seçimin korunması asenkron metadata güncellemelerinden ayrıdır; çip sırası seçim
+  değişince bozulmaz (aktif çipin genişliği ayrılır, en fazla altı çip).
+  Tüm türler odağı açık dolgu/koyu yazı/beyaz çerçeveyle ayrıca belirtilir; yerel ve AppCompat
   arka plan tint'i bu durum seçicisini maskelemez. Normal türlerin kırmızı seçim stili değişmez.
 - `CatalogSection`: bölüm → `ContentKind` kapısı (Filmler = MOVIE, Diziler = SERIES, Keşfet = tümü).
   Sağlayıcı SERIES üretmediği için Diziler dürüstçe boştur.
@@ -155,10 +172,18 @@ kalırsa satır/etiket düşer.
   başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır.
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
-  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV).
-- Ekranlar: `CatalogHomeActivity` (raflar + bölümler), `SourceSearchActivity`, `ArchiveCatalogActivity`,
-  `ArchiveDetailsActivity`, `ArchiveMyListActivity`, `SourceManagementActivity`, `SourceResultsActivity`,
-  `MainActivity` (URL girişi), `SettingsActivity` (Hakkında + kaynak kredileri), oynatıcılar.
+  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar tek
+  `activity_source_management.xml` ile `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
+  yalnız ölçüler `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile değişir.
+- **Listem gömülü panel:** `catalogNavMyList` ve ana sayfadaki "Tümünü gör" ayrı ekran açmaz;
+  `CatalogHomeActivity` ray görünürken dört sütunlu `catalogMyListGrid` panelini `loadHomeFavorites`
+  ve `ArchiveMyListAdapter` ile doldurur (TMDB-önce kapak, 196 dp 2:3 poster). Back paneli kapatır,
+  Ana Sayfa'yı yeniden çizer ve `myListOpen` menü vurgusunu sıfırlar. `ArchiveMyListActivity` sınıfı
+  kod tabanında durur ancak güncel gezinme onu çağırmaz.
+- Ekranlar: `CatalogHomeActivity` (raflar + bölümler + gömülü Listem), `SourceSearchActivity`,
+  `ArchiveCatalogActivity`, `ArchiveDetailsActivity`, `ArchiveMyListActivity` (eski, güncel akışta
+  kullanılmıyor), `SourceManagementActivity`, `SourceResultsActivity`, `MainActivity` (URL girişi),
+  `SettingsActivity` (Hakkında + kaynak kredileri), oynatıcılar.
 - Detay → Ana Sayfa dönüşü tek seferlik `CLEAR_TOP|SINGLE_TOP` niyetiyle yapılır (yığın çoğalması yok).
 - Manifest: tüm ekranlar `exported=false`; yalnız başlatıcı niyetleri dışa açıktır.
 

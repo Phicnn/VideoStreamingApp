@@ -4,22 +4,22 @@ Updated: 2026-11-10. Read this compact record first; history is in `docs/archive
 
 ## Checkpoint and latest task
 
-- HEAD **`e822969`**; the Keşfet reference redesign, the repaired suites and the earlier
-  source/poster/genre/window work are all committed. **Uncommitted:** the Kaynaklar redesign,
-  its thin footer + compact short-TV scale, and the TV focus round.
-- Latest task: Kaynaklar TV focus round (visual design unchanged).
-  - Vertical D-pad input is owned by the screen: Down from any header control enters the first card,
-    cards move with Up/Down (auto-scrolling), and Right/Left reach `İçeriği Gör` and the `⋯` menu.
-  - Menu/add/details dialogs keep focus, Back closes them, and focus is restored to the originating
-    control (touch-mode opens fall back to `+ Kaynak Ekle`).
-  - Back button now uses the Material icon (`app:icon`, arrow visible); focus frames stay white/red.
+- Latest commits: Kaynaklar redesign + TV focus round `76afb52`, this documentation round (see `git log`);
+  the Keşfet reference redesign, repaired suites and earlier source/poster/genre work are committed too.
+- Latest tasks: Kaynaklar UI/UX redesign + TV focus round.
+  - Header/filters/cards/footer, `⋯` menu (reanalyze/details/toggle/remove), add modal and details panel
+    preserve every registry/analysis/enable/remove flow; status never claims verified playback.
+  - D-pad is owned by the screen: Down from the header enters the first card, cards move with Up/Down and
+    auto-scroll, Right/Left reach `İçeriği Gör` ↔ `⋯`; dialogs trap focus and Back restores it
+    (fallback `+ Kaynak Ekle`). Back arrow uses the Material icon; focus frames stay white/red.
+  - Thin footer (11sp/#71717A) and short-TV dimens let all three sources fit; the 1080p scale is
+    unchanged (`values-h720dp-television`).
   - Emulator: Down → card 1; two Downs → card 3 (scrolled); menu Back → `⋯`; add/detail Back → origin.
-  - Deletion focus fallback is covered by Robolectric only (no destructive device deletion test).
-  - Caveat: this emulator delivers only ACTION_UP, so movement runs on key-up and vertical ACTION_DOWN
-    is consumed to suppress the default focus search.
-- Previous task: Keşfet redesigned to the user's reference, with in-page type/genre filters,
-  clear/search/summary and responsive posters. Previous genre UI/test cleanup and all edits preserved.
-  Superseded checkpoint/report detail is preserved in the dated pre-change snapshots.
+  - Not verified on device: deletion focus fallback (Robolectric only), phone/tablet layouts, rotation,
+    touch interactions, long lists (>3) auto-scroll stress, TalkBack.
+  - Docs updated 2026-11-10 (V3, PROJECT_STRUCTURE, VALIDATION_BACKLOG, this file); pre-round copies are
+    in `docs/archive/*-before-kaynaklar-docs-2026-11-10.md`; the obsolete Blueprint was removed.
+- Previous: Keşfet reference redesign (in-page type/genre filters) committed; history in `docs/archive/`.
 
 ## Active restrictions
 

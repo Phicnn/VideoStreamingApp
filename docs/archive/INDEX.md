@@ -6,6 +6,10 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Kaynaklar design doc before cards/menu/add/details/footer write-up | 2026-11-10 | `V3_PRODUCT-before-kaynaklar-docs-2026-11-10.md` | whole file |
+| Operational state before the Kaynaklar documentation round | 2026-11-10 | `CURRENT_STATE-before-kaynaklar-docs-2026-11-10.md` | whole file |
+| Open validation before the Kaynaklar documentation round | 2026-11-10 | `VALIDATION_BACKLOG-before-kaynaklar-docs-2026-11-10.md` | whole file |
+| Architecture before the Kaynaklar documentation round | 2026-11-10 | `PROJECT_STRUCTURE-before-kaynaklar-docs-2026-11-10.md` | whole file |
 | Clear removal and high-contrast TV Tüm türler focus | 2026-11-10 | `DISCOVER_OVERFLOW_FOCUS-2026-11-10.md` | `Request and scope`, `Ownership / evidence boundaries` |
 | Operational state before clear removal/TV overflow focus | 2026-11-10 | `CURRENT_STATE-before-overflow-focus-2026-11-10.md` | whole file |
 | Open validation before clear removal/TV overflow focus | 2026-11-10 | `VALIDATION_BACKLOG-before-overflow-focus-2026-11-10.md` | whole file |
@@ -55,6 +59,7 @@ time it was written** — it is not a current claim.
 | Resume/progress and My List | `VALIDATION_BACKLOG-through-2026-11-06.md` | `RESUME-*`, `MYLIST-*`, `FAVORITES-001` |
 | Source management, URL entry, M3U/Tilvids | `VALIDATION_BACKLOG-through-2026-11-06.md` | `SOURCE-*`, `URL-ENTRY-002`, `M3U-CATALOG-001`, `TILVIDS-001` |
 | Device gates (emulator rounds) | `VALIDATION_BACKLOG-through-2026-11-06.md` | `DEVICE GATE — QA-0` prefix, e.g. `DEVICE GATE — QA-015` |
+| Removed `FilmHub_Codex_Blueprint.md` (historical design intro; user-requested deletion) | 2026-11-10 | git history only (before `76afb52`) | content recoverable from the previous commit |
 
 Note: some topics appear in both archives. `CURRENT_STATE-through-2026-11-06.md` holds the operational
 summaries (including the full TMDB integration and credential-preparation entries), while
