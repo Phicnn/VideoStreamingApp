@@ -54,7 +54,7 @@
             <Button android:id="@+id/catalogNavSeries" style="@style/CatalogCardButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="@string/catalog_nav_series" android:background="@drawable/catalog_navigation_background" android:textColor="@color/app_text_primary" />
         </LinearLayout>
         <LinearLayout android:id="@+id/catalogGenreHeader" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="12dp" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/catalog_choose_genre" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/catalogGenreLabel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/catalog_choose_genre" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
         </LinearLayout>
         <LinearLayout android:id="@+id/catalogGenreRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
         <HorizontalScrollView android:id="@+id/catalogGenreScroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:scrollbars="none" android:visibility="gone">
@@ -63,7 +63,7 @@
             <Button android:id="@+id/catalogGenreOverflow" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginStart="8dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:minWidth="48dp" android:minHeight="48dp" android:text="@string/catalog_genres_open" android:textSize="14sp" android:textAllCaps="false" android:textColor="@color/catalog_genre_overflow_text" android:background="@drawable/catalog_genre_overflow" android:visibility="gone" />
         </LinearLayout>
         <LinearLayout android:id="@+id/catalogContentsHeader" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="12dp" android:layout_marginBottom="16dp" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/catalog_contents" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/catalogContentsLabel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/catalog_contents" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
             <TextView android:id="@+id/catalogFilterSummary" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/app_text_secondary" />
         </LinearLayout>
         <LinearLayout android:id="@+id/catalogLoading" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="8dp" android:visibility="gone">

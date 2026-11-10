@@ -874,6 +874,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         val rail = binding.catalogRail
+        // Down from a genre chip always enters the grid, on every section that shows the genre row.
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
+            activeSection != CatalogSection.HOME && genreControls.focusKey() != null
+        ) {
+            if (focusVisibleGridCard()) return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && rail != null) {
             val direction = when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
@@ -1234,7 +1240,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
             val label = if (selected == OTHER_GENRE) getString(R.string.catalog_genre_other) else TmdbGenres.label(selected)
             if (label != null) choices += CatalogGenreControls.Choice(selected, label)
         }
-        genreControls.render(choices, genreFilterId, !home, compact = posterSection, pinned = activeSection == CatalogSection.DISCOVER)
+        genreControls.render(choices, genreFilterId, !home, compact = posterSection,
+            pinned = activeSection == CatalogSection.DISCOVER ||
+                (television && !home && resources.configuration.screenHeightDp <= 600))
     }
 
     private fun applyGenre(id: Int?) {
@@ -1250,11 +1258,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
         renderSection(preserveGridPosition = false)
     }
 
-    private fun focusVisibleGridCard() {
-        if (sectionRows.isEmpty()) return
+    /** Moves focus into the grid; false lets a chip Down fall through to the normal focus search. */
+    private fun focusVisibleGridCard(): Boolean {
+        if (sectionRows.isEmpty()) return false
         val position = grid.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }
             ?: grid.findFirstVisibleItemPosition().coerceAtLeast(0)
-        grid.findViewByPosition(position)?.requestFocus()
+        if (grid.findViewByPosition(position)?.requestFocus() == true) return true
+        // Right after a filter change the card may not be laid out yet; the list itself is a safe stop.
+        return content.catalogGrid.requestFocus()
     }
     private fun renderSection(preserveGridPosition: Boolean = false, resolveGenres: Boolean = true) {
         val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
@@ -1277,7 +1288,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             bottomMargin = ((if (compactDiscover) 4 else if (tvPosters || discover) 12 else 0) * resources.displayMetrics.density).toInt()
         }
         content.catalogGenreScroll.layoutParams = (content.catalogGenreScroll.layoutParams as LinearLayout.LayoutParams).apply {
-            bottomMargin = ((if (discover) 0 else if (posterSection) 20 else 8) * resources.displayMetrics.density).toInt()
+            bottomMargin = ((if (discover || (television && posterSection && resources.configuration.screenHeightDp <= 600)) 0
+                else if (posterSection) 20 else 8) * resources.displayMetrics.density).toInt()
         }
         renderDiscoverChrome(discover)
         // Source-by-source shelves are gone from Home; the Keşfet grid is the single browse surface.
@@ -1362,13 +1374,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun renderDiscoverChrome(discover: Boolean) {
-        val compact = compactDiscover
+        val compact = compactDiscover ||
+            (television && activeSection != CatalogSection.HOME && resources.configuration.screenHeightDp <= 600)
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         content.root.setPadding(content.root.paddingLeft, dp(if (compact) 4 else 8), content.root.paddingRight, dp(if (compact) 4 else 8))
         content.catalogBrandHeader.layoutParams = content.catalogBrandHeader.layoutParams.apply { height = dp(if (compact) 28 else 48) }
-        content.catalogGenreHeader.visibility = if (discover) View.VISIBLE else View.GONE
-        content.catalogContentsHeader.visibility = if (discover) View.VISIBLE else View.GONE
-        content.catalogNotice.textSize = if (compact) 10f else 12f
+        // Keşfet and the Filmler/Diziler pages share the same genre hierarchy.
+        val genreChrome = activeSection != CatalogSection.HOME
+        content.catalogGenreHeader.visibility = if (genreChrome) View.VISIBLE else View.GONE
+        content.catalogContentsHeader.visibility = if (genreChrome) View.VISIBLE else View.GONE
+        content.catalogGenreLabel.textSize = if (compact) 12f else 14f
+        content.catalogContentsLabel.textSize = if (compact) 14f else 16f
         content.catalogGenreHeader.layoutParams = (content.catalogGenreHeader.layoutParams as LinearLayout.LayoutParams).apply {
             height = dp(if (compact) 24 else 48)
             topMargin = dp(if (compact) 4 else 12)

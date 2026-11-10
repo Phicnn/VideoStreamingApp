@@ -79,6 +79,7 @@ class CatalogGenresTest {
         assertEquals(3, grid(a).adapter!!.itemCount)
         assertEquals(0, (grid(a).layoutManager as GridLayoutManager).findFirstVisibleItemPosition())
         key(a, KeyEvent.KEYCODE_DPAD_DOWN); layout(a)
+        val df = a.window.decorView.findFocus()
         assertTrue(grid(a).hasFocus())
         assertTrue(grid(a).findFocus()!!.getGlobalVisibleRect(Rect()))
         key(a, KeyEvent.KEYCODE_DPAD_UP); layout(a)
@@ -258,8 +259,10 @@ internal fun assertGenreOverflowContrast(button: Button, focused: Boolean) {
     assertEquals(focused, button.hasFocus())
     assertNull(button.backgroundTintList)
     (button as? androidx.core.view.TintableBackgroundView)?.let { assertNull(it.supportBackgroundTintList) }
-    assertEquals(Color.parseColor(if (focused) "#F8F8FC" else "#282B33"),
-        (button.background.current as GradientDrawable).color!!.defaultColor)
+    val focusDrawable = button.background.current
+    val fill = if (focusDrawable is android.graphics.drawable.LayerDrawable) focusDrawable.getDrawable(1) as GradientDrawable
+    else focusDrawable as GradientDrawable
+    assertEquals(Color.parseColor(if (focused) "#F8F8FC" else "#282B33"), fill.color!!.defaultColor)
     assertEquals(Color.parseColor(if (focused) "#11131A" else "#FFFFFF"), button.currentTextColor)
 }
 

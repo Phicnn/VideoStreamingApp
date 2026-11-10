@@ -23,7 +23,7 @@ internal class CatalogGenreControls(
     private val chips: LinearLayout,
     private val overflow: Button,
     private val selected: (Int?) -> Unit,
-    private val down: () -> Unit,
+    private val down: () -> Boolean,
 ) {
     data class Choice(val id: Int?, val label: String) {
         val key: String get() = PREFIX + (id?.toString() ?: "all")
@@ -49,7 +49,7 @@ internal class CatalogGenreControls(
         overflow.setPadding(overflow.paddingLeft, 0, overflow.paddingRight, 0)
         overflow.setOnClickListener { show() }
         overflow.setOnKeyListener { _, code, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_DOWN) { down(); true } else false
+            if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_DOWN) down() else false
         }
         scroll.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (pinnedOverflow && right - left != oldRight - oldLeft) renderRow()
@@ -94,17 +94,23 @@ internal class CatalogGenreControls(
         val paint = android.graphics.Paint().apply { textSize = 14 * activity.resources.displayMetrics.scaledDensity }
         fun width(choice: Choice) = paint.measureText(choice.label).toInt() + dp(46)
         val budget = scroll.width.takeIf { it > 0 } ?: dp(90)
-        val active = choices.firstOrNull { it.id == selectedId } ?: choices.first()
-        val all = choices.first()
         val result = mutableListOf<Choice>()
         var used = 0
-        fun add(choice: Choice) {
-            if (choice !in result && used + width(choice) <= budget) { result += choice; used += width(choice) }
+        // Keep the catalogue order; only the active chip gets space reserved so a late selection stays
+        // visible without jumping to the front of the row.
+        val active = choices.firstOrNull { it.id != null && it.id == selectedId }
+        var reserved = active?.let { width(it) } ?: 0
+        for (choice in choices) {
+            if (result.size >= 6 && choice !== active) continue
+            val width = width(choice)
+            val reserve = if (active != null && result.none { it == active }) reserved else 0
+            if (choice !== active && used + width + reserve > budget) continue
+            result += choice
+            used += width
+            if (choice === active) reserved = 0
         }
-        if (active == all || width(active) + width(all) <= budget) add(all)
-        add(active)
-        choices.firstOrNull { it.key == focused }?.let { add(it) }
-        choices.forEach { if (result.size < 5) add(it) }
+        active?.let { if (it !in result) result += it }
+        choices.firstOrNull { it.key == focused }?.let { if (it !in result && used + width(it) <= budget) result += it }
         return result
     }
 
@@ -143,7 +149,7 @@ internal class CatalogGenreControls(
                 }
                 setOnKeyListener { _, code, event ->
                     if (!drawer && event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                        down(); true
+                        down()
                     } else false
                 }
             }
@@ -156,7 +162,12 @@ internal class CatalogGenreControls(
             }
             button.isSelected = choice != null && choice.id == selectedId
             button.layoutParams = button.layoutParams.apply { height = dp(if (drawer) 48 else rowHeight) }
-            button.textSize = if (!drawer && pinnedOverflow) 14f else 16f
+                button.textSize = when {
+                    drawer -> 16f
+                    pinnedOverflow && activity.resources.configuration.screenHeightDp <= 600 -> 13f
+                    pinnedOverflow -> 14f
+                    else -> 16f
+                }
             button.text = if (choice == null) activity.getString(R.string.catalog_genres_open)
                 else choice.label + if (drawer && button.isSelected) "  ✓" else ""
             button.contentDescription = choice?.label ?: activity.getString(R.string.catalog_genres)
