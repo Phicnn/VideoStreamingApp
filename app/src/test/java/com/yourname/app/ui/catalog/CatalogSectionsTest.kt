@@ -227,6 +227,24 @@ class CatalogSectionsTest {
         assertEquals(View.VISIBLE, home.get().findViewById<View>(R.id.catalogEmpty).visibility)
         home.pause().stop().destroy()
     }
+    @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
+    fun myListOpensInsideTheCatalogueAndKeepsTheRail() {
+        val home = Robolectric.buildActivity(SectionFixture::class.java).setup().visible()
+        val activity = home.get()
+        layout(activity)
+        activity.findViewById<View>(R.id.catalogNavMyList).performClick(); layout(activity)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogDiscover).visibility)
+        assertTrue(activity.findViewById<View>(R.id.catalogRail).isShown)
+        assertTrue(activity.findViewById<View>(R.id.catalogNavMyList).isSelected)
+        assertTrue(activity.findViewById<View>(R.id.catalogMyList).findViewById<View>(R.id.catalogMyListHeading).isShown)
+        activity.onBackPressedDispatcher.onBackPressed(); layout(activity)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogHomeScroll).visibility)
+        home.pause().stop().destroy()
+    }
+
 }
 
 open class SectionFixture : CatalogHomeActivity() {

@@ -246,10 +246,13 @@ class CatalogShowcaseTest {
         home.pause().stop().restart().start().resume().visible(); layout(activity)
         assertEquals("favorite1", activity.window.decorView.findFocus()?.tag)
         activity.findViewById<View>(R.id.catalogFavoritesAll).apply { requestFocus(); performClick(); performClick() }
-        assertEquals(ArchiveMyListActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        // Listem now opens inside the catalogue instead of a separate activity.
         assertNull(shadowOf(activity).nextStartedActivity)
-        home.pause().stop().restart().start().resume().visible(); layout(activity)
-        assertTrue(activity.findViewById<View>(R.id.catalogFavoritesAll).hasFocus())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogDiscover).visibility)
+        activity.onBackPressedDispatcher.onBackPressed(); layout(activity)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogHomeScroll).visibility)
         home.pause().stop().destroy()
     }
     @Test fun searchIconOpensRealSourceSearchOnceAndReturnsFocus() {

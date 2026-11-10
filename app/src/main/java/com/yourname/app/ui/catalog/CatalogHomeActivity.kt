@@ -111,6 +111,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var hideIndex = 0
     private var continueError = false
     private var myListLaunchInProgress = false
+    private var myListOpen = false
+    private var embeddedMyListItems: List<com.yourname.app.data.archive.ArchiveEntry> = emptyList()
+    private var embeddedMyListLoaded = false
+    private var embeddedMyListJob: Job? = null
+    private var embeddedDetailsLaunch = false
     private var discoverSection = CatalogSection.DISCOVER
     private var searchLaunchInProgress = false
     private var settingsLaunchInProgress = false
@@ -224,8 +229,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogNavSeries.setOnClickListener { selectKind(CatalogSection.SERIES) }
         binding.catalogNavDiscover.setOnClickListener { navigateTo(CatalogSection.DISCOVER, binding.catalogNavDiscover.hasFocus()) }
         content.catalogFilterAll.setOnClickListener { selectKind(CatalogSection.DISCOVER) }
-        binding.catalogNavMyList.setOnClickListener { openMyList(MY_LIST_FOCUS) }
-        content.catalogFavoritesAll.setOnClickListener { openMyList(FAVORITES_ALL_FOCUS) }
+        binding.catalogNavMyList.setOnClickListener { openMyListSection() }
+        content.catalogFavoritesAll.setOnClickListener { openMyListSection() }
         content.catalogDiscoverAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER) }
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
         binding.catalogNavSources.setOnClickListener { showSourceManagement(SOURCES_NAV_FOCUS) }
@@ -285,7 +290,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 }
             }, savedInstanceState, createCatalogIndexStore(), createPlayabilityCoordinator())
         categoryBack = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() { navigateTo(CatalogSection.HOME) }
+            override fun handleOnBackPressed() {
+                // navigateTo sees the open list, so it also re-renders Home instead of early-returning.
+                navigateTo(CatalogSection.HOME)
+                if (binding.catalogRail != null) binding.catalogNavMyList.requestFocus()
+            }
         }
         onBackPressedDispatcher.addCallback(this, categoryBack)
         renderSection()
@@ -306,6 +315,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (demoLaunchInProgress) homeFocusPending = activeSection == CatalogSection.HOME
         demoLaunchInProgress = false
         myListLaunchInProgress = false
+        embeddedDetailsLaunch = false
         binding.catalogNavMyList.isEnabled = true
         archiveLaunchInProgress = false
         content.catalogArchive.isEnabled = true
@@ -414,6 +424,65 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
 
+    /** Listem opens inside the catalogue, so the TV rail never disappears while browsing it. */
+    private fun openMyListSection() {
+        captureSectionState()
+        myListOpen = true
+        content.catalogHomeScroll.visibility = View.GONE
+        content.catalogDiscover.visibility = View.GONE
+        content.catalogMyList.visibility = View.VISIBLE
+        navigation.forEach { (_, button) -> button.isSelected = false }
+        binding.catalogNavMyList.isSelected = true
+        content.catalogGenreHeader.visibility = View.GONE
+        content.catalogContentsHeader.visibility = View.GONE
+        categoryBack.isEnabled = true
+        loadEmbeddedMyList()
+    }
+
+    private fun loadEmbeddedMyList() {
+        if (embeddedMyListLoaded) { showEmbeddedMyList(); return }
+        content.catalogMyListProgress.visibility = View.VISIBLE
+        content.catalogMyListEmpty.visibility = View.GONE
+        embeddedMyListJob?.cancel()
+        embeddedMyListJob = lifecycleScope.launch {
+            val items = runCatching { loadHomeFavorites() }.getOrDefault(emptyList())
+            if (!myListOpen) return@launch
+            embeddedMyListItems = items
+            embeddedMyListLoaded = true
+            content.catalogMyListProgress.visibility = View.GONE
+            showEmbeddedMyList()
+        }
+    }
+
+    /** My List covers keep the same TMDB-first order as the rest of the catalogue. */
+    private suspend fun loadEmbeddedMyListThumbnail(identifier: String): android.graphics.Bitmap? {
+        val entry = embeddedMyListItems.firstOrNull { it.identifier == identifier }
+        val tmdb = entry?.let { posterEnricher.poster(it.title, it.date) }
+        if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
+        return thumbnailLoader.load(identifier)
+    }
+
+    private fun showEmbeddedMyList() {
+        val items = embeddedMyListItems
+        content.catalogMyListEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        val grid = content.catalogMyListGrid
+        grid.layoutManager = GridLayoutManager(this, if (television) 4 else resources.getInteger(R.integer.catalog_columns))
+        grid.isSaveEnabled = false
+        grid.adapter = ArchiveMyListAdapter(items, lifecycleScope, { loadEmbeddedMyListThumbnail(it) }, {}, horizontal = false,
+            homePoster = if (television) HomePosterCard(196) else null) { item ->
+            if (!embeddedDetailsLaunch && myListOpen) {
+                embeddedDetailsLaunch = true
+                startActivity(ArchiveDetailsActivity.intent(this, item.identifier))
+            }
+        }
+        (grid.adapter as? ArchiveMyListAdapter)?.setImagesEnabled(true)
+        grid.post {
+            if (myListOpen && grid.findFocus() == null) {
+                (grid.findViewHolderForAdapterPosition(0)?.itemView ?: grid).requestFocus()
+            }
+        }
+    }
+
     private fun openMyList(target: String) {
         if (myListLaunchInProgress) return
         captureSectionState()
@@ -459,7 +528,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun scheduleGlow(focused: View?) {
         val glow = glowFront ?: return
-        // Sections (Keşfet/Filmler/Diziler) use the same wash, sampled from their grid card.
+        // Sections (KeÅŸfet/Filmler/Diziler) use the same wash, sampled from their grid card.
         val rail = binding.catalogRail
         if (focused != null && rail != null && isInsideRail(rail, focused)) return   // keep the last glow
         glowPending?.let { glowHandler?.removeCallbacks(it) }
@@ -785,7 +854,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 if (genreControls.focus(key)) return true
             }
         }
-        // Inside "İzlemeye devam et", Left moves card-to-card: landing on the remove X first feels wrong.
+        // Inside "Ä°zlemeye devam et", Left moves card-to-card: landing on the remove X first feels wrong.
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
             activeSection == CatalogSection.HOME
         ) {
@@ -1123,15 +1192,27 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(SourceManagementActivity.intent(this))
     }
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
+        val closingMyList = myListOpen
+        if (myListOpen) {
+            myListOpen = false
+            content.catalogMyList.visibility = View.GONE
+        }
         pendingDiscoverSelection = false
         if (section != activeSection) { genreJob?.cancel(); genreControls.dismiss(restoreFocus = false) }
         // Focusing navigation, or activating the current destination, must not reset its grid.
-        if (section == activeSection) return
+        if (section == activeSection) {
+            if (closingMyList) renderSection()
+            return
+        }
         captureSectionState()
         activeSection = section
         if (section != CatalogSection.HOME) discoverSection = section
         if (keepNavigationFocus) sectionStates.getValue(section).focusTarget = NAV_FOCUS + section.key
         renderSection()
+        if (keepNavigationFocus || (section == CatalogSection.SERIES && sectionRows.isEmpty())) {
+            setRailExpanded(true)
+            navigation[section]?.requestFocus()
+        }
     }
 
     private fun openSettings() {
@@ -1195,7 +1276,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }, remaining + 250)
     }
-    /** TMDB genres of the loaded rows become chips above the grid; unknown rows stay in "Tümü". */
+    /** TMDB genres of the loaded rows become chips above the grid; unknown rows stay in "TÃ¼mÃ¼". */
     /** Fills in genres for the rows the first TMDB batch did not cover, then refreshes the chips. */
     private fun resolveRemainingGenres(allRows: List<VerifiedCatalogue.Row>, home: Boolean) {
         genreJob?.cancel()
@@ -1280,6 +1361,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val discover = section == CatalogSection.DISCOVER
         val tvPosters = television && posterSection && !discover
         content.catalogBrandHeader.visibility = if (tvPosters) View.GONE else View.VISIBLE
+        content.catalogBrand.visibility = if (home) View.GONE else View.VISIBLE
         content.catalogNotice.visibility = if (tvPosters) View.GONE else View.VISIBLE
         content.catalogSectionFilters.visibility = if (tvPosters) View.GONE else View.VISIBLE
         content.catalogHeading.textSize = if (compactDiscover) 18f else if (tvPosters) 32f else if (discover && television) 28f else 20f
@@ -1292,12 +1374,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 else if (posterSection) 20 else 8) * resources.displayMetrics.density).toInt()
         }
         renderDiscoverChrome(discover)
-        // Source-by-source shelves are gone from Home; the Keşfet grid is the single browse surface.
+        // Source-by-source shelves are gone from Home; the KeÅŸfet grid is the single browse surface.
         if (::sourceShelves.isInitialized) sourceShelves.setVisible(false)
         content.catalogSourceShelves.visibility = View.GONE
         renderDiscoverRow()
-        content.catalogHomeScroll.visibility = if (home) View.VISIBLE else View.GONE
-        content.catalogDiscover.visibility = if (home) View.GONE else View.VISIBLE
+        content.catalogHomeScroll.visibility = if (home && !myListOpen) View.VISIBLE else View.GONE
+        content.catalogDiscover.visibility = if (home || myListOpen) View.GONE else View.VISIBLE
+        content.catalogMyList.visibility = if (myListOpen) View.VISIBLE else View.GONE
         continueFocusPending = section == CatalogSection.HOME && state.focusTarget.startsWith(CONTINUE_FOCUS)
         content.catalogContinueSection.visibility = if (section == CatalogSection.HOME && continueItems.isNotEmpty()) View.VISIBLE else View.GONE
         content.catalogContinueRetry.visibility = if (section == CatalogSection.HOME && continueError) View.VISIBLE else View.GONE
@@ -1317,13 +1400,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (rows.isNotEmpty()) state.selectedId = rows[selectedPosition].token
         else if (!pendingDiscoverSelection) state.selectedId = null
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
+        binding.catalogNavMyList.isSelected = myListOpen
         binding.catalogNavDiscover.isSelected = if (binding.catalogRailMovies != null) section == CatalogSection.DISCOVER else !home
         content.catalogFilterAll.isSelected = discover && state.kind == null
         content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES || discover && state.kind == ContentKind.MOVIE
         content.catalogNavSeries.isSelected = section == CatalogSection.SERIES || discover && state.kind == ContentKind.SERIES
         content.catalogHeading.setText(section.titleResource())
         content.catalogEmpty.setText(sectionEmptyText(section, rows))
-        categoryBack.isEnabled = section != CatalogSection.HOME
+        categoryBack.isEnabled = section != CatalogSection.HOME || myListOpen
         content.catalogGrid.adapter = M3uCatalogAdapter(
             rows.map { M3uCatalogItem(it.item.title, it.item.playbackUrl.orEmpty(), it.item.poster) },
             lifecycleScope,
@@ -1379,7 +1463,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         content.root.setPadding(content.root.paddingLeft, dp(if (compact) 4 else 8), content.root.paddingRight, dp(if (compact) 4 else 8))
         content.catalogBrandHeader.layoutParams = content.catalogBrandHeader.layoutParams.apply { height = dp(if (compact) 28 else 48) }
-        // Keşfet and the Filmler/Diziler pages share the same genre hierarchy.
+        // KeÅŸfet and the Filmler/Diziler pages share the same genre hierarchy.
         val genreChrome = activeSection != CatalogSection.HOME
         content.catalogGenreHeader.visibility = if (genreChrome) View.VISIBLE else View.GONE
         content.catalogContentsHeader.visibility = if (genreChrome) View.VISIBLE else View.GONE

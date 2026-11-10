@@ -4,7 +4,7 @@ Updated: 2026-11-10. Read this compact record first; history is in `docs/archive
 
 ## Checkpoint and latest task
 
-- HEAD **`5eec2ec`**; the Keşfet reference redesign, the repaired suites and the earlier
+- HEAD **`e822969`**; the Keşfet reference redesign, the repaired suites and the earlier
   source/poster/genre/window work are all committed.
 - Latest task completed: Keşfet redesigned to the user's reference, with in-page type/genre filters,
   clear/search/summary and responsive posters. Previous genre UI/test cleanup and all edits preserved.
