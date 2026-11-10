@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaynaklar screen palette: the mockup's #09090B / #19191E / #E50914 identity. -->
+<resources>
+    <color name="source_management_background">#09090B</color>
+    <color name="source_management_surface">#19191E</color>
+    <color name="source_management_surface_high">#222229</color>
+    <color name="source_management_line">#34343E</color>
+    <color name="source_management_text_primary">#FFFFFF</color>
+    <color name="source_management_text_secondary">#A1A1AA</color>
+    <color name="source_management_text_tertiary">#868793</color>
+    <color name="source_management_footer_text">#71717A</color>
+    <color name="source_management_accent">#E50914</color>
+    <color name="source_management_accent_soft">#2A1519</color>
+    <color name="source_management_enabled">#67D5A0</color>
+    <color name="source_management_warning">#F6C46F</color>
+    <color name="source_management_badge_m3u">#2E1519</color>
+    <color name="source_management_badge_m3u_text">#FC3E54</color>
+    <color name="source_management_badge_hls">#16233A</color>
+    <color name="source_management_badge_hls_text">#7FB4FF</color>
+    <color name="source_management_badge_archive">#251B38</color>
+    <color name="source_management_badge_archive_text">#C4A7FF</color>
+    <color name="source_management_badge_tilvids">#1E2B28</color>
+    <color name="source_management_badge_tilvids_text">#67D5A0</color>
+</resources>

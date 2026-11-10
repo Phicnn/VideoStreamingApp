@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone/tablet baseline; values-television scales these up for 1080p TV. -->
+<resources>
+    <dimen name="source_screen_padding_horizontal">20dp</dimen>
+    <dimen name="source_screen_padding_vertical">16dp</dimen>
+    <dimen name="source_top_gap">20dp</dimen>
+    <dimen name="source_header_gap">14dp</dimen>
+    <dimen name="source_list_gap">12dp</dimen>
+    <dimen name="source_title_size">28sp</dimen>
+    <dimen name="source_subtitle_size">14sp</dimen>
+    <dimen name="source_brand_size">16sp</dimen>
+    <dimen name="source_caption_size">10sp</dimen>
+    <dimen name="source_body_size">14sp</dimen>
+    <dimen name="source_small_size">12sp</dimen>
+    <dimen name="source_footer_size">10sp</dimen>
+    <dimen name="source_button_height">48dp</dimen>
+    <dimen name="source_button_text_size">14sp</dimen>
+    <dimen name="source_button_padding">16dp</dimen>
+    <dimen name="source_chip_height">44dp</dimen>
+    <dimen name="source_chip_padding">14dp</dimen>
+    <dimen name="source_chip_text_size">13sp</dimen>
+    <dimen name="source_card_padding">12dp</dimen>
+    <dimen name="source_card_min_height">96dp</dimen>
+    <dimen name="source_card_gap">8dp</dimen>
+    <dimen name="source_card_radius">14dp</dimen>
+    <dimen name="source_badge_size">44dp</dimen>
+    <dimen name="source_badge_text_size">13sp</dimen>
+    <dimen name="source_card_title_size">16sp</dimen>
+    <dimen name="source_action_height">44dp</dimen>
+    <dimen name="source_action_min_width">104dp</dimen>
+    <dimen name="source_more_size">44dp</dimen>
+    <dimen name="source_menu_width">300dp</dimen>
+    <dimen name="source_menu_gap">4dp</dimen>
+    <dimen name="source_menu_row_height">48dp</dimen>
+    <dimen name="source_menu_text_size">15sp</dimen>
+    <dimen name="source_details_width">380dp</dimen>
+    <dimen name="source_details_padding">20dp</dimen>
+    <dimen name="source_dialog_width">560dp</dimen>
+    <dimen name="source_dialog_padding">20dp</dimen>
+    <dimen name="source_dialog_title_size">24sp</dimen>
+    <dimen name="source_dialog_body_size">14sp</dimen>
+    <dimen name="source_field_height">52dp</dimen>
+    <dimen name="source_field_text_size">15sp</dimen>
+</resources>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Short TV screens (720p at TV density): keeps the 1080p design language but fits three cards. -->
+<resources>
+    <dimen name="source_screen_padding_horizontal">24dp</dimen>
+    <dimen name="source_screen_padding_vertical">14dp</dimen>
+    <dimen name="source_top_gap">8dp</dimen>
+    <dimen name="source_header_gap">6dp</dimen>
+    <dimen name="source_list_gap">2dp</dimen>
+    <dimen name="source_title_size">30sp</dimen>
+    <dimen name="source_subtitle_size">15sp</dimen>
+    <dimen name="source_brand_size">18sp</dimen>
+    <dimen name="source_caption_size">11sp</dimen>
+    <dimen name="source_body_size">14sp</dimen>
+    <dimen name="source_small_size">12sp</dimen>
+    <dimen name="source_footer_size">11sp</dimen>
+    <dimen name="source_button_height">48dp</dimen>
+    <dimen name="source_button_text_size">15sp</dimen>
+    <dimen name="source_button_padding">18dp</dimen>
+    <dimen name="source_chip_height">40dp</dimen>
+    <dimen name="source_chip_padding">16dp</dimen>
+    <dimen name="source_chip_text_size">14sp</dimen>
+    <dimen name="source_card_padding">14dp</dimen>
+    <dimen name="source_card_min_height">76dp</dimen>
+    <dimen name="source_card_gap">4dp</dimen>
+    <dimen name="source_card_radius">14dp</dimen>
+    <dimen name="source_badge_size">48dp</dimen>
+    <dimen name="source_badge_text_size">15sp</dimen>
+    <dimen name="source_card_title_size">18sp</dimen>
+    <dimen name="source_action_height">48dp</dimen>
+    <dimen name="source_action_min_width">120dp</dimen>
+    <dimen name="source_more_size">48dp</dimen>
+    <dimen name="source_menu_width">340dp</dimen>
+    <dimen name="source_menu_gap">4dp</dimen>
+    <dimen name="source_menu_row_height">48dp</dimen>
+    <dimen name="source_menu_text_size">15sp</dimen>
+    <dimen name="source_details_width">440dp</dimen>
+    <dimen name="source_details_padding">20dp</dimen>
+    <dimen name="source_dialog_width">600dp</dimen>
+    <dimen name="source_dialog_padding">18dp</dimen>
+    <dimen name="source_dialog_title_size">22sp</dimen>
+    <dimen name="source_dialog_body_size">14sp</dimen>
+    <dimen name="source_field_height">48dp</dimen>
+    <dimen name="source_field_text_size">15sp</dimen>
+</resources>

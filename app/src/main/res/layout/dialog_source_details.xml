@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right-side details panel (mockup 04). Width/gravity are applied on the Dialog window. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/source_dialog_background"
+    android:orientation="vertical"
+    android:padding="@dimen/source_details_padding">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/sourceDetailsClose"
+            android:layout_width="@dimen/source_more_size"
+            android:layout_height="@dimen/source_more_size"
+            android:background="@drawable/source_ghost_background"
+            android:contentDescription="@string/source_management_details_close"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/source_close"
+            android:tint="#FFFFFF" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="false"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/sourceDetailsTag"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:letterSpacing="0.16"
+                android:text="@string/source_management_details_tag"
+                android:textColor="@color/source_management_accent"
+                android:textSize="@dimen/source_small_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/sourceDetailsTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityHeading="true"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_dialog_title_size"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/sourceDetailsDescription"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_dialog_body_size" />
+
+            <TextView
+                android:id="@+id/sourceDetailsState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/source_badge_tilvids"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp"
+                android:textColor="@color/source_management_enabled"
+                android:textSize="@dimen/source_small_size" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:background="@color/source_management_line" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_type"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsTypeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:gravity="end"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_address"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsAddressValue"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="2"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_count"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsCountValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:gravity="end"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_analysis"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsAnalysisValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:gravity="end"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_playback"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsPlaybackValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:gravity="end"
+                    android:text="@string/source_management_playback_unverified"
+                    android:textColor="@color/source_management_warning"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/sourceDetailsErrorRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_error"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsErrorValue"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:textColor="@color/source_management_warning"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@color/source_management_line" />
+
+            <TextView
+                android:id="@+id/sourceDetailsNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/source_management_details_note"
+                android:textColor="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_dialog_body_size" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/sourceDetailsOpen"
+            style="@style/CatalogCardButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/archive_apply_background"
+            android:drawableStart="@drawable/source_eye"
+            android:drawablePadding="8dp"
+            android:minHeight="@dimen/source_button_height"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="@string/source_management_open"
+            android:textAllCaps="false"
+            android:textColor="@color/source_management_text_primary"
+            android:textSize="@dimen/source_button_text_size"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/sourceDetailsRefresh"
+            style="@style/CatalogCardButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/source_ghost_background"
+            android:drawableStart="@drawable/source_refresh"
+            android:drawablePadding="8dp"
+            android:minHeight="@dimen/source_button_height"
+            android:minWidth="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="@string/source_management_menu_reanalyze"
+            android:textAllCaps="false"
+            android:textColor="@color/source_management_text_primary"
+            android:textSize="@dimen/source_button_text_size" />
+    </LinearLayout>
+</LinearLayout>

@@ -5,10 +5,20 @@ Updated: 2026-11-10. Read this compact record first; history is in `docs/archive
 ## Checkpoint and latest task
 
 - HEAD **`e822969`**; the Keşfet reference redesign, the repaired suites and the earlier
-  source/poster/genre/window work are all committed.
-- Latest task completed: Keşfet redesigned to the user's reference, with in-page type/genre filters,
+  source/poster/genre/window work are all committed. **Uncommitted:** the Kaynaklar redesign,
+  its thin footer + compact short-TV scale, and the TV focus round.
+- Latest task: Kaynaklar TV focus round (visual design unchanged).
+  - Vertical D-pad input is owned by the screen: Down from any header control enters the first card,
+    cards move with Up/Down (auto-scrolling), and Right/Left reach `İçeriği Gör` and the `⋯` menu.
+  - Menu/add/details dialogs keep focus, Back closes them, and focus is restored to the originating
+    control (touch-mode opens fall back to `+ Kaynak Ekle`).
+  - Back button now uses the Material icon (`app:icon`, arrow visible); focus frames stay white/red.
+  - Emulator: Down → card 1; two Downs → card 3 (scrolled); menu Back → `⋯`; add/detail Back → origin.
+  - Deletion focus fallback is covered by Robolectric only (no destructive device deletion test).
+  - Caveat: this emulator delivers only ACTION_UP, so movement runs on key-up and vertical ACTION_DOWN
+    is consumed to suppress the default focus search.
+- Previous task: Keşfet redesigned to the user's reference, with in-page type/genre filters,
   clear/search/summary and responsive posters. Previous genre UI/test cleanup and all edits preserved.
-  - The Keşfet redesign and the focus-test correction are committed together; no reset or push.
   Superseded checkpoint/report detail is preserved in the dated pre-change snapshots.
 
 ## Active restrictions

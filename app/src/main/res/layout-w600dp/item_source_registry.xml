@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wide source card (tablet / TV): labelled actions and the reference's horizontal layout. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sourceCard"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/source_card_gap"
+    android:background="@drawable/source_card_background"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/source_card_min_height"
+    android:orientation="horizontal"
+    android:padding="@dimen/source_card_padding">
+
+    <TextView
+        android:id="@+id/sourceBadge"
+        android:layout_width="@dimen/source_badge_size"
+        android:layout_height="@dimen/source_badge_size"
+        android:background="@drawable/source_badge_m3u"
+        android:gravity="center"
+        android:textColor="@color/source_management_badge_m3u_text"
+        android:textSize="@dimen/source_badge_text_size"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/sourceTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/source_management_text_primary"
+            android:textSize="@dimen/source_card_title_size"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/sourceHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/source_management_text_secondary"
+            android:textSize="@dimen/source_body_size" />
+
+        <TextView
+            android:id="@+id/sourceStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:maxLines="1"
+            android:textColor="@color/source_management_text_secondary"
+            android:textSize="@dimen/source_body_size" />
+
+        <TextView
+            android:id="@+id/sourceError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/source_management_warning"
+            android:textSize="@dimen/source_small_size"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/sourceOpen"
+        style="@style/CatalogCardButton"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/source_action_height"
+        android:layout_marginStart="16dp"
+        android:background="@drawable/source_action_background"
+        android:drawableStart="@drawable/source_eye"
+        android:drawablePadding="8dp"
+        android:gravity="center"
+        android:minHeight="@dimen/source_action_height"
+        android:minWidth="@dimen/source_action_min_width"
+        android:nextFocusRight="@id/sourceMore"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:text="@string/source_management_open"
+        android:textAllCaps="false"
+        android:textColor="@color/source_management_text_primary"
+        android:textSize="@dimen/source_body_size"
+        android:textStyle="bold" />
+
+    <ImageButton
+        android:id="@+id/sourceMore"
+        android:layout_width="@dimen/source_more_size"
+        android:layout_height="@dimen/source_more_size"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/source_action_background"
+        android:contentDescription="@string/source_management_more_actions"
+        android:nextFocusLeft="@id/sourceOpen"
+        android:padding="16dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/url_history_more"
+        android:tint="#FFFFFF" />
+</LinearLayout>

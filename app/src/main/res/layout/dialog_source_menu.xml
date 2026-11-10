@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overflow menu for one source (mockup 02). A Dialog keeps D-pad/Back handling uniform. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sourceMenuPanel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/source_dialog_background"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/sourceMenuTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/source_management_text_tertiary"
+        android:textSize="@dimen/source_small_size" />
+
+    <Button
+        android:id="@+id/sourceMenuReanalyze"
+        style="@style/CatalogCardButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/source_menu_row_background"
+        android:drawableStart="@drawable/source_refresh"
+        android:drawablePadding="14dp"
+        android:gravity="start|center_vertical"
+        android:minHeight="@dimen/source_menu_row_height"
+        android:minWidth="0dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/source_management_menu_reanalyze"
+        android:textAllCaps="false"
+        android:textColor="@color/source_management_text_primary"
+        android:textSize="@dimen/source_menu_text_size" />
+
+    <Button
+        android:id="@+id/sourceMenuDetails"
+        style="@style/CatalogCardButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/source_menu_gap"
+        android:background="@drawable/source_menu_row_background"
+        android:drawableStart="@drawable/source_info"
+        android:drawablePadding="14dp"
+        android:gravity="start|center_vertical"
+        android:minHeight="@dimen/source_menu_row_height"
+        android:minWidth="0dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/source_management_menu_details"
+        android:textAllCaps="false"
+        android:textColor="@color/source_management_text_primary"
+        android:textSize="@dimen/source_menu_text_size" />
+
+    <Button
+        android:id="@+id/sourceMenuToggle"
+        style="@style/CatalogCardButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/source_menu_gap"
+        android:background="@drawable/source_menu_row_background"
+        android:drawableStart="@drawable/source_power"
+        android:drawablePadding="14dp"
+        android:gravity="start|center_vertical"
+        android:minHeight="@dimen/source_menu_row_height"
+        android:minWidth="0dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/source_management_menu_disable"
+        android:textAllCaps="false"
+        android:textColor="@color/source_management_text_primary"
+        android:textSize="@dimen/source_menu_text_size" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@color/source_management_line" />
+
+    <Button
+        android:id="@+id/sourceMenuRemove"
+        style="@style/CatalogCardButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/source_menu_row_background"
+        android:drawableStart="@drawable/source_trash"
+        android:drawablePadding="14dp"
+        android:gravity="start|center_vertical"
+        android:minHeight="@dimen/source_menu_row_height"
+        android:minWidth="0dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/source_management_menu_remove"
+        android:textAllCaps="false"
+        android:textColor="@color/source_management_badge_m3u_text"
+        android:textSize="@dimen/source_menu_text_size" />
+</LinearLayout>

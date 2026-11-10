@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Card actions: dark by default, red + white 3dp frame while focused. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><solid android:color="@color/source_management_accent" /><corners android:radius="12dp" /><stroke android:width="3dp" android:color="#FFFFFF" /></shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape><solid android:color="#2C2C34" /><corners android:radius="12dp" /><stroke android:width="2dp" android:color="@color/source_management_accent" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="@color/source_management_surface_high" /><corners android:radius="12dp" /><stroke android:width="1dp" android:color="@color/source_management_line" /></shape>
+    </item>
+</selector>
