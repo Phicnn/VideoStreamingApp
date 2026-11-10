@@ -15,7 +15,10 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
     private val selected: (Int) -> Unit, private val horizontal: Boolean = false,
     /** Optional compact sizing for grid use (search results): card width and artwork height in dp. */
     private val itemWidthDp: Int? = null, private val imageHeightDp: Int? = null,
-    private val homePoster: HomePosterCard? = null) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
+    private val homePoster: HomePosterCard? = null,
+    /** Opt-in for the movie/series poster grid; other shared-card callers retain their sizing. */
+    private val posterGrid: Boolean = false,
+    private val compactPosterCaption: Boolean = false) : RecyclerView.Adapter<M3uCatalogAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
     private var items = items
     private val images = ArchiveCardImages<Holder>(scope, loadThumbnail,
@@ -57,7 +60,26 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
             holder.binding.myListTitle.textSize = 14f
         }
         homePoster?.bind(holder.binding)
+        if (posterGrid) {
+            holder.itemView.apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(4.dp(density), 4.dp(density), 4.dp(density), 4.dp(density))
+                setBackgroundResource(com.yourname.app.R.drawable.home_card_background)
+            }
+            holder.binding.myListTitle.apply {
+                textSize = 14f
+                gravity = android.view.Gravity.START
+                maxLines = 2
+                minLines = 2
+                includeFontPadding = false
+                if (compactPosterCaption) androidx.core.widget.TextViewCompat.setLineHeight(this,
+                    android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 18f, resources.displayMetrics).toInt())
+            }
+            // Native measurement uses the actual span width, including expanded TV rail layouts.
+            holder.binding.myListImage.portrait = true
+        }
     }
+    private fun Int.dp(density: Float) = (this * density).toInt()
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
         images.bind(holder, item.posterUrl)

@@ -27,5 +27,7 @@ internal data class CatalogSectionState(
     var layoutState: Parcelable? = null,
     var widthDp: Int = 0,
     var columns: Int = 0,
-    var focusTarget: String = "grid"
+    var focusTarget: String = "grid",
+    var genreId: Int? = null,
+    var kind: ContentKind? = null
 )

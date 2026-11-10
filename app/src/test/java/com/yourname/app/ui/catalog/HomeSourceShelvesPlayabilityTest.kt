@@ -13,6 +13,7 @@ import com.yourname.app.data.catalog.ContentProvider
 import com.yourname.app.data.catalog.HomeProvider
 import com.yourname.app.data.catalog.HomeSource
 import com.yourname.app.data.catalog.HomeSourceItem
+import com.yourname.app.data.catalog.HomeSources
 import com.yourname.app.data.catalog.SourceContentIdentity
 import com.yourname.app.data.playability.PlayabilityCoordinator
 import com.yourname.app.data.playability.PlayabilityEvidence
@@ -121,7 +122,8 @@ class HomeSourceShelvesPlayabilityTest {
 
     @Test fun m3uFullWindowDeadlinePublishesPartialCardsAndRequiresExplicitContinuation() {
         val source = source("one")
-        val items = (0 until 200).map { item("id$it", "Title $it") }
+        val ceiling = HomeSources.MAX_SHELF_ITEMS
+        val items = (0 until ceiling).map { item("id$it", "Title $it") }
         PlayabilityFixture.sources = listOf(source)
         PlayabilityFixture.contents = mapOf("one" to items)
         PlayabilityFixture.seedFresh(source, items[0])
@@ -131,16 +133,16 @@ class HomeSourceShelvesPlayabilityTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(9)); layout(activity)
         val summary = summaries(activity).single()
         assertEquals(VerificationMeasurement.End.DEADLINE, summary.end)
-        assertEquals(200, summary.windowSize)
+        assertEquals(ceiling, summary.windowSize)
         assertEquals(1, summary.count(VerificationMeasurement.Outcome.CACHE_VERIFIED))
         assertEquals(2, summary.count(VerificationMeasurement.Outcome.ACTIVE_DEADLINE))
-        assertEquals(197, summary.count(VerificationMeasurement.Outcome.QUEUED_DEADLINE))
+        assertEquals(ceiling - 3, summary.count(VerificationMeasurement.Outcome.QUEUED_DEADLINE))
         assertEquals(0, summary.count(VerificationMeasurement.Outcome.COMPLETED_FAILURE))
         assertEquals(1, summary.publishedCards)
         assertEquals(1, rail(activity).adapter!!.itemCount)
         assertEquals("Title 0", rail(activity).findFocus()!!.findViewById<TextView>(R.id.myListTitle).text.toString())
         assertEquals(incompleteText(activity, 1), status(activity))
-        assertFalse("the safety ceiling is not a displayed-card claim", status(activity).contains("200"))
+        assertFalse("the safety ceiling is not a displayed-card claim", status(activity).contains(ceiling.toString()))
         assertEquals(View.VISIBLE, retry(activity).visibility)
         val showAll = shelf(activity).getChildAt(4)
         assertEquals(View.VISIBLE, showAll.visibility)
@@ -448,20 +450,18 @@ class HomeSourceShelvesPlayabilityTest {
     }
 
     @Test fun exactSafetyCeilingRendersTheActualCountWithoutFullListWording() {
+        val ceiling = HomeSources.MAX_SHELF_ITEMS
         PlayabilityFixture.sources = listOf(source("one"))
-        PlayabilityFixture.contents = mapOf("one" to (0 until 200).map { item("id$it", "Title $it") })
+        PlayabilityFixture.contents = mapOf("one" to (0 until ceiling).map { item("id$it", "Title $it") })
         val controller = screen(); val activity = controller.get()
-        assertEquals(200, rail(activity).adapter!!.itemCount)
-        assertEquals(countText(activity, 200), status(activity))
+        assertEquals(ceiling, rail(activity).adapter!!.itemCount)
+        assertEquals(countText(activity, ceiling), status(activity))
         assertEquals(View.GONE, shelf(activity).getChildAt(4).visibility)
-        assertEquals(200, PlayabilityFixture.calls.size)
+        assertEquals(ceiling, PlayabilityFixture.calls.size)
         controller.pause().stop().destroy()
     }
 
-    private fun sourceShelves(activity: PlayabilityFixture): HomeSourceShelves {
-        val field = CatalogHomeActivity::class.java.getDeclaredField("sourceShelves").apply { isAccessible = true }
-        return field.get(activity) as HomeSourceShelves
-    }
+    private fun sourceShelves(activity: PlayabilityFixture) = activity.shelves
     private fun summaries(activity: PlayabilityFixture) = sourceShelves(activity).verificationSummaries()
 
     @Test fun verifyingStatusIsShownWhileProbesAreStillInFlight() {
@@ -932,17 +932,18 @@ class HomeSourceShelvesPlayabilityTest {
     }
 
     @Test fun sourceAboveSafetyCeilingRendersNoRailOffersTheFullListAndIsNotProbed() {
+        val count = HomeSources.MAX_SHELF_ITEMS + 1
         PlayabilityFixture.sources = listOf(source("one"))
-        PlayabilityFixture.contents = mapOf("one" to (0..200).map { item("id$it", "Title $it") })
+        PlayabilityFixture.contents = mapOf("one" to (0 until count).map { item("id$it", "Title $it") })
         val screen = screen(); val activity = screen.get()
 
-        // 201 items exceed the safety ceiling: no rail, no Home probes, only the full-list action.
+        // Above the safety ceiling: no rail or probes, only the full-list action.
         assertEquals(View.GONE, rail(activity).visibility)
         assertEquals(0, rail(activity).adapter!!.itemCount)
         val showAll = shelf(activity).getChildAt(4) as android.widget.Button
         assertEquals(View.VISIBLE, showAll.visibility)
         assertEquals(activity.getString(R.string.catalog_my_list_view_all), showAll.text)
-        assertEquals(activity.resources.getQuantityString(R.plurals.home_sources_total_count, 201, 201), status(activity))
+        assertEquals(activity.resources.getQuantityString(R.plurals.home_sources_total_count, count, count), status(activity))
         assertFalse("no cards are displayed in this branch", status(activity).contains("gösteriliyor"))
         assertTrue("the CTA shelf must not probe on Home", PlayabilityFixture.calls.isEmpty())
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(9)); layout(activity)
@@ -1025,7 +1026,49 @@ class HomeSourceShelvesPlayabilityTest {
 }
 
 class PlayabilityFixture : LocalCatalogHomeFixture() {
-    override fun readHomeSources(): List<HomeSource> = sources
+    // Home retired these shelves. Exercise the retained component in its own visible host while
+    // leaving the actual Home catalogue empty, so it cannot duplicate loads/probes or flushes.
+    internal lateinit var shelves: HomeSourceShelves
+        private set
+    override fun readHomeSources(): List<HomeSource> = emptyList()
+    override fun createPlayabilityCoordinator() = PlayabilityCoordinator()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val container = LinearLayout(this).apply {
+            id = R.id.catalogSourceShelves
+            orientation = LinearLayout.VERTICAL
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(android.widget.Button(context).apply { id = R.id.catalogFeatureDetails; text = "Focus anchor" })
+            addView(android.widget.Button(context).apply {
+                id = R.id.catalogNavDiscover
+                text = "Hide shelves"
+                setOnClickListener { shelves.setVisible(false) }
+            })
+            addView(container)
+        }
+        setContentView(root)
+        shelves = HomeSourceShelves(this, container, { sources }, { loadHomeSource(it) },
+            { _, _ -> null }, { error("No Tilvids resolution expected") }, {},
+            { intent, _ -> startActivity(intent) }, savedInstanceState, null, coordinator)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        shelves.resume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        shelves.save(outState)
+    }
+
+    override fun onStop() {
+        shelves.stop()
+        super.onStop()
+    }
     override suspend fun loadHomeSource(source: HomeSource): List<HomeSourceItem> {
         loads += source.key
         loadFailure?.let { throw it }
@@ -1039,7 +1082,6 @@ class PlayabilityFixture : LocalCatalogHomeFixture() {
         }
     }
     override suspend fun loadHomeSourceThumbnail(url: String, tilvids: Boolean): Bitmap? = null
-    override fun createPlayabilityCoordinator(): PlayabilityCoordinator = coordinator
 
     companion object {
         const val NOW = 10_000L

@@ -5,6 +5,8 @@ import com.yourname.app.data.catalog.HomeSourceItem
 import com.yourname.app.data.catalog.SourceContentIdentity
 import com.yourname.app.data.tmdb.TmdbLookup
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import org.junit.Assert.fail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -52,5 +54,18 @@ class PosterEnricherTest {
     @Test fun anUnknownTitleKeepsTheSourceArtwork() = runBlocking {
         val enricher = PosterEnricher(movie = { _, _ -> null }, search = { null })
         assertNull(enricher.poster("Some Obscure Film", null))
+    }
+
+    @Test fun aCancelledLookupPropagatesAndDoesNotCacheAMissingTitle() = runBlocking {
+        var attempts = 0
+        val enricher = PosterEnricher(search = {
+            attempts++
+            if (attempts == 1) throw CancellationException("fixture stopped")
+            movie(poster)
+        })
+        try { enricher.poster("Cancelled title", null); fail("Cancellation must propagate") }
+        catch (_: CancellationException) { }
+        assertEquals(poster, enricher.poster("Cancelled title", null))
+        assertEquals(2, attempts)
     }
 }

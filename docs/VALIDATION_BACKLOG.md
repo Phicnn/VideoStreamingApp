@@ -1,6 +1,6 @@
 # Open validation backlog
 
-Last updated: 2026-11-09. This file lists **only what is still open or not verified**.
+Last updated: 2026-11-10. This file lists **only what is still open or not verified**.
 Executed evidence, corrections and superseded scenarios live in `docs/archive/`; use
 `docs/archive/INDEX.md` to locate the relevant section instead of loading all history.
 
@@ -9,10 +9,11 @@ Status codes: **PASS** (observed with a discriminating check), **FAIL** (observe
 
 ## Current global state
 
-- HEAD `c818749`; grid continuation is uncommitted. Latest Developer compile/unit: final3suites
-  **32/32 PASS**,0 failures/errors/skips, plus unchanged HomeSources6/6 from the prior run.
-  These are38 unique checks across2runs, not a final38rerun or full-suite result. Evidence:
-  `docs/archive/CATALOGUE_GRID-2026-11-09.md`, `.gradle/catalogue-final.log`.
+- HEAD `74e4300`; DeepSeek's compact Home/source settings, posters/genres and wider-window changes
+  are committed. Historical grid evidence: `docs/archive/CATALOGUE_GRID-2026-11-09.md`;
+  it does not validate the later poster/genre/window changes. Three recorded failure areas are now
+  closed: Developer **54/54 PASS**, one test correction round, no production edits. Evidence:
+  `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`. Full-suite/lint/device gaps remain open.
 - Tester/QA and PO are **suspended**; no independent rounds exist for the 2026-11-06 batches.
 - User authorized latest TV build/install/open on2026-11-09; completed with app left open.
   Evidence `docs/archive/TV_INSTALL-2026-11-09.md`. This is not grid acceptance; further device
@@ -42,7 +43,10 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 - Live token validity/authentication with the user's credentials — **NOT RUN**.
 - Real title/year matching, ambiguity rejection and artwork download — **NOT RUN**.
 - Real no-match/error behaviour on a device (source data must stay authoritative) — **NOT RUN**.
-- By design, no persistent TMDB cache and no series/catalogue-wide metadata: absence is not a defect.
+- Catalogue/My List posters and section genre chips now use optional TMDB movie lookup, with source
+  artwork fallback. Persistent TMDB cache and series-specific metadata are not implemented.
+- DeepSeek reports a 2026-11-10 emulator clock/TLS incident fixed by emulator restart; this is
+  prior-session evidence, not a fresh authentication/artwork validation by this cleanup.
 
 ## 3. Player — track/quality menu — NOT RUN on device
 
@@ -71,11 +75,32 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 
 ## 6. Home / catalogue surface
 
-- New grid/LEFT-only rail screenshots/remote behaviour — **NOT RUN**; latest APK installed/open only.
-- Cold focus, only-LEFT entry, loading/empty/failure transitions, title-only cards, row spacing,
-  sibling More button, appended viewport/card focus and exhaustion/retry with real data — **NOT RUN**
-  on device; targeted Developer fixtures passed (see section9c).
-- Long source-chip overflow and many-source rows on TV — **NOT RUN**.
+- Keşfet-only warm TV sample executed on APK `29A95034…C6B2A37`: genre focus-vs-selection, Down/Up,
+  panel open/Back/reset, card Details/Back and sampled scrolling observed working. Evidence and exact
+  limits: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. No independent QA/PO acceptance.
+- **Keşfet redesign implemented, runtime recheck pending:** in-page type/genre/clear/search/summary,
+  pinned genre overflow, six 2:3 cards and compact short-TV hierarchy. Scoped rail Right restores the
+  selected card in fixtures. Developer54/54 PASS, two corrections; exact scope/history:
+  `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`. New APK installed/open on Keşfet, without
+  functional acceptance: `docs/archive/TV_DISCOVER_REFERENCE_INSTALL-2026-11-10.md`.
+- **Still open focus issue:** after tapping More, first D-pad Down focuses Ana Sayfa rail. This is
+  mixed-input evidence only; no fix claimed by the redesign.
+- **Still open content quality:** frame-like fallback art/long titles, repeated Sex Madness title.
+  Determine identities/metadata cause before grouping or changing cover policy; no artwork/dedup fix.
+- **More partial:** spinner→idle and viewport preservation observed after tap; appended count and
+  D-pad-only route through the whole catalogue to More remain NOT RUN.
+- Compact Home first-fold/title clipping discrepancy between native fixture bitmap and positive
+  geometry assertions needs actual TV comparison. Poster art, ambient cross-fade, genre filtering and
+  background enrichment also need TV validation; no fresh APK/device work is authorized here.
+- Approved Filmler/Diziler UI: actual TV comparison of six 2:3 posters/gutters/captions, genre-to-grid
+  spacing, selected/focused pill contrast, right panel Back/restore and Details/recreation return —
+  **NOT RUN on device**. Developer 47/47 affected checks passed; evidence and two corrections in
+  `docs/archive/GENRE_POSTER_UI-2026-11-10.md`. Current UI APK installed/open per user request
+  (`docs/archive/TV_GENRE_INSTALL-2026-11-10.md`); no functional device checks or bottom help legend.
+- Cold entry, empty/failure/offline/Retry, TTL expiry, exhaustion/rate-limit, full appended-card count
+  and physical remote remain **NOT RUN**; other modules' device acceptance stays separate.
+- Earlier Keşfet overflow is addressed by fitted quick choices/pinned trigger in code; real TV check
+  remains pending. Other sections' overflow remains NOT RUN; Home source shelves retired.
 - Catalogue paging past page 2 and rate-limit cooldown behaviour on device — **NOT RUN**.
 - Tilvids catalogue search and M3U/HLS catalogue cards with real providers on device — **NOT RUN**.
 - Verified-only rule under an expiring evidence set, observed on a device — **NOT RUN**.
@@ -110,24 +135,25 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 - Six handoff changes are implemented with original weighted-grid structure preserved. Developer
   baseline17/17 and incremental/final checks passed; final32 + unchanged6 from a separate run.
   Accepted Developer evidence/commands/corrections: `docs/archive/CATALOGUE_GRID-2026-11-09.md`.
-- **Required later:** real TV screenshots and remote checks listed in section6, after explicit
-  runtime authorization. The latest grid APK is now built/installed/open for the user (installation
-  record linked above), but no grid/navigation device checks were run. Independent QA/PO remain suspended.
+- **Required later:** unexecuted/failing checks listed in section6. The user-authorized 2026-11-10
+  Keşfet warm device sample now has screenshots/focus evidence and open findings; it does not close
+  cold/error/expiry/exhaustion or other modules. Independent QA/PO remain suspended.
 - Pre-change reverted-plan/status detail is preserved byte-for-byte in
   `docs/archive/VALIDATION_BACKLOG-before-grid-2026-11-09.md` and the matching CURRENT_STATE snapshot.
-## 10. Home / rail / continue-progress batch — no test run (2026-11-07)
+## 10. Home / rail / continue-progress — remaining regression gaps
 
 - `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.
 - `:app:testDebugUnitTest` was **not** run for this batch (the user paused test runs on purpose), so these
   changes carry **device evidence only**: collapsible rail, Home = continue + list + Keşfet row, continue
   cards with the watched-fraction bar, player D-pad entry into the control row, track choice across
   recreation.
-- Expected follow-up when tests resume: update `ArchiveProgressStoreTest` and the continue-card
-  fixtures for the new `rememberFraction`/`fractionOf` API and the taller card layout; then run the rail
-  suites (`CatalogShowcaseTest`, `CatalogSettingsNavigationTest`, `ArchiveMyListHomeTest`,
-  `CatalogSectionsTest`) and the player suite.
-- Showcase/Sections were executed for the new grid scope on2026-11-09; this does not close the
-  store/continue-card/Settings-navigation/MyList/player batch gaps or establish full-suite coverage.
+- Historical compact Home Developer checks ran on 2026-11-09: progress store 17 PASS baseline;
+  final 44 PASS across Showcase/Sections/ContinueHome/ContinueAdapter/MyListHome/ThumbnailCards.
+  Logs `.gradle/home-compact-baseline.log`, `.gradle/home-compact-final.log`; later fixture-only
+  runs were repetitions, not extra unique coverage. These predate DeepSeek's poster/genre/window work.
+- SettingsNavigation5 checks passed in the reference redesign's54-case run (see its archive).
+  Still pending: player regression suites for the later DeepSeek batch, full-suite/lint coverage and
+  current device comparison. Unit passes do not close device acceptance.
 ## Evidence pointers
 
 - Device/fixture artifacts are ignored local files (`.gradle/…`); they do not travel with a clean clone.

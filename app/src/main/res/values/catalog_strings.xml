@@ -39,4 +39,13 @@
     <string name="archive_more">Daha fazla içerik var</string>
     <string name="catalog_loading">İçerik yükleniyor ve doğrulanıyor…</string>
     <string name="catalog_loading_more">Daha fazla yükleniyor…</string>
+    <string name="catalog_genre_all">Tümü</string>
+    <string name="catalog_genre_other">Diğer</string>
+    <string name="catalog_genres">Tüm türler</string>
+    <string name="catalog_genres_open">Tüm türler ›</string>
+    <string name="catalog_genres_close">Tür panelini kapat</string>
+    <string name="catalog_genre_empty">Bu türde içerik bulunmuyor.</string>
+    <string name="catalog_choose_genre">Tür seç</string>
+    <string name="catalog_contents">İçerikler</string>
+    <string name="catalog_filter_summary">%1$s · %2$s</string>
 </resources>

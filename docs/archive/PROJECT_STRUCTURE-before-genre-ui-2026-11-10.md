@@ -1,0 +1,177 @@
+# Proje yapısı ve mimari başvuru
+
+Bu belge **mimari başvuru**dur: yapı, katmanlar ve sözleşmeler. Tarihsel gelişim kayıtları,
+tamamlanmış uygulama raporları ve eski kabul notları `docs/archive/` altındadır ve burada tekrar
+edilmez. Görev için yalnız ilgili bölümü okuyun.
+
+- Güncel kısıtlar ve doğrulama durumu: `docs/CURRENT_STATE.md`
+- Açık doğrulama kalemleri: `docs/VALIDATION_BACKLOG.md`
+- Tarihsel kayıt dizini: `docs/archive/INDEX.md`
+
+## 1. Uygulama ve modül yapısı
+
+Tek Gradle modülü: `:app` (uygulama kimliği `com.yourname.app`, etiket `FilmHub`). Ayrı modül, Compose,
+Hilt veya çoklu flavor yok. View Binding + XML kullanılır; Kotlin 1.9.22, AGP 8.2.2, Gradle wrapper
+8.2.1, `compileSdk/targetSdk = 34`, `minSdk = 24`, Java/Kotlin hedefi 1.8.
+
+Paketler (`app/src/main/java/com/yourname/app/`):
+
+| Paket | Sorumluluk |
+| --- | --- |
+| `data/catalog` | Kaynak modeli/servisi, kayıt defteri, içerik kimliği, ana sayfa rafları |
+| `data/playability` | Oynatılabilirlik doğrulaması, kanıt deposu, TTL, koordinatör |
+| `data/archive` | Archive kataloğu, detay/progress/snapshot depoları, M3U, Tilvids, görsel yükleyici |
+| `data/tmdb` | İsteğe bağlı TMDB zenginleştirme istemcisi ve deposu |
+| `data/model` | Mevcut medya/sezon/bölüm modelleri |
+| `database` | Room veritabanı ve izleme geçmişi |
+| `player` | Media3 sarmalayıcı ve parça (ses/altyazı) denetimleri |
+| `scraper` | Jsoup/WebView tabanlı içerik çözümleyici ve akış çözücü |
+| `ui` | Kök ekranlar, kaynak yönetimi/sonuçları, oynatıcı, ayarlar, ortak adaptörler |
+| `ui/catalog` | Ana sayfa, bölümler, kaynak rafları, arama, doğrulanmış katalog |
+| `ui/archive` | Arşiv kataloğu, detay, listem, oynatıcı, kart görselleri, niyet sabitleri |
+
+## 2. Katmanlar ve veri akışı
+
+```text
+SourceRegistryStore (kayıtlı/etkin kaynaklar)
+        │  HomeSources.fromUrl / load  (Archive · Tilvids · M3U · HLS)
+        ▼
+HomeSourceItem (kimlik + başlık + görsel + oynatma URL'i)
+        │  PlayabilityCoordinator.probe (gerçek akış denemesi)
+        ▼
+PlayabilityRecord (VERIFIED / FAILED + kanıt türü + TTL)
+        │  filtre: yalnız tazelenmiş VERIFIED
+        ▼
+Doğrulanmış katalog (VerifiedCatalogue) → Ana sayfa Keşfet satırı / bölüm grid'leri
+        │
+        ├── Archive satırı → ArchiveDetailsActivity → ArchivePlayerActivity
+        └── diğer satır    → ortak oynatıcı (stream intent)
+```
+
+Kural: **yalnız güncel olarak doğrulanmış oynatılabilir içerik "oynatılabilir" olarak sunulur.**
+Metadata hiçbir zaman oynatılabilirlik kanıtı sayılmaz; kanıt TTL'i dolar veya kaynak devre dışı
+kalırsa satır/etiket düşer.
+
+## 3. Kaynak yönetimi ve kayıt defteri
+
+- `SourceAnalyzer` bir URL'yi çözümler: Archive ayrıntı/kanal, Tilvids, M3U/M3U8, doğrudan akış.
+- `SourceRegistryStore`: onaylı kaynakların kalıcı kaydı; ekleme/kaldırma `Result` döndürür, kısmi
+  yazma kabul edilmez. `SavedArchiveSourceStore` Archive kısayolunun kaydını tutar.
+- `SourceManagementActivity`: kayıtlı kaynaklar (içerik) açıklamanın hemen altında; analiz onayı
+  kullanıcı eylemiyle yapılır, otomatik kayıt yoktur.
+- `SourceResultsActivity`: kaynak sayfası/oynatma listesi; kart seçimi çözümleme sonrası oynatıcıyı açar,
+  girişte otomatik oynatma yoktur. `SubmittedUrlHistoryStore` yalnız kullanıcı onaylı URL geçmişini tutar.
+
+## 4. Ana sayfa ve katalog yüzeyi
+
+- `HomeSources`: en fazla 10 kaynak, kaynak başına 400 öğelik pencere; Archive en fazla 20 sayfa,
+  Tilvids 5 sayfa. Ortak katalog doğrulama grubu 20, son tarih 8 sn.
+- `HomeSourceShelves`: eski kaynak rafı bileşeni; güncel ana sayfa tarafından oluşturulmaz.
+- `VerifiedCatalogue`: Keşfet/Filmler/Diziler ortak doğrulanmış listesi; ilk yükleme sonrası açık
+  kullanıcı eylemiyle `loadMore` ve `HomeSources.loadPage` üzerinden sayfalama. Sağlayıcı sınırları,
+  sayfalar arası kimlik tekilleştirme, iptal/hata sonrası yeniden deneme ve TTL budaması bu katmandadır.
+  Satırın hash'li token'ı ve kaynak kimliği yönlendirmede korunur; kartta yalnız başlık görünür.
+- `CatalogHomeActivity`: ilk katalog yüklemesini tek lifecycle işiyle yönetir; yükleniyor/boş/grid
+  durumları ayrıdır. Daha fazla oku mevcut ağırlıklı grid'in kardeşidir; eklemede görünür konum/odak korunur.
+  Etkin kaynak listesi/revizyonu değişince ortak katalog yeniden yüklenir. Bölüm içi başlık araması
+  kaldırılmıştır; TMDB tür çipleri yerel filtreler, ortak arama ayrı `SourceSearchActivity` hedefindedir.
+  `HomePosterCard`, ana sayfanın kompakt afiş boyutlarını diğer grid'lerden ayrı tutar.
+- `CatalogSection`: bölüm → `ContentKind` kapısı (Filmler = MOVIE, Diziler = SERIES, Keşfet = tümü).
+  Sağlayıcı SERIES üretmediği için Diziler dürüstçe boştur.
+- `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
+  kaynak başına hash'li çip filtresi; tuş başına ağ isteği yok.
+
+## 5. Arşiv (Archive) alt sistemi
+
+- `ArchiveRepository`: arama/sayfalama (`title:(...)` sorgusu, enjeksiyona kapalı üretim), detay çekme.
+- `ArchiveCatalogActivity`: başlık/yıl/sıralama filtreleri, TV'de daraltılabilir panel, sonsuz listeleme.
+- `ArchiveDetailsActivity`: sinematik yerleşim (kapak, arka plan, başlık, eylemler, tür çipleri, tek
+  açılır özet), dürüst kaynak satırı, favori ve ilerleme. Yalnız sabit `EXTRA_ARCHIVE_IDENTIFIER` taşır.
+- `ArchiveMyListActivity`: favori posterleri, yerel başlık filtresi, soğuk başlangıçta poster odağı.
+- `ArchiveThumbnailLoader` + `ArchiveCardImages`: sınırlı, iptal edilebilir görsel yükleme; kart
+  yeniden bağlanınca eski görsel yazılmaz.
+- `ArchiveProgressStore` / `ArchiveDetailsSnapshotStore`: izleme ilerlemesi ve detay anlık görüntüsü.
+
+## 6. Oynatıcı ve medya
+
+- `ArchivePlayerActivity`: tek oynatma yüzeyi; başlangıç odağı yüzeyde, hata durumunda eylemlerde.
+  Alt denetimler, tam ekran/çerçeve modu, ilerleme kaydı.
+- `VideoPlayerActivity`: URL akışı ve PiP yolu.
+- `ExoPlayerManager`: Media3 örneği yaşam döngüsü; `PlayerTrackControls`: bağlantılı (ortalanmamış),
+  yarı saydam parça menüsü; kumandayla yüzeyden AŞAĞI/YUKARI denetim satırını açar ve parça menüsüne
+  erişilir, oynat/duraklat üzerinde YUKARI yüzeye döner; seçimler normal arka plan dönüşünde, Activity yeniden oluşturulduğunda ve
+  süreç ölümünden dönüşte korunur (kaydedilmiş örnek durum); kaydedilmiş durumu olmayan soğuk açılışta
+  akış varsayılanlarıyla başlar.
+- Parça seçimiyle gerçek medya değişikliği cihazda doğrulanmış değildir (bkz. backlog).
+
+## 7. TMDB zenginleştirme (isteğe bağlı)
+
+- `TmdbClient`/`TmdbRepository`/`TmdbMovie`: Bearer read-token tercih, API anahtarı alternatif;
+  yapılandırma yoksa tamamen etkisiz.
+- Archive detay eşleşmesi **normalize başlık + bilinen yıl** ile benzersiz olmalıdır; sonuç detay
+  kimliği/başlık/yıl ile yeniden doğrulanır. `PosterEnricher`, katalog/Listem kapakları ve bölüm türleri
+  için de film araması kullanır; yıl yoksa tek kesin başlık eşleşmesini kabul eder, yoksa kaynak görseli kalır.
+  İlk zenginleştirme grubu 8 öğedir; bölüm türleri arka planda tamamlanır. Odaklanan afiş arka planı renklendirir.
+- `PosterEnricher` örneği eşleşmeleri/sonuçsuz aramaları bellekte tutar. Kalıcı TMDB önbelleği, diziye
+  özel TMDB eşleştirmesi ve kimlik göçü yoktur. Kaynak kimliği/oynatılabilirlik her zaman otoritedir.
+- Kimlik bilgileri yalnız yok sayılan `local.properties` içinde; loglanmaz.
+
+## 8. Depolama ve önbellek
+
+- Room (`AppDatabase`, `WatchHistoryDao`): izleme geçmişi; şema/dependency değişikliği yok.
+- `ArchiveProgressStore`: `archive:<identifier>` anahtarıyla ilerleme; tamamlanınca temizlenir.
+- `PlayabilityEvidenceStore`: sürümlü `AtomicFile` (≤512 kayıt / 128 KiB), süreç yeniden başlasa da
+  tazelik korunur; `PlayabilityStore` bellek içi LRU (512), budamada FAILED korunur.
+- `CatalogIndexStore`, `ArchiveDetailsSnapshotStore`, `SubmittedUrlHistoryStore`: küçük, sınırlı yerel
+  depolar. Görsel önbelleği 4 MiB sınırlıdır.
+
+## 9. Ağ ve sağlayıcı entegrasyonu
+
+- Archive: `advancedsearch.php` (JSON) + `metadata` + `services/img`; yalnız HTTPS, sabit host.
+- Tilvids: PeerTube API (`/api/v1/search/videos`, `/api/v1/videos/{uuid}`).
+- M3U/HLS: `M3uCatalogRepository` — quote-aware `#EXTINF`, göreli URL'ler, sonlu yönlendirme, HTTPS
+  düşürmeme, 30 sn son tarih, ~2 MiB/2000 kayıt sınırı. `.mpd` (DASH) desteklenmez.
+- `scraper`: Jsoup/WebView çözümleyiciler; her istek iptal edilebilir ve sonlu zaman aşımına sahiptir.
+
+## 10. Gezinme ve arayüz yapısı
+
+- Yedi hedef: Ana Sayfa · Keşfet · Filmler · Diziler · Listem · Kaynaklar · Ara; altta sabitlenmiş
+  Ayarlar dişlisi. TV rayı dinamiktir: içerikte64dp ikon şeridi, içerik sınırında SOL ile176dp marka/
+  etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. Ana sayfa içerik
+  odaklıdır (İzlemeye devam et · Keşfet · Listem satırı); kaynak
+  başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır.
+- Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
+- Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
+  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV).
+- Ekranlar: `CatalogHomeActivity` (raflar + bölümler), `SourceSearchActivity`, `ArchiveCatalogActivity`,
+  `ArchiveDetailsActivity`, `ArchiveMyListActivity`, `SourceManagementActivity`, `SourceResultsActivity`,
+  `MainActivity` (URL girişi), `SettingsActivity` (Hakkında + kaynak kredileri), oynatıcılar.
+- Detay → Ana Sayfa dönüşü tek seferlik `CLEAR_TOP|SINGLE_TOP` niyetiyle yapılır (yığın çoğalması yok).
+- Manifest: tüm ekranlar `exported=false`; yalnız başlatıcı niyetleri dışa açıktır.
+
+## 11. Mimari kısıtlar (ihlal edilmemesi gerekenler)
+
+1. Doğrulanmamış içerik "oynatılabilir" olarak sunulmaz; uydurma metadata/görsel üretilmez.
+2. Kaynak kimliği, başlık ve oynatılabilirlik kaynak verisinden gelir; TMDB yalnız zenginleştirir.
+3. Ekranlar arası niyetler yalnız sabit kimlik taşır; URL/başlık/anahtar paketlenmez.
+4. Yeni izin, şema göçü, modül veya dependency yükseltmesi kullanıcı istemeden yapılmaz.
+5. Kimlik bilgileri loglanmaz, kopyalanmaz, commit edilmez.
+
+## 12. Geliştirme ortamı ve komutlar
+
+- JDK: `C:/Program Files/Microsoft/jdk-17.0.9.8-hotspot`; SDK: `%LOCALAPPDATA%/Android/Sdk`;
+  `local.properties` içindeki `sdk.dir` korunur.
+- Ortak Gradle seçenekleri: `--offline --no-daemon --max-workers=2 --console=plain` ve
+  `GRADLE_OPTS=-Xmx2048m`; yalnız etkilenen testler çalıştırılır.
+- Birim testleri Robolectric (4.12.2) tabanlıdır; `unitTests.isIncludeAndroidResources = true`.
+  Ağ, oynatma ve cihaz davranışı bu testlerle kanıtlanmaz.
+- Örnek: `.\gradlew.bat :app:testDebugUnitTest --tests "<Sınıf>"`.
+
+## 13. İlgili belgeler
+
+- `docs/FilmHub_V3_Urun_ve_Teknik_Tasarim.md` (v0.2) — ürün/teknik hedef tasarımı.
+- `docs/CURRENT_STATE.md` — güncel kısıtlar, checkpoint, bekleyen işler.
+- `docs/VALIDATION_BACKLOG.md` — açık doğrulama kalemleri ve durum kodları.
+- `docs/archive/INDEX.md` — tarihsel kayıt dizini;
+  `docs/archive/PROJECT_STRUCTURE-through-2026-11-06.md` bu belgenin tam sürümünü (tarihsel anlatı
+  dahil) saklar.

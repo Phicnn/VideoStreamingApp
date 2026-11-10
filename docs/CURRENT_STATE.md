@@ -1,97 +1,90 @@
 # Current operational state
 
-Updated: 2026-11-09. Read this compact record first; historical detail is in `docs/archive/`.
+Updated: 2026-11-10. Read this compact record first; history is in `docs/archive/`.
 
-## Latest task — search field removal + device TMDB fix (2026-11-10)
+## Checkpoint and latest task
 
-- The "Başlıklarda ara" field is gone from Keşfet/Filmler/Diziler (layout and its focus/save wiring).
-- Catalogue limits widened: `MAX_SHELF_ITEMS` 400, verification batch 20, Archive `MAX_PAGES` 20
-  (400 candidates), playability evidence store 512 so wide windows are not silently dropped.
-- **Device note:** TMDB posters and genre chips disappeared on `emulator-5554` because the emulator
-  clock had drifted ~11.5 h behind; TLS then failed with `SSLHandshakeException: Chain validation
-  failed` and the client reported `NETWORK`. Restarting the emulator resyncs the clock and TMDB works
-  again; the app code needed no change. If posters fall back to source art, check `adb shell date`.
-## Latest task — wider catalogue windows (2026-11-10)
-
-- The verified window per source is now `MAX_SHELF_ITEMS = 400` (was 200) and the verification batch is
-  20 (was 10), so a section fills twice as fast and can hold twice as many verified rows.
-- The playability evidence store was raised with it (`MAX_RECORDS`/`DEFAULT_CAPACITY` 256 -> 512);
-  otherwise the renderer silently dropped records above the old store cap.
-- Archive paging cap was raised earlier to 20 pages x 20 rows = 400 candidates per source. Genres and
-  posters still resolve in the background; the grid shows "Daha fazla yükleniyor..." while a batch runs.
-- Targeted suites (Playability coordinator/evidence/store, VerifiedCatalogue, CatalogSections,
-  CatalogShowcase, PosterEnricher) are green. `HomeSourceShelvesPlayabilityTest` and
-  `HomeSourcesTest.pagesOutsideExistingProviderLimits...` fail independently of this change: the shelf
-  UI was retired earlier and the latter needs an Android Uri runtime. No commit yet.
-## Earlier this session — posters, glow, genres (2026-11-09)
-
-- Poster order: TMDB first (title + year, or a single exact title match for saved rows), source artwork
-  as fallback; `PosterEnricher` caches per process. The ambient background samples whatever artwork the
-  card shows (alpha 0.72, two-layer 300 ms cross-fade, sections and My List included).
-- Filmler/Diziler/Keşfet have TMDB genre chips (`Tümü`, genres, `Diğer`); the first batch covers 8 rows
-  per source and a background job resolves the rest while refreshing the chips.
-
-## Earlier this session — grid + source settings (2026-11-09)
-
-- Grid: six large posters, verified paging, loading state, row spacing, "more" arrow, viewport
-  preservation; Home D-pad enters rows at their first card and reaches "Tümünü gör" from the last card.
-- Source settings: header wrench removed, rail "Kaynaklar" opens `SourceManagementActivity` (TV layout
-  added, Back-first focus), footer keeps the legacy URL player, gear keeps app settings.
-- Known red test: `ArchiveSourceManagementTest.homeIgnoresHistoryLoads...` reloads every source after a
-  revision bump (existing catalogue reload logic).
-
-## Checkpoint and worktree
-
-- HEAD **`c818749`** (`feat: catalogue paging groundwork and a Codex handoff for the grid UX round`).
-  Earlier `be074d8` checkpoint text was stale and is preserved in the pre-grid archive.
-- Current grid implementation/tests and documentation/archive maintenance are **uncommitted**.
-  Preserve all worktree/index changes; no reset, automatic commit or push.
-- Earlier commits include `90ff59a` (Home/rail/progress) and `4c32b11` (Details source list).
-  Their old device evidence does not validate this grid increment.
+- HEAD **`27d7aa0`**; the Keşfet reference redesign, the repaired suites and the earlier
+  source/poster/genre/window work are all committed.
+- Latest task completed: Keşfet redesigned to the user's reference, with in-page type/genre filters,
+  clear/search/summary and responsive posters. Previous genre UI/test cleanup and all edits preserved.
+  - The Keşfet redesign and the focus-test correction are committed together; no reset or push.
+  Superseded checkpoint/report detail is preserved in the dated pre-change snapshots.
 
 ## Active restrictions
 
-- **Developer-only:** Analyst/Tester/QA and PO are suspended; no independent rounds or PO verdict.
-- Further APK/device tests or separate live-provider/TMDB validation need user instruction;
-  latest requested TV build/install/open completed above. QA/PO remain suspended.
-- **No commit/push** unless requested. TV is the device focus; phone and TalkBack are deferred.
-- Credentials stay in ignored `local.properties`; never print/copy/commit values or generated
-  BuildConfig/request headers/credential-bearing URLs. Preserve SDK configuration/user data.
-- Use existing wrapper offline/no-daemon/max-workers2 and process-only Gradle/JVM2GiB settings.
-  Run only affected checks; a host SDK/cache access issue gets one evidence-based retry.
+- **Developer-only:** Analyst/Tester/QA and PO suspended. Root's earlier manual Keşfet review was
+  user-authorized; it was not an independent Tester/PO gate.
+- User subsequently requested APK installation: latest Keşfet redesign is installed/open on TV.
+  Further functional device/live-provider/TMDB checks need instruction. Phone/TalkBack deferred.
+- No commit/push unless requested. Preserve user data and SDK/project configuration.
+- Credentials stay in ignored `local.properties`; never print/copy/commit values, generated BuildConfig,
+  request headers or credential-bearing URLs.
+- Existing wrapper offline/no-daemon/max-workers2, process-only JVM 2 GiB; affected checks only.
+  Host SDK/cache blockers get one evidence-based retry; no toolchain/dependency upgrades.
 
 ## Implemented product / boundaries
 
-- Home: continue, My List and verified Keşfet row; red watched-fraction bars. Registered source
-  shelves/legacy entry buttons are not Home content. Source management remains in navigation.
-- Keşfet/Filmler/Diziler share verified-only `VerifiedCatalogue`, local filters and explicit paging;
-  provenance remains in `Row.source` although card text contains only the title. SERIES is not invented.
-- TV navigation:64dp icon strip; LEFT boundary entry expands176dp labels; Settings pinned below.
-  Touch/phone/tablet behaviour is not device-verified by this increment.
-- Archive Details: cinematic real-cover/backdrop, expandable single synopsis, real genre chips;
-  optional TMDB title/year-unique movie enrichment. No series/catalogue-wide TMDB, persistent TMDB
-  metadata cache, identity migration or provider expansion. TMDB live validity remains NOT RUN.
-- Details source row lists session carrying sources through `SourceIndex`; stronger playable text
-  requires fresh enabled evidence. Multi-source real-title example remains NOT RUN.
-- Player has anchored translucent native track menu/bottom controls. Choices survive restored
-  Activity/process state; fresh cold start without saved state uses stream defaults.
-- Settings holds About/source attribution; source management lists registered sources below its text.
+- Home: compact Continue → Keşfet → My List, actual artwork/fallbacks and watched-fraction bars.
+  Keşfet Tümünü gör is implemented with return focus; source shelves are not Home content.
+- VerifiedCatalogue is shared across Keşfet/Filmler/Diziler; fresh enabled playability evidence gates
+  rows and `Row.source` preserves provenance. No invented SERIES classification.
+- Keşfet reference hierarchy: compact FilmHub/search, verified notice/title, Tümü/Filmler/Diziler
+  selector, Tür seç/Filtreyi temizle, real-genre pills, İçerikler/kind·genre summary and grid.
+  Type changes stay in Keşfet; clear resets kind+genre/grid top. Section state retains filters/card;
+  search uses the existing common route. All-genres overflow is pinned; quick choices fit the viewport.
+- Keşfet/Filmler/Diziler use six TV 2:3 posters, equal gutters and left captions. Keşfet alone uses
+  short-TV chrome at height≤600dp and explicit18sp caption line height so a full first row fits with
+  More. Touch target defaults and other pages' sizing are preserved. No bottom keyboard-help legend.
+- Movie/Series genre pills retain red selection/white focus and right translucent modal panel;
+  selections/dialog focus survive recreation. Keşfet rail Right now restores the selected card in
+  targeted tests; current runtime recheck pending. Home/MyList/search adapter defaults unchanged.
+- Limits: 10 sources, 400 candidates/source, verification batches20/deadline8s; Archive20×20 rows,
+  Tilvids5 pages; evidence/memory stores512 records, disk128KiB. Paging/TTL/Retry remain bounded.
+- Optional TMDB movie lookup enriches catalogue/MyList covers/genre chips and Archive Details.
+  Unique dated title/year or one exact undated title; source art fallback. First batch8, background
+  genre completion; memory-only caches, no series-specific lookup/identity migration/new provider.
+  Cancellation propagates without caching a false missing match.
+- TV rail64/176dp, pinned Settings; source management remains separate. Archive Details retains
+  cinematic artwork/actions/expandable synopsis, progress/favourites and evidence-based source text.
+  Real two-source title example remains NOT RUN.
+- Player retains bottom controls/anchored native tracks and restored choices; real track switching
+  remains open. Settings contains About/source credits. No schema/dependency/SDK changes.
+
+## Latest evidence and limits
+
+  - Latest Developer run: Discover8, Genres8, Sections11, Showcase14, SettingsNavigation5,
+    VerifiedCatalogue8. Root fixed one Discover assertion that read `Activity.currentFocus` (empty under
+    Robolectric) instead of the decor focus, then re-ran: **54/54 PASS**, and **108/108** across the nine
+    catalogue suites including the previously red Archive/Source/HomeSources classes. Command/history:
+    `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`. No independent QA/PO.
+- Earlier Keşfet-only warm TV review used APK `29A95034…C6B2A37`: genre/panel/Details Back and sampled
+  scrolling worked. Rail return/mixed-input focus, old header/cards/genre overflow, artwork and duplicate
+  title findings: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. This predates the redesign.
+- Latest APK `E367983A…CAE3607` includes reference redesign: assemble18s, install-r Success,
+  cold launch1682ms/data retained; UIAutomator confirms Keşfet open. This is install/open evidence,
+  not functional acceptance: `docs/archive/TV_DISCOVER_REFERENCE_INSTALL-2026-11-10.md`.
+- Previous genre UI47 checks/two corrections: `docs/archive/GENRE_POSTER_UI-2026-11-10.md`.
+  Earlier three-class cleanup54/54: `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`.
+  These are separate scopes/runs, not summed new tests or full-suite evidence.
+- Compact Home native bitmap/global geometry discrepancy needs real TV comparison; history is in
+  pre-redesign snapshots. DeepSeek's earlier clock/TLS incident is prior-session evidence only.
 
 ## Pending / next owner
 
-- Real TV/grid screenshots and remote flow after each logical step remain outstanding; latest APK
-  is now installed/open for user testing. Build/install alone does not prove those checks.
-- Broader Home/rail/progress tests still pending: `ArchiveProgressStoreTest`, continue-card fixtures,
-  `CatalogSettingsNavigationTest`, `ArchiveMyListHomeTest` and player regressions for DeepSeek's batch.
-  The current focused grid pass does not claim these or full-suite/lint coverage.
-- Home Keşfet-row Tümünü gör action is not started. Real TMDB/media/multi-source/physical-device
-  checks are listed in `docs/VALIDATION_BACKLOG.md`; do not reopen accepted C7 as a new blocker.
-- C7 eight-check TV batch remains accepted for its 2026-11-05 artifact only; phone/wider PO out of scope.
+- New Keşfet device comparison at actual213dpi: reference hierarchy, first full row, clear/type/
+  genre/search, pinned overflow and card/rail/Details/recreation focus. No new runtime acceptance.
+- Mixed touch→D-pad Ana Sayfa focus remains open. Source-frame artwork/late-poster refresh and repeated
+  title identities remain uninvestigated; do not merge by title alone or claim TMDB/live validation.
+- More spinner/viewport were observed earlier; actual appended count, full-catalogue remote path,
+  cold/error/offline/Retry/TTL/exhaustion and physical remote remain NOT RUN.
+- Other pages' device checks, player regressions, live TMDB/media/multi-source, full-suite/lint and
+  physical hardware remain open in VALIDATION_BACKLOG. C7 acceptance is only its2026-11-05 artifact.
 
 ## Reading / maintenance
 
-- `docs/VALIDATION_BACKLOG.md`: open work and concise evidence pointers, target<=200 lines.
-- `docs/PROJECT_STRUCTURE.md`: implemented architecture; V3 design remains a distinct target document.
-- `docs/archive/INDEX.md`: dated history and pre-change snapshots; never overwrite Phase1/2 snapshots.
-- Read AGENTS.md / .codex/WORKFLOW.md; DeepSeek also uses `.dsh/agent-adapters.md`.
-- Replace superseded entries; archive detail before removing it. Keep this record<=100 lines.
+- `docs/VALIDATION_BACKLOG.md`: open work/evidence pointers, ≤200 lines.
+- `docs/PROJECT_STRUCTURE.md`: implemented architecture; V3 target design remains separate.
+- `docs/archive/INDEX.md`: dated evidence/snapshots; never overwrite Phase1/2 snapshots.
+- AGENTS.md/.codex/WORKFLOW.md apply; DeepSeek also uses `.dsh/agent-adapters.md`.
+- Archive detail before replacing superseded entries; keep this record≤100 lines.

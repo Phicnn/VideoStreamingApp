@@ -4,11 +4,18 @@ import android.content.Context
 import android.os.Looper
 import android.view.View
 import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.R
 import com.yourname.app.data.archive.*
 import com.yourname.app.data.catalog.*
 import com.yourname.app.ui.SourceManagementActivity
 import com.yourname.app.ui.archive.ArchiveCatalogActivity
+import com.yourname.app.data.playability.PlayabilityCoordinator
+import com.yourname.app.data.playability.PlayabilityEvidence
+import com.yourname.app.data.playability.PlayabilityRecord
+import com.yourname.app.data.playability.PlayabilityState
+import com.yourname.app.data.playability.PlayabilityTtl
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -69,24 +76,39 @@ class ArchiveSourceManagementTest {
         assertTrue(button.width >= 48 && button.height >= 48)
         home.pause().stop().destroy()
     }
-    @Test fun homeIgnoresHistoryLoadsOnlyEnabledRegistryAndRefreshesOnlyChangedSource() {
+    @Test fun homeIgnoresHistoryReloadsCatalogueOnRevisionAndDropsDisabledSources() {
         val app=RuntimeEnvironment.getApplication(); val registry=SourceRegistryStore(app)
         val first=HomeSources.fromUrl("https://example.org/one.m3u")!!
         val second=HomeSources.fromUrl("https://example.org/two.m3u")!!
         registry.confirm(first,1).getOrThrow(); registry.confirm(second,2).getOrThrow()
         SubmittedUrlHistoryStore(app).add("https://tilvids.com/").getOrThrow()
         val home=screen(); val a=home.get()
-        assertEquals(listOf(first.key,second.key),RegistryHomeFixture.starts)
+        val initial = registry.enabledSources()
+        assertEquals(initial, RegistryHomeFixture.starts)
+        assertEquals(View.GONE, a.findViewById<View>(R.id.catalogSourceShelves).visibility)
+        assertEquals(0, a.findViewById<android.widget.LinearLayout>(R.id.catalogSourceShelves).childCount)
+        assertEquals(2, a.findViewById<RecyclerView>(R.id.catalogMovieRail).adapter!!.itemCount)
+        home.pause().stop().restart().start().resume().visible(); layout(a)
+        assertEquals("unchanged registry must reuse the catalogue", initial, RegistryHomeFixture.starts)
         home.pause().stop()
         registry.analyzed(first.key,registry.read()[0].source.revision,8).getOrThrow()
+        val revised = registry.enabledSources()
+        assertNotEquals(initial[0].revision, revised[0].revision)
         home.restart().start().resume().visible(); layout(a)
-        assertEquals(listOf(first.key,second.key,first.key),RegistryHomeFixture.starts)
+        assertEquals("a revision invalidates the shared catalogue", initial + revised, RegistryHomeFixture.starts)
+        assertEquals(2, a.findViewById<RecyclerView>(R.id.catalogMovieRail).adapter!!.itemCount)
+        assertEquals(RegistryHomeFixture.title(revised[0]), firstTitle(a))
         home.pause().stop(); registry.setEnabled(second.key,false).getOrThrow()
         home.restart().start().resume().visible(); layout(a)
-        assertEquals(3,RegistryHomeFixture.starts.size)
-        assertEquals(1,a.findViewById<android.widget.LinearLayout>(R.id.catalogSourceShelves).childCount)
+        assertEquals(initial + revised + registry.enabledSources(), RegistryHomeFixture.starts)
+        assertEquals(1, a.findViewById<RecyclerView>(R.id.catalogMovieRail).adapter!!.itemCount)
+        assertEquals(RegistryHomeFixture.title(revised[0]), firstTitle(a))
+        assertEquals(View.GONE, a.findViewById<View>(R.id.catalogSourceShelves).visibility)
+        assertEquals(0, a.findViewById<android.widget.LinearLayout>(R.id.catalogSourceShelves).childCount)
         home.pause().stop().destroy()
     }
+    private fun firstTitle(a: RegistryHomeFixture) = a.findViewById<RecyclerView>(R.id.catalogMovieRail)
+        .findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.myListTitle).text.toString()
     private fun screen() = Robolectric.buildActivity(RegistryHomeFixture::class.java).setup().visible().also { layout(it.get()) }
     private fun layout(a: RegistryHomeFixture) { val config=a.resources.configuration; repeat(3) {
         a.window.decorView.measure(View.MeasureSpec.makeMeasureSpec(config.screenWidthDp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(config.screenHeightDp, View.MeasureSpec.EXACTLY))
@@ -94,8 +116,20 @@ class ArchiveSourceManagementTest {
     } }
 }
 class RegistryHomeFixture : CatalogHomeActivity() {
+    override fun createCatalogIndexStore(): CatalogIndexStore? = null
+    override fun createPlayabilityCoordinator() = PlayabilityCoordinator(verifier = { source, item ->
+        PlayabilityRecord(source.key, source.provider, item.id, PlayabilityState.VERIFIED,
+            PlayabilityEvidence.STREAM_PROBE, System.currentTimeMillis(), PlayabilityTtl.of(source.provider))
+    })
     override suspend fun loadHomeFavorites() = emptyList<ArchiveEntry>()
     override suspend fun loadContinueItems() = emptyList<ArchiveEntry>()
-    override suspend fun loadHomeSource(source: HomeSource): List<HomeSourceItem> { starts+=source.key; return emptyList() }
-    companion object { val starts=mutableListOf<String>() }
+    override suspend fun loadHomeSource(source: HomeSource): List<HomeSourceItem> {
+        starts += source
+        return listOf(HomeSourceItem(source.key, title(source), null, "https://example.org/video.mp4",
+            SourceContentIdentity.pending(ContentProvider.M3U)))
+    }
+    companion object {
+        val starts = mutableListOf<HomeSource>()
+        fun title(source: HomeSource) = "${source.key} revision ${source.revision}"
+    }
 }

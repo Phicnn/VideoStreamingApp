@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.yourname.app.R
 import com.yourname.app.data.catalog.SourceRegistryStore
 import com.yourname.app.data.catalog.HomeProvider
+import com.yourname.app.data.catalog.ContentKind
 import com.yourname.app.ui.SourceManagementActivity
 import com.yourname.app.ui.M3uCatalogAdapter
 import com.yourname.app.ui.HomePosterCard
@@ -42,6 +43,7 @@ import com.yourname.app.ui.archive.ArchiveMyListAdapter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
@@ -51,6 +53,7 @@ import kotlin.math.abs
 open class CatalogHomeActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCatalogHomeBinding
     private lateinit var content: CatalogHomeContentBinding
+    private var headerSettingsPadding = Rect()
     private val settingsEntry: View get() = binding.catalogRailSettings ?: content.catalogSettings
     private lateinit var grid: GridLayoutManager
     private var glowFront: View? = null
@@ -73,8 +76,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var sectionJob: kotlinx.coroutines.Job? = null
     private var sectionLoadAttempted = false
     private var sectionLoading = false
-    private var genreFilterId: Int? = null
+    private var genreFilterId: Int?
+        get() = sectionStates.getValue(activeSection).genreId
+        set(value) { sectionStates.getValue(activeSection).genreId = value }
     private var genreJob: kotlinx.coroutines.Job? = null
+    private lateinit var genreControls: CatalogGenreControls
+    private var restoreGenreDrawer = false
+    private var restoreGenreDrawerFocus: String? = null
+    private var pendingDiscoverSelection = false
     private var catalogueSources = emptyList<com.yourname.app.data.catalog.HomeSource>()
     private var moreJob: Job? = null
     private var moreLoading = false
@@ -121,7 +130,18 @@ open class CatalogHomeActivity : AppCompatActivity() {
     protected open fun readHomeSources() = sourceRegistry.enabledSources()
     protected open fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? =
         com.yourname.app.data.catalog.CatalogIndexStore(this) { readHomeSources() }
-    private val posterEnricher = PosterEnricher()
+    private val posterEnricher = PosterEnricher(
+        movie = { title, date -> lookupCatalogueMetadata(title, date) },
+        search = { title -> lookupCatalogueMetadata(title, null) },
+    )
+    protected open suspend fun lookupCatalogueMetadata(title: String, date: String?): com.yourname.app.data.tmdb.TmdbLookup? =
+        if (date.isNullOrBlank()) com.yourname.app.data.tmdb.TmdbRepository().lookupByTitle(title)
+        else com.yourname.app.data.tmdb.TmdbRepository().lookup(title, date)
+
+    private val posterSection: Boolean get() = activeSection != CatalogSection.HOME
+    private val television: Boolean get() = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK ==
+        android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    private val compactDiscover: Boolean get() = activeSection == CatalogSection.DISCOVER && television && resources.configuration.screenHeightDp <= 600
 
     protected open suspend fun loadHomeSource(source: com.yourname.app.data.catalog.HomeSource) =
         posterEnricher.enrich(com.yourname.app.data.catalog.HomeSources.load(source))
@@ -152,7 +172,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCatalogHomeBinding.inflate(layoutInflater)
         content = binding.catalogContent
+        headerSettingsPadding = Rect(content.catalogSettings.paddingLeft, content.catalogSettings.paddingTop,
+            content.catalogSettings.paddingRight, content.catalogSettings.paddingBottom)
         setContentView(binding.root)
+        genreControls = CatalogGenreControls(this, content.catalogGenreScroll, content.catalogGenreChips, content.catalogGenreOverflow,
+            { applyGenre(it) }, { focusVisibleGridCard() })
+        restoreGenreDrawer = savedInstanceState?.getBoolean("catalog.genreDrawer") ?: false
+        restoreGenreDrawerFocus = savedInstanceState?.getString("catalog.genreDrawerFocus")
         if (binding.catalogRailSettings != null) content.catalogSettings.visibility = View.GONE
         glowFront = findViewById(R.id.catalogGlow)
         glowBack = findViewById(R.id.catalogGlowBack)
@@ -162,11 +188,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         settingsLaunchInProgress = savedInstanceState?.getBoolean("catalog.settingsLaunch", false) ?: false
         settingsEntry.setOnClickListener {
-            if (!settingsLaunchInProgress) {
-                settingsLaunchInProgress = true
-                startActivity(Intent(this, com.yourname.app.ui.SettingsActivity::class.java))
-            }
+            if (activeSection == CatalogSection.DISCOVER && settingsEntry === content.catalogSettings) openSearch(DISCOVER_SEARCH_FOCUS)
+            else openSettings()
         }
+        if (settingsEntry !== content.catalogSettings) content.catalogSettings.setOnClickListener { openSearch(DISCOVER_SEARCH_FOCUS) }
 
         refreshArchiveAction()
         ViewCompat.setAccessibilityHeading(content.catalogBrand, true)
@@ -195,24 +220,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
         navigation.forEach { (section, button) ->
             button.setOnClickListener { navigateTo(section, button.hasFocus()) }
         }
-        content.catalogNavMovies.setOnClickListener { navigateTo(CatalogSection.MOVIES, true) }
-        content.catalogNavSeries.setOnClickListener { navigateTo(CatalogSection.SERIES, true) }
-        binding.catalogNavDiscover.setOnClickListener { navigateTo(if (binding.catalogRailMovies != null) CatalogSection.DISCOVER else discoverSection, binding.catalogNavDiscover.hasFocus()) }
-        content.catalogFilterAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER, true) }
+        content.catalogNavMovies.setOnClickListener { selectKind(CatalogSection.MOVIES) }
+        content.catalogNavSeries.setOnClickListener { selectKind(CatalogSection.SERIES) }
+        binding.catalogNavDiscover.setOnClickListener { navigateTo(CatalogSection.DISCOVER, binding.catalogNavDiscover.hasFocus()) }
+        content.catalogFilterAll.setOnClickListener { selectKind(CatalogSection.DISCOVER) }
         binding.catalogNavMyList.setOnClickListener { openMyList(MY_LIST_FOCUS) }
         content.catalogFavoritesAll.setOnClickListener { openMyList(FAVORITES_ALL_FOCUS) }
         content.catalogDiscoverAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER) }
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
         binding.catalogNavSources.setOnClickListener { showSourceManagement(SOURCES_NAV_FOCUS) }
         content.catalogFavoritesRetry.setOnClickListener { refreshHomeFavorites() }
-        binding.catalogNavSearch.setOnClickListener {
-            if (!searchLaunchInProgress) {
-                captureSectionState()
-                sectionStates.getValue(activeSection).focusTarget = SEARCH_FOCUS
-                searchLaunchInProgress = true
-                startActivity(SourceSearchActivity.intent(this))
-            }
-        }
+        binding.catalogNavSearch.setOnClickListener { openSearch(SEARCH_FOCUS) }
         content.catalogArchive.setOnClickListener {
             if (!archiveLaunchInProgress) {
                 captureSectionState()
@@ -236,7 +254,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogGrid.layoutManager = grid
         content.catalogGrid.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
-                outRect.bottom = (10 * resources.displayMetrics.density).roundToInt()
+                val density = resources.displayMetrics.density
+                outRect.bottom = ((if (posterSection) 20 else 10) * density).roundToInt()
+                if (posterSection) {
+                    outRect.left = (8 * density).roundToInt()
+                    outRect.right = outRect.left
+                }
             }
         })
         // Each section owns its layout and selection instead of sharing RecyclerView hierarchy state.
@@ -293,7 +316,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         if (returningFromSearch && !binding.root.isInTouchMode) {
             homeFocusPending = false; continueFocusPending = false
-            binding.catalogNavSearch.requestFocus()
+            if (sectionStates.getValue(activeSection).focusTarget == DISCOVER_SEARCH_FOCUS) content.catalogSettings.requestFocus()
+            else binding.catalogNavSearch.requestFocus()
         }
         if (continueLaunchInProgress) continueFocusPending = true
         continueLaunchInProgress = false
@@ -323,6 +347,16 @@ open class CatalogHomeActivity : AppCompatActivity() {
         else {
             captureSectionState()
             renderSection(preserveGridPosition = true)
+        }
+        if (restoreGenreDrawer && activeSection != CatalogSection.HOME) {
+            binding.root.doOnNextLayout {
+                if (restoreGenreDrawer && activeSection != CatalogSection.HOME &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    genreControls.show(restoreGenreDrawerFocus)
+                    if (genreControls.isOpen) restoreGenreDrawer = false
+                }
+            }
+            binding.root.requestLayout()
         }
     }
 
@@ -724,6 +758,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     override fun onUserInteraction() {
+        pendingDiscoverSelection = false
         continueFocusPending = false
         homeFocusPending = false
         focusEpoch++
@@ -739,6 +774,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return true
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) pendingDiscoverSelection = false
+        if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.DISCOVER && handleDiscoverDpad(event.keyCode)) return true
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+            activeSection != CatalogSection.HOME && content.catalogGrid.hasFocus()) {
+            val focused = content.catalogGrid.findFocus()?.let { content.catalogGrid.findContainingItemView(it) }
+            val position = focused?.let { content.catalogGrid.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+            if (position in 0 until grid.spanCount) {
+                val key = CatalogGenreControls.PREFIX + (genreFilterId?.toString() ?: "all")
+                if (genreControls.focus(key)) return true
+            }
+        }
         // Inside "İzlemeye devam et", Left moves card-to-card: landing on the remove X first feels wrong.
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
             activeSection == CatalogSection.HOME
@@ -858,6 +904,35 @@ open class CatalogHomeActivity : AppCompatActivity() {
             if (handleHomeDpad(event.keyCode)) return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleDiscoverDpad(code: Int): Boolean {
+        val focused = binding.root.findFocus()
+        val typeButtons = listOf(content.catalogFilterAll, content.catalogNavMovies, content.catalogNavSeries)
+        fun focusGenre(): Boolean = genreControls.focus(CatalogGenreControls.PREFIX + (genreFilterId?.toString() ?: "all")) ||
+            genreControls.focus(CatalogGenreControls.MORE)
+        if (focused === content.catalogSettings && code == KeyEvent.KEYCODE_DPAD_DOWN) return discoverKindButton().requestFocus()
+        if (focused in typeButtons) {
+            val index = typeButtons.indexOf(focused)
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                typeButtons.getOrNull(index + 1)?.requestFocus()
+                return true
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT && index > 0) return typeButtons[index - 1].requestFocus()
+            if (code == KeyEvent.KEYCODE_DPAD_UP) return content.catalogSettings.requestFocus()
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) return focusGenre()
+        }
+        if (genreControls.focusKey() != null && code == KeyEvent.KEYCODE_DPAD_UP) {
+            return discoverKindButton().requestFocus()
+        }
+        val rail = binding.catalogRail
+        if (code == KeyEvent.KEYCODE_DPAD_RIGHT && rail != null && focused != null && isInsideRail(rail, focused) && sectionRows.isNotEmpty()) {
+            val state = sectionStates.getValue(CatalogSection.DISCOVER)
+            val selected = sectionRows.indexOfFirst { it.token == state.selectedId }.coerceAtLeast(0)
+            val card = grid.findViewByPosition(selected)
+            if (card != null && card.requestFocus()) { state.focusTarget = GRID_FOCUS; return true }
+        }
+        return false
     }
 
     /** Owns Home D-pad traversal: each rail moves card to card instead of letting focus search jump between nested lists. */
@@ -1042,7 +1117,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(SourceManagementActivity.intent(this))
     }
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
-        if (section != activeSection) { genreFilterId = null; genreJob?.cancel() }
+        pendingDiscoverSelection = false
+        if (section != activeSection) { genreJob?.cancel(); genreControls.dismiss(restoreFocus = false) }
         // Focusing navigation, or activating the current destination, must not reset its grid.
         if (section == activeSection) return
         captureSectionState()
@@ -1052,11 +1128,54 @@ open class CatalogHomeActivity : AppCompatActivity() {
         renderSection()
     }
 
+    private fun openSettings() {
+        if (!settingsLaunchInProgress) {
+            settingsLaunchInProgress = true
+            startActivity(Intent(this, com.yourname.app.ui.SettingsActivity::class.java))
+        }
+    }
+
+    private fun openSearch(target: String) {
+        if (searchLaunchInProgress) return
+        pendingDiscoverSelection = false
+        captureSectionState()
+        sectionStates.getValue(activeSection).focusTarget = target
+        searchLaunchInProgress = true
+        startActivity(SourceSearchActivity.intent(this))
+    }
+
+    private fun selectKind(section: CatalogSection) {
+        if (activeSection == CatalogSection.DISCOVER) {
+            applyDiscoverFilters(section.kind, genreFilterId, DISCOVER_KIND_FOCUS + section.key)
+        } else navigateTo(section, true)
+    }
+
+    private fun applyDiscoverFilters(kind: ContentKind?, genre: Int?, focus: String) {
+        pendingDiscoverSelection = false
+        captureSectionState()
+        sectionStates.getValue(CatalogSection.DISCOVER).apply {
+            this.kind = kind
+            genreId = genre
+            selectedId = null
+            layoutState = null
+            focusTarget = focus
+        }
+        content.catalogGrid.scrollToPosition(0)
+        renderSection()
+    }
+
+    private fun discoverKindButton(): View = when (sectionStates.getValue(CatalogSection.DISCOVER).kind) {
+        ContentKind.MOVIE -> content.catalogNavMovies
+        ContentKind.SERIES -> content.catalogNavSeries
+        else -> content.catalogFilterAll
+    }
+
     /** Honest empty copy per section: no sources, no verified rows yet, or genuinely no classified series. */
     private fun sectionEmptyText(section: CatalogSection, rows: List<VerifiedCatalogue.Row>): String = when {
         rows.isNotEmpty() -> ""
         runCatching { readHomeSources() }.getOrDefault(emptyList()).isEmpty() -> getString(R.string.home_sources_empty)
-        section == CatalogSection.SERIES -> getString(R.string.catalog_no_series)
+        section == CatalogSection.SERIES || section == CatalogSection.DISCOVER && sectionStates.getValue(section).kind == ContentKind.SERIES -> getString(R.string.catalog_no_series)
+        genreFilterId != null -> getString(R.string.catalog_genre_empty)
         else -> getString(R.string.catalog_no_verified)
     }
     /** Re-renders when the nearest verified row expires, so an expired card never stays clickable. */
@@ -1076,70 +1195,68 @@ open class CatalogHomeActivity : AppCompatActivity() {
         genreJob?.cancel()
         if (home || allRows.isEmpty()) return
         genreJob = lifecycleScope.launch {
+            // Complete the current render before a synchronous cache hit can update its controls.
+            kotlinx.coroutines.yield()
             var resolved = 0
             for (row in allRows) {
                 if (posterEnricher.cachedIds(row.item.title, row.item.date) != null) continue
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
                 posterEnricher.lookup(row.item.title, row.item.date)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 resolved++
                 if (resolved % 6 == 0) renderGenreChips(allRows, false)
             }
             if (resolved > 0) {
                 renderGenreChips(allRows, false)
-                if (genreFilterId == OTHER_GENRE) renderSection(preserveGridPosition = true)
+                if (genreFilterId != null) {
+                    captureSectionState()
+                    renderSection(preserveGridPosition = true, resolveGenres = false)
+                }
             }
         }
     }
 
     private fun renderGenreChips(allRows: List<VerifiedCatalogue.Row>, home: Boolean) {
-        val scroll = content.catalogGenreScroll
-        if (home) { scroll.visibility = View.GONE; return }
         val counts = LinkedHashMap<Int, Int>()
         for (row in allRows) {
-            posterEnricher.cachedIds(row.item.title, row.item.date)?.forEach { id ->
-                counts[id] = (counts[id] ?: 0) + 1
+            posterEnricher.cachedIds(row.item.title, row.item.date)?.distinct()?.forEach { id ->
+                if (TmdbGenres.label(id) != null) counts[id] = (counts[id] ?: 0) + 1
             }
         }
-        val available = counts.entries.sortedByDescending { it.value }.take(8)
-        if (available.isEmpty()) {
-            scroll.visibility = View.GONE
-            if (genreFilterId != null) genreFilterId = null
-            return
+        val choices = mutableListOf(CatalogGenreControls.Choice(null, getString(R.string.catalog_genre_all)))
+        counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            .forEach { (id, _) -> choices += CatalogGenreControls.Choice(id, TmdbGenres.label(id)!!) }
+        if (allRows.any { posterEnricher.cachedIds(it.item.title, it.item.date).isNullOrEmpty() }) {
+            choices += CatalogGenreControls.Choice(OTHER_GENRE, getString(R.string.catalog_genre_other))
         }
-        scroll.visibility = View.VISIBLE
-        val chips = content.catalogGenreChips
-        chips.removeAllViews()
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-        fun addChip(label: String, id: Int?) {
-            val chip = Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 14f
-                minHeight = dp(40)
-                minimumHeight = dp(40)
-                setPadding(dp(14), 0, dp(14), 0)
-                setBackgroundResource(R.drawable.catalog_card_background)
-                setTextColor(getColor(if (genreFilterId == id) R.color.app_primary else R.color.app_text_primary))
-                isSelected = genreFilterId == id
-                contentDescription = label
-                setOnClickListener {
-                    if (genreFilterId != id) {
-                        genreFilterId = id
-                        captureSectionState()
-                        renderSection(preserveGridPosition = false)
-                    }
-                }
-            }
-            chips.addView(chip, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40),
-            ).apply { marginEnd = dp(8) })
+        // A restored or now-empty filter remains a visible user choice, without adding catalogue rows.
+        genreFilterId?.takeIf { selected -> choices.none { it.id == selected } }?.let { selected ->
+            val label = if (selected == OTHER_GENRE) getString(R.string.catalog_genre_other) else TmdbGenres.label(selected)
+            if (label != null) choices += CatalogGenreControls.Choice(selected, label)
         }
-        addChip("Tümü", null)
-        available.forEach { (id, _) -> TmdbGenres.label(id)?.let { addChip(it, id) } }
-        if (allRows.any { posterEnricher.cachedIds(it.item.title, it.item.date).isNullOrEmpty() }) addChip("Diğer", OTHER_GENRE)
+        genreControls.render(choices, genreFilterId, !home, compact = posterSection, pinned = activeSection == CatalogSection.DISCOVER)
     }
-    private fun renderSection(preserveGridPosition: Boolean = false) {
+
+    private fun applyGenre(id: Int?) {
+        pendingDiscoverSelection = false
+        captureSectionState()
+        val state = sectionStates.getValue(activeSection)
+        state.focusTarget = if (genreControls.isOpen) CatalogGenreControls.MORE
+            else genreControls.focusKey() ?: CatalogGenreControls.PREFIX + (id?.toString() ?: "all")
+        genreFilterId = id
+        state.selectedId = null
+        state.layoutState = null
+        content.catalogGrid.scrollToPosition(0)
+        renderSection(preserveGridPosition = false)
+    }
+
+    private fun focusVisibleGridCard() {
+        if (sectionRows.isEmpty()) return
+        val position = grid.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }
+            ?: grid.findFirstVisibleItemPosition().coerceAtLeast(0)
+        grid.findViewByPosition(position)?.requestFocus()
+    }
+    private fun renderSection(preserveGridPosition: Boolean = false, resolveGenres: Boolean = true) {
         val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
         val top = grid.findViewByPosition(first)?.top
         val section = activeSection
@@ -1148,6 +1265,21 @@ open class CatalogHomeActivity : AppCompatActivity() {
         layoutReady = false
         val state = sectionStates.getValue(section)
         val home = section == CatalogSection.HOME
+        grid.spanCount = if (television && posterSection) 6 else resources.getInteger(R.integer.catalog_columns)
+        val discover = section == CatalogSection.DISCOVER
+        val tvPosters = television && posterSection && !discover
+        content.catalogBrandHeader.visibility = if (tvPosters) View.GONE else View.VISIBLE
+        content.catalogNotice.visibility = if (tvPosters) View.GONE else View.VISIBLE
+        content.catalogSectionFilters.visibility = if (tvPosters) View.GONE else View.VISIBLE
+        content.catalogHeading.textSize = if (compactDiscover) 18f else if (tvPosters) 32f else if (discover && television) 28f else 20f
+        content.catalogHeading.layoutParams = (content.catalogHeading.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = ((if (compactDiscover) 2 else if (tvPosters) 16 else if (discover) 8 else 0) * resources.displayMetrics.density).toInt()
+            bottomMargin = ((if (compactDiscover) 4 else if (tvPosters || discover) 12 else 0) * resources.displayMetrics.density).toInt()
+        }
+        content.catalogGenreScroll.layoutParams = (content.catalogGenreScroll.layoutParams as LinearLayout.LayoutParams).apply {
+            bottomMargin = ((if (discover) 0 else if (posterSection) 20 else 8) * resources.displayMetrics.density).toInt()
+        }
+        renderDiscoverChrome(discover)
         // Source-by-source shelves are gone from Home; the Keşfet grid is the single browse surface.
         if (::sourceShelves.isInitialized) sourceShelves.setVisible(false)
         content.catalogSourceShelves.visibility = View.GONE
@@ -1160,6 +1292,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         updateContinueImages()
         val allRows = if (home) emptyList() else sectionCatalogue.freshRows()
             .filter { section.accepts(it.item) }
+            .filter { !discover || state.kind == null || state.kind == it.item.identity.kind }
         val rows = allRows.filter { row ->
             genreFilterId == null ||
                 if (genreFilterId == OTHER_GENRE) posterEnricher.cachedIds(row.item.title, row.item.date).isNullOrEmpty()
@@ -1167,14 +1300,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         sectionRows = rows
         renderGenreChips(allRows, home)
-        resolveRemainingGenres(allRows, home)
+        if (resolveGenres) resolveRemainingGenres(allRows, home)
         val selectedPosition = rows.indexOfFirst { it.token == state.selectedId }.takeIf { it >= 0 } ?: 0
-        state.selectedId = rows.getOrNull(selectedPosition)?.token
+        if (rows.isNotEmpty()) state.selectedId = rows[selectedPosition].token
+        else if (!pendingDiscoverSelection) state.selectedId = null
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
         binding.catalogNavDiscover.isSelected = if (binding.catalogRailMovies != null) section == CatalogSection.DISCOVER else !home
-        content.catalogFilterAll.isSelected = section == CatalogSection.DISCOVER
-        content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES
-        content.catalogNavSeries.isSelected = section == CatalogSection.SERIES
+        content.catalogFilterAll.isSelected = discover && state.kind == null
+        content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES || discover && state.kind == ContentKind.MOVIE
+        content.catalogNavSeries.isSelected = section == CatalogSection.SERIES || discover && state.kind == ContentKind.SERIES
         content.catalogHeading.setText(section.titleResource())
         content.catalogEmpty.setText(sectionEmptyText(section, rows))
         categoryBack.isEnabled = section != CatalogSection.HOME
@@ -1182,9 +1316,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
             rows.map { M3uCatalogItem(it.item.title, it.item.playbackUrl.orEmpty(), it.item.poster) },
             lifecycleScope,
             { url -> loadHomeSourceThumbnail(url, false) },
-            { index -> if (activeSection == section && renderGeneration == generation) state.selectedId = rows.getOrNull(index)?.token },
+            { index -> if (activeSection == section && renderGeneration == generation && !pendingDiscoverSelection) state.selectedId = rows.getOrNull(index)?.token },
             { index ->
                 if (activeSection == section && renderGeneration == generation) {
+                    pendingDiscoverSelection = false
                     rows.getOrNull(index)?.let { row ->
                         state.selectedId = row.token
                         captureSectionState()
@@ -1193,7 +1328,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
                     }
                 }
             },
-            itemWidthDp = 132, imageHeightDp = 80,
+            itemWidthDp = if (posterSection) null else 132,
+            imageHeightDp = if (posterSection) null else 80,
+            posterGrid = posterSection,
+            compactPosterCaption = discover,
         )
         // Artwork loading is off by default (Home enables it explicitly); enable it for the visible grid.
         (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(!home)
@@ -1221,6 +1359,67 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         binding.root.requestLayout()
+    }
+
+    private fun renderDiscoverChrome(discover: Boolean) {
+        val compact = compactDiscover
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        content.root.setPadding(content.root.paddingLeft, dp(if (compact) 4 else 8), content.root.paddingRight, dp(if (compact) 4 else 8))
+        content.catalogBrandHeader.layoutParams = content.catalogBrandHeader.layoutParams.apply { height = dp(if (compact) 28 else 48) }
+        content.catalogGenreHeader.visibility = if (discover) View.VISIBLE else View.GONE
+        content.catalogContentsHeader.visibility = if (discover) View.VISIBLE else View.GONE
+        content.catalogNotice.textSize = if (compact) 10f else 12f
+        content.catalogGenreHeader.layoutParams = (content.catalogGenreHeader.layoutParams as LinearLayout.LayoutParams).apply {
+            height = dp(if (compact) 24 else 48)
+            topMargin = dp(if (compact) 4 else 12)
+        }
+        content.catalogContentsHeader.layoutParams = (content.catalogContentsHeader.layoutParams as LinearLayout.LayoutParams).apply {
+            height = dp(if (compact) 20 else 48)
+            topMargin = dp(if (compact) 4 else 12)
+            bottomMargin = dp(16)
+        }
+        content.catalogSectionFilters.layoutParams = content.catalogSectionFilters.layoutParams.apply { height = dp(if (compact) 32 else 48) }
+        content.catalogMore.layoutParams = content.catalogMore.layoutParams.apply {
+            height = dp(if (compact) 32 else 48)
+            width = height
+        }
+        content.catalogMore.setPadding(dp(if (compact) 6 else 12), dp(if (compact) 6 else 12), dp(if (compact) 6 else 12), dp(if (compact) 6 else 12))
+        content.catalogMoreLoading.layoutParams = content.catalogMoreLoading.layoutParams.apply { height = dp(if (compact) 32 else 48) }
+        content.catalogBrand.textSize = if (discover) 18f else 24f
+        val brand = getString(if (binding.catalogRailSettings != null) R.string.filmhub_tv_brand else R.string.catalog_brand)
+        content.catalogBrand.text = if (discover) android.text.SpannableString(brand).apply {
+            setSpan(android.text.style.ForegroundColorSpan(getColor(R.color.app_text_primary)), 0, minOf(4, length), 0)
+        } else brand
+        content.catalogSettings.apply {
+            layoutParams = layoutParams.apply { width = dp(if (compact) 28 else 48); height = width }
+            if (compact) setPadding(dp(4), dp(4), dp(4), dp(4))
+            else setPadding(headerSettingsPadding.left, headerSettingsPadding.top, headerSettingsPadding.right, headerSettingsPadding.bottom)
+            visibility = if (discover || binding.catalogRailSettings == null) View.VISIBLE else View.GONE
+            setImageResource(if (discover) android.R.drawable.ic_menu_search else R.drawable.settings_gear)
+            setBackgroundResource(if (discover) R.drawable.catalog_genre_option else R.drawable.catalog_card_background)
+            contentDescription = getString(if (discover) R.string.catalog_nav_search else R.string.settings_title)
+        }
+        listOf(content.catalogFilterAll, content.catalogNavMovies, content.catalogNavSeries).forEachIndexed { index, button ->
+            button.setBackgroundResource(if (discover) R.drawable.catalog_discover_segment else R.drawable.catalog_navigation_background)
+            if (compact) button.setPadding(button.paddingLeft, 0, button.paddingRight, 0)
+            button.layoutParams = (button.layoutParams as LinearLayout.LayoutParams).apply {
+                height = dp(if (compact) 32 else 48)
+                marginStart = if (discover && index > 0) (8 * resources.displayMetrics.density).toInt() else 0
+            }
+        }
+        if (discover) {
+            val kind = when (sectionStates.getValue(CatalogSection.DISCOVER).kind) {
+                ContentKind.MOVIE -> getString(R.string.catalog_nav_movies)
+                ContentKind.SERIES -> getString(R.string.catalog_nav_series)
+                else -> getString(R.string.catalog_genre_all)
+            }
+            val genre = when (val id = genreFilterId) {
+                null -> getString(R.string.catalog_genre_all)
+                OTHER_GENRE -> getString(R.string.catalog_genre_other)
+                else -> TmdbGenres.label(id) ?: getString(R.string.catalog_genre_other)
+            }
+            content.catalogFilterSummary.text = getString(R.string.catalog_filter_summary, kind, genre)
+        }
     }
 
     // Home's single browse row: currently verified content, independent of which source it came from.
@@ -1306,9 +1505,29 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
-        if (binding.root.isInTouchMode) return
+        if (binding.root.isInTouchMode || genreControls.isOpen) return
+        if (activeSection == CatalogSection.DISCOVER && target == GRID_FOCUS && !empty) {
+            if (grid.findViewByPosition(selectedPosition)?.requestFocus() == true) { pendingDiscoverSelection = false; return }
+        }
+        if (pendingDiscoverSelection && empty) return
+        if (target.startsWith(CatalogGenreControls.PREFIX) && genreControls.focus(target)) return
+        if (activeSection == CatalogSection.DISCOVER) {
+            val control = when (target) {
+                DISCOVER_SEARCH_FOCUS -> content.catalogSettings
+                DISCOVER_KIND_FOCUS + "discover" -> content.catalogFilterAll
+                DISCOVER_KIND_FOCUS + "movies" -> content.catalogNavMovies
+                DISCOVER_KIND_FOCUS + "series" -> content.catalogNavSeries
+                else -> null
+            }
+            if (control?.requestFocus() == true) return
+        }
         // An empty section has nothing to focus in the grid; its filter row is the only useful target.
-        if (empty && activeSection != CatalogSection.HOME) { content.catalogFilterAll.requestFocus(); return }
+        if (empty && activeSection != CatalogSection.HOME) {
+            if (activeSection == CatalogSection.DISCOVER) discoverKindButton().requestFocus()
+            else if (television && posterSection) genreControls.focus(CatalogGenreControls.PREFIX + "all")
+            else content.catalogFilterAll.requestFocus()
+            return
+        }
         when {
             target == DISCOVER_ALL_FOCUS -> content.catalogDiscoverAll.requestFocus()
             target == MORE_FOCUS && content.catalogMore.visibility == View.VISIBLE -> content.catalogMore.requestFocus()
@@ -1336,6 +1555,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun captureSectionState() {
         val state = sectionStates.getValue(activeSection)
+        if (pendingDiscoverSelection && activeSection == CatalogSection.DISCOVER) return
         if (activeSection == CatalogSection.HOME) {
             homeScrollPosition = content.catalogHomeScroll.scrollY
             movieRailState = content.catalogMovieRail.layoutManager?.onSaveInstanceState()
@@ -1351,6 +1571,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val focusedNavigation = navigation.entries.firstOrNull { it.value.hasFocus() }?.key
         state.focusTarget = when {
             demoLaunchInProgress -> state.focusTarget
+            activeSection == CatalogSection.DISCOVER && content.catalogSettings.hasFocus() -> DISCOVER_SEARCH_FOCUS
+            activeSection == CatalogSection.DISCOVER && content.catalogFilterAll.hasFocus() -> DISCOVER_KIND_FOCUS + "discover"
+            activeSection == CatalogSection.DISCOVER && content.catalogNavMovies.hasFocus() -> DISCOVER_KIND_FOCUS + "movies"
+            activeSection == CatalogSection.DISCOVER && content.catalogNavSeries.hasFocus() -> DISCOVER_KIND_FOCUS + "series"
+            genreControls.isOpen -> CatalogGenreControls.MORE
+            genreControls.focusKey() != null -> genreControls.focusKey()!!
             sourceShelves.focusedToken() != null -> sourceShelves.focusedToken()!!
             sourcesLaunchInProgress || myListLaunchInProgress -> state.focusTarget
             binding.catalogNavSources.hasFocus() -> SOURCES_NAV_FOCUS
@@ -1397,9 +1623,25 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 state.widthDp = saved.getInt(WIDTH)
                 state.columns = saved.getInt(COLUMNS)
                 state.focusTarget = saved.getString(FOCUS_TARGET) ?: GRID_FOCUS
+                state.genreId = if (saved.containsKey("catalog.genreId")) saved.getInt("catalog.genreId") else null
+                state.kind = ContentKind.values().firstOrNull { it.name == saved.getString("catalog.kind") }
+                    ?.takeIf { it == ContentKind.MOVIE || it == ContentKind.SERIES }
             }
         }
+        val discover = sectionStates.getValue(CatalogSection.DISCOVER)
+        if (discover.focusTarget.startsWith("discover:") && discover.focusTarget !in setOf(
+                DISCOVER_SEARCH_FOCUS, DISCOVER_KIND_FOCUS + "discover",
+                DISCOVER_KIND_FOCUS + "movies", DISCOVER_KIND_FOCUS + "series")) {
+            val kind = when (discover.kind) {
+                ContentKind.MOVIE -> "movies"
+                ContentKind.SERIES -> "series"
+                else -> "discover"
+            }
+            discover.focusTarget = DISCOVER_KIND_FOCUS + kind
+        }
         val home = sectionStates.getValue(CatalogSection.HOME)
+        pendingDiscoverSelection = activeSection == CatalogSection.DISCOVER &&
+            sectionStates.getValue(activeSection).focusTarget == GRID_FOCUS && sectionStates.getValue(activeSection).selectedId != null
         if (home.focusTarget == GRID_FOCUS) {
           // Home no longer renders a demo grid, so a restored grid target falls back to the feature card.
           home.focusTarget = FEATURE_FOCUS
@@ -1418,6 +1660,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         outState.putBoolean(CONTINUE_LAUNCH, continueLaunchInProgress)
         outState.putBoolean(MY_LIST_LAUNCH, myListLaunchInProgress)
         outState.putBoolean("catalog.settingsLaunch", settingsLaunchInProgress)
+        outState.putBoolean("catalog.genreDrawer", genreControls.isOpen)
+        outState.putString("catalog.genreDrawerFocus", genreControls.dialogFocus)
         outState.putBundle(SECTIONS, Bundle().apply {
             sectionStates.forEach { (section, state) ->
                 putBundle(section.key, Bundle().apply {
@@ -1426,6 +1670,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
                     putInt(WIDTH, state.widthDp)
                     putInt(COLUMNS, state.columns)
                     putString(FOCUS_TARGET, state.focusTarget)
+                    state.genreId?.let { putInt("catalog.genreId", it) }
+                    state.kind?.let { putString("catalog.kind", it.name) }
                 })
             }
         })
@@ -1433,6 +1679,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        genreJob?.cancel()
+        genreControls.dismiss(restoreFocus = false)
         moreJob?.cancel()
         moreLoading = false
         if (sectionLoading) {
@@ -1499,5 +1747,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         private const val FAVORITES_ALL_FOCUS = "favoritesAll"
         private const val SOURCES_NAV_FOCUS = "sourcesNav"
         private const val SEARCH_FOCUS = "search"
+        private const val DISCOVER_SEARCH_FOCUS = "discover:search"
+        private const val DISCOVER_KIND_FOCUS = "discover:kind:"
     }
 }

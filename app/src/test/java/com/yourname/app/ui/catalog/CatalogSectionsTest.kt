@@ -62,7 +62,8 @@ class CatalogSectionsTest {
         activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
         val manager = grid(activity).layoutManager as GridLayoutManager
         manager.scrollToPositionWithOffset(2, -17); layout(activity)
-        val card = grid(activity).findViewHolderForAdapterPosition(4)!!.itemView
+        // Portrait cards leave the next row off-screen here; keep a focused visible card in row2.
+        val card = grid(activity).findViewHolderForAdapterPosition(3)!!.itemView
         assertTrue(card.requestFocus()); layout(activity)
         val first = manager.findFirstVisibleItemPosition()
         val top = manager.findViewByPosition(first)!!.top
@@ -74,7 +75,7 @@ class CatalogSectionsTest {
         assertEquals(20, grid(activity).adapter!!.itemCount)
         assertEquals(first, manager.findFirstVisibleItemPosition())
         assertEquals(top, manager.findViewByPosition(first)!!.top)
-        assertTrue(grid(activity).findViewHolderForAdapterPosition(4)!!.itemView.hasFocus())
+        assertTrue(grid(activity).findViewHolderForAdapterPosition(3)!!.itemView.hasFocus())
         assertEquals(1, grid(activity).itemDecorationCount)
         more.performClick(); layout(activity)
         assertEquals(View.GONE, more.visibility)
@@ -196,7 +197,7 @@ class CatalogSectionsTest {
         assertEquals(1, grid(home.get()).itemDecorationCount)
         val spacing = android.graphics.Rect()
         grid(home.get()).getItemDecorationAt(0).getItemOffsets(spacing, grid(home.get()).getChildAt(0), grid(home.get()), RecyclerView.State())
-        assertEquals(10, spacing.bottom)
+        assertEquals(20, spacing.bottom)
         assertEquals("Film One", grid(home.get()).findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.myListTitle).text.toString())
         touch(grid(home.get()).findViewHolderForAdapterPosition(0)!!.itemView)
         val intent = shadowOf(home.get()).nextStartedActivity
@@ -229,6 +230,7 @@ class CatalogSectionsTest {
 }
 
 open class SectionFixture : CatalogHomeActivity() {
+    override suspend fun lookupCatalogueMetadata(title: String, date: String?): com.yourname.app.data.tmdb.TmdbLookup? = null
     override suspend fun loadHomeSourcePage(source: HomeSource, page: Int): List<HomeSourceItem> = emptyList()
     override fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? = null
     override fun readHomeSources(): List<HomeSource> = listOf(HomeSource("archive", ArchiveSource.CANONICAL_URL, HomeProvider.ARCHIVE))

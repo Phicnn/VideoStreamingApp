@@ -6,6 +6,28 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Clear removal and high-contrast TV Tüm türler focus | 2026-11-10 | `DISCOVER_OVERFLOW_FOCUS-2026-11-10.md` | `Request and scope`, `Ownership / evidence boundaries` |
+| Operational state before clear removal/TV overflow focus | 2026-11-10 | `CURRENT_STATE-before-overflow-focus-2026-11-10.md` | whole file |
+| Open validation before clear removal/TV overflow focus | 2026-11-10 | `VALIDATION_BACKLOG-before-overflow-focus-2026-11-10.md` | whole file |
+| Architecture before clear removal | 2026-11-10 | `PROJECT_STRUCTURE-before-overflow-focus-2026-11-10.md` | whole file |
+| User-authorized Keşfet reference APK install/open | 2026-11-10 | `TV_DISCOVER_REFERENCE_INSTALL-2026-11-10.md` | whole file |
+| Keşfet reference hierarchy, in-page type/genre filters and posters | 2026-11-10 | `DISCOVER_REFERENCE_UI-2026-11-10.md` | `Approved scope`, `Developer verification / correction history`, `Final implementation and remaining limits` |
+| Operational state before Keşfet reference redesign | 2026-11-10 | `CURRENT_STATE-before-discover-reference-2026-11-10.md` | whole file |
+| Open validation before Keşfet reference redesign | 2026-11-10 | `VALIDATION_BACKLOG-before-discover-reference-2026-11-10.md` | whole file |
+| Architecture before Keşfet in-page kind/genre controls | 2026-11-10 | `PROJECT_STRUCTURE-before-discover-reference-2026-11-10.md` | whole file |
+| Keşfet-only TV review, observed focus issues and UI work | 2026-11-10 | `DISCOVER_DEVICE-2026-11-10.md` | `Observed behaviour`, `Prioritized findings / suggested work (no fixes made)` |
+| Operational state before Keşfet device review | 2026-11-10 | `CURRENT_STATE-before-discover-device-2026-11-10.md` | whole file |
+| Open validation before Keşfet device review | 2026-11-10 | `VALIDATION_BACKLOG-before-discover-device-2026-11-10.md` | whole file |
+| User-authorized genre/poster UI APK build/install/open | 2026-11-10 | `TV_GENRE_INSTALL-2026-11-10.md` | whole file |
+| Approved TV genre pills/drawer and poster geometry | 2026-11-10 | `GENRE_POSTER_UI-2026-11-10.md` | `Request and acceptance scope`, `Developer verification and corrections`, `Final implementation and limits` |
+| Operational state before approved genre/poster UI | 2026-11-10 | `CURRENT_STATE-before-genre-ui-2026-11-10.md` | whole file |
+| Open validation before approved genre/poster UI | 2026-11-10 | `VALIDATION_BACKLOG-before-genre-ui-2026-11-10.md` | whole file |
+| Architecture before approved genre/poster UI | 2026-11-10 | `PROJECT_STRUCTURE-before-genre-ui-2026-11-10.md` | whole file |
+| User-authorized current TV APK build/install/open | 2026-11-10 | `TV_INSTALL-2026-11-10.md` | whole file |
+| Remaining-test diagnosis, corrections and current-state reconciliation | 2026-11-10 | `REMAINING_TEST_CLEANUP-2026-11-10.md` | `Diagnosis`, `Actual verification`, `Documentation reconciliation` |
+| Operational state before remaining-test cleanup (includes stale checkpoint) | 2026-11-10 | `CURRENT_STATE-before-test-cleanup-2026-11-10.md` | whole file |
+| Open validation before remaining-test cleanup | 2026-11-10 | `VALIDATION_BACKLOG-before-test-cleanup-2026-11-10.md` | whole file |
+| Architecture before reconciliation with DeepSeek poster/genre/window work | 2026-11-10 | `PROJECT_STRUCTURE-before-test-cleanup-2026-11-10.md` | whole file |
 | Operational record before approved compact Home design | 2026-11-09 | `CURRENT_STATE-before-compact-home-2026-11-09.md` | whole file |
 | Open validation before approved compact Home design | 2026-11-09 | `VALIDATION_BACKLOG-before-compact-home-2026-11-09.md` | whole file |
 | User-authorized latest TV debug APK build/install/open | 2026-11-09 | `TV_INSTALL-2026-11-09.md` | whole file |

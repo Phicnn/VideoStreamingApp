@@ -6,6 +6,7 @@ import com.yourname.app.data.tmdb.TmdbRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -28,9 +29,10 @@ internal class PosterEnricher(
         val cacheKey = key(title, date)
         cache[cacheKey]?.let { return it }
         if (cacheKey in missing) return null
-        val found = runCatching {
+        val found = try {
             if (date.isNullOrBlank()) search(title) else movie(title, date)
-        }.getOrNull()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
         if (found == null) missing += cacheKey else cache[cacheKey] = found
         return found
     }

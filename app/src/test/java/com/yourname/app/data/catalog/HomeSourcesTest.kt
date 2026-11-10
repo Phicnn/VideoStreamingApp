@@ -7,12 +7,21 @@ import com.yourname.app.data.archive.M3uCatalogItem
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class HomeSourcesTest {
     @Test fun pagesOutsideExistingProviderLimitsAreExhaustedWithoutNetwork() = runBlocking {
-        for (source in listOf(HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)!!, HomeSources.fromUrl("https://tilvids.com")!!)) {
-            for (page in listOf(0, -1, 6, Int.MAX_VALUE)) {
-                assertTrue(HomeSources.loadPage(source, page).isEmpty())
+        val limits = listOf(
+            HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)!! to ArchiveSource.MAX_PAGES,
+            HomeSources.fromUrl("https://tilvids.com")!! to 5,
+        )
+        for ((source, maxPage) in limits) {
+            for (page in listOf(0, -1, maxPage + 1, Int.MAX_VALUE)) {
+                assertTrue("${source.provider} page $page must be exhausted", HomeSources.loadPage(source, page).isEmpty())
             }
         }
     }

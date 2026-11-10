@@ -14,6 +14,7 @@ import com.yourname.app.data.playability.PlayabilityTtl
  * fabricates titles, years or types.
  */
 open class LocalCatalogHomeFixture : CatalogHomeActivity() {
+    override suspend fun lookupCatalogueMetadata(title: String, date: String?): com.yourname.app.data.tmdb.TmdbLookup? = null
     override fun createCatalogIndexStore(): com.yourname.app.data.catalog.CatalogIndexStore? = null
     override fun readHomeSources(): List<HomeSource> = sources
     override suspend fun loadHomeSource(source: HomeSource): List<HomeSourceItem> = contents

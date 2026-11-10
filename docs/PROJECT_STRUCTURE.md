@@ -42,7 +42,7 @@ HomeSourceItem (kimlik + başlık + görsel + oynatma URL'i)
 PlayabilityRecord (VERIFIED / FAILED + kanıt türü + TTL)
         │  filtre: yalnız tazelenmiş VERIFIED
         ▼
-Ana sayfa rafları (HomeSourceShelves)  ·  Doğrulanmış katalog (VerifiedCatalogue)
+Doğrulanmış katalog (VerifiedCatalogue) → Ana sayfa Keşfet satırı / bölüm grid'leri
         │
         ├── Archive satırı → ArchiveDetailsActivity → ArchivePlayerActivity
         └── diğer satır    → ortak oynatıcı (stream intent)
@@ -64,16 +64,31 @@ kalırsa satır/etiket düşer.
 
 ## 4. Ana sayfa ve katalog yüzeyi
 
-- `HomeSources`: kaynak başına en fazla `MAX_SOURCES = 10`, raf başına `MAX_SHELF_ITEMS = 200`,
-  doğrulama penceresi 6, son tarih 8 sn.
-- `HomeSourceShelves`: raf başına istek/doğrulama/eylem işleri, açık "Yeniden dene" devamı, aynı pencere
-  koruması ve bilinen-hatalı içeriğin dışlanması. Görseller yalnız raf görünürken yüklenir.
+- `HomeSources`: en fazla 10 kaynak, kaynak başına 400 öğelik pencere; Archive en fazla 20 sayfa,
+  Tilvids 5 sayfa. Ortak katalog doğrulama grubu 20, son tarih 8 sn.
+- `HomeSourceShelves`: eski kaynak rafı bileşeni; güncel ana sayfa tarafından oluşturulmaz.
 - `VerifiedCatalogue`: Keşfet/Filmler/Diziler ortak doğrulanmış listesi; ilk yükleme sonrası açık
   kullanıcı eylemiyle `loadMore` ve `HomeSources.loadPage` üzerinden sayfalama. Sağlayıcı sınırları,
   sayfalar arası kimlik tekilleştirme, iptal/hata sonrası yeniden deneme ve TTL budaması bu katmandadır.
   Satırın hash'li token'ı ve kaynak kimliği yönlendirmede korunur; kartta yalnız başlık görünür.
 - `CatalogHomeActivity`: ilk katalog yüklemesini tek lifecycle işiyle yönetir; yükleniyor/boş/grid
   durumları ayrıdır. Daha fazla oku mevcut ağırlıklı grid'in kardeşidir; eklemede görünür konum/odak korunur.
+  Etkin kaynak listesi/revizyonu değişince ortak katalog yeniden yüklenir. Bölüm içi başlık araması
+  kaldırılmıştır; TMDB tür çipleri yerel filtreler, ortak arama ayrı `SourceSearchActivity` hedefindedir.
+  `HomePosterCard`, ana sayfanın kompakt afiş boyutlarını diğer grid'lerden ayrı tutar.
+- `CatalogGenreControls`: gerçek türler için kararlı anahtarlı kısa çip satırı ve sağda modal tür paneli;
+  seçili tür kırmızı, kumanda odağı beyaz çerçeveyle ayrılır. `CatalogSectionState.genreId` bölüm bazında
+  seçimi saklar; panel Geri ile kapanır ve odağı açan düğmeye verir, duruşta kapatılır.
+  Keşfet/Filmler/Diziler TV grid'i altı sütun kullanır; `M3uCatalogAdapter` yalnız katalog grid'lerinde
+  `CatalogPosterImageView` ölçümünü 2:3 oranına geçirir. Diğer kart çağrıları yerel ImageView ölçümünü kullanır.
+- Keşfet'in Tümü/Filmler/Diziler kontrolleri sayfa içinde `CatalogSectionState.kind` ile yerel tür
+  kapısı uygular; ayrı ray hedeflerine geçmez. Tür seç ve İçerikler/seçim özeti
+  satırları Keşfet'e özeldir. Ayrı temizleme eylemi yoktur; iki Tümü seçeneği kendi filtresini sıfırlar. Başlık arama simgesi
+  mevcut ortak aramaya gider ve dönüş odağını saklar. Keşfet de TV'de altı 2:3 afiş kullanır.
+  Tür satırı gerçek genişliğe sığdırılır, tüm-türler düğmesi Keşfet'te kaydırma alanı dışında sabittir;
+  aktif/odaklı seçimin korunması asenkron metadata güncellemelerinden ayrıdır.
+  Tüm türler odağı açık dolgu/koyu yazı/kırmızı çerçeveyle ayrıca belirtilir; yerel ve AppCompat
+  arka plan tint'i bu durum seçicisini maskelemez. Normal türlerin kırmızı seçim stili değişmez.
 - `CatalogSection`: bölüm → `ContentKind` kapısı (Filmler = MOVIE, Diziler = SERIES, Keşfet = tümü).
   Sağlayıcı SERIES üretmediği için Diziler dürüstçe boştur.
 - `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
@@ -106,18 +121,20 @@ kalırsa satır/etiket düşer.
 
 - `TmdbClient`/`TmdbRepository`/`TmdbMovie`: Bearer read-token tercih, API anahtarı alternatif;
   yapılandırma yoksa tamamen etkisiz.
-- Eşleşme yalnız **normalize başlık + bilinen yıl** ile benzersizse kabul edilir; sonuç detay
-  kimliği/başlık/yıl ile yeniden doğrulanır. Belirsiz/yılsız durumda kaynak verisi kalır.
-- Kapsam: yalnız **Archive film detayı**. Dizi/katalog geneli metadata, kalıcı TMDB önbelleği ve
-  kimlik göçü yoktur. Kaynak başlık/süre/oynatılabilirlik her zaman otoritedir.
+- Archive detay eşleşmesi **normalize başlık + bilinen yıl** ile benzersiz olmalıdır; sonuç detay
+  kimliği/başlık/yıl ile yeniden doğrulanır. `PosterEnricher`, katalog/Listem kapakları ve bölüm türleri
+  için de film araması kullanır; yıl yoksa tek kesin başlık eşleşmesini kabul eder, yoksa kaynak görseli kalır.
+  İlk zenginleştirme grubu 8 öğedir; bölüm türleri arka planda tamamlanır. Odaklanan afiş arka planı renklendirir.
+- `PosterEnricher` örneği eşleşmeleri/sonuçsuz aramaları bellekte tutar. Kalıcı TMDB önbelleği, diziye
+  özel TMDB eşleştirmesi ve kimlik göçü yoktur. Kaynak kimliği/oynatılabilirlik her zaman otoritedir.
 - Kimlik bilgileri yalnız yok sayılan `local.properties` içinde; loglanmaz.
 
 ## 8. Depolama ve önbellek
 
 - Room (`AppDatabase`, `WatchHistoryDao`): izleme geçmişi; şema/dependency değişikliği yok.
 - `ArchiveProgressStore`: `archive:<identifier>` anahtarıyla ilerleme; tamamlanınca temizlenir.
-- `PlayabilityEvidenceStore`: sürümlü `AtomicFile` (≤256 kayıt / 128 KiB), süreç yeniden başlasa da
-  tazelik korunur; `PlayabilityStore` bellek içi LRU (256), budamada FAILED korunur.
+- `PlayabilityEvidenceStore`: sürümlü `AtomicFile` (≤512 kayıt / 128 KiB), süreç yeniden başlasa da
+  tazelik korunur; `PlayabilityStore` bellek içi LRU (512), budamada FAILED korunur.
 - `CatalogIndexStore`, `ArchiveDetailsSnapshotStore`, `SubmittedUrlHistoryStore`: küçük, sınırlı yerel
   depolar. Görsel önbelleği 4 MiB sınırlıdır.
 
@@ -134,7 +151,7 @@ kalırsa satır/etiket düşer.
 - Yedi hedef: Ana Sayfa · Keşfet · Filmler · Diziler · Listem · Kaynaklar · Ara; altta sabitlenmiş
   Ayarlar dişlisi. TV rayı dinamiktir: içerikte64dp ikon şeridi, içerik sınırında SOL ile176dp marka/
   etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. Ana sayfa içerik
-  odaklıdır (İzlemeye devam et · Listem · Keşfet satırı); kaynak
+  odaklıdır (İzlemeye devam et · Keşfet · Listem satırı); kaynak
   başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır.
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
