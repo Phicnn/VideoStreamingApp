@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Kaynaklar list screen. Structural values live here; margins/type scale come from
-  values/source_management_dimens.xml (values-television overrides them for 1080p TV).
-  Every control is D-pad focusable; the RecyclerView scrolls focused cards into view.
+  Kaynaklar list screen, phone layout (<600 dp). Tablet/TV uses layout-w600dp with the
+  wider header row. Both variants keep every binding id; values/source_management_dimens.xml
+  scales type and spacing, values-television overrides it for TV.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -24,7 +24,7 @@
         android:layout_weight="1"
         android:orientation="vertical"
         android:paddingStart="@dimen/source_screen_padding_horizontal"
-        android:paddingTop="@dimen/source_screen_padding_vertical"
+        android:paddingTop="12dp"
         android:paddingEnd="@dimen/source_screen_padding_horizontal"
         android:paddingBottom="6dp">
 
@@ -44,15 +44,15 @@
                 android:gravity="center_vertical"
                 android:minHeight="@dimen/source_button_height"
                 android:minWidth="0dp"
-                android:paddingStart="@dimen/source_button_padding"
-                android:paddingEnd="@dimen/source_button_padding"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:text="@string/source_management_back"
                 android:textAllCaps="false"
                 android:textColor="@color/source_management_text_primary"
                 android:textSize="@dimen/source_button_text_size"
                 app:icon="@drawable/source_back_arrow"
                 app:iconGravity="textStart"
-                app:iconPadding="8dp"
+                app:iconPadding="6dp"
                 app:iconTint="@color/source_management_text_primary" />
 
             <Space
@@ -78,8 +78,9 @@
                     android:id="@+id/sourceRegistryCaption"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:letterSpacing="0.18"
+                    android:ellipsize="end"
+                    android:letterSpacing="0.12"
+                    android:maxLines="1"
                     android:text="@string/source_management_caption"
                     android:textColor="@color/source_management_text_tertiary"
                     android:textSize="@dimen/source_caption_size" />
@@ -90,45 +91,37 @@
             android:id="@+id/sourceRegistryHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/source_top_gap"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
 
-            <LinearLayout
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/sourceRegistryTitle"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/source_management_title"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_title_size"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/sourceRegistryTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:accessibilityHeading="true"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="@string/source_management_title"
-                    android:textColor="@color/source_management_text_primary"
-                    android:textSize="@dimen/source_title_size"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/sourceRegistrySubtitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:maxLines="2"
-                    android:text="@string/source_management_subtitle"
-                    android:textColor="@color/source_management_text_secondary"
-                    android:textSize="@dimen/source_subtitle_size" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/sourceRegistrySubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="2"
+                android:text="@string/source_management_subtitle"
+                android:textColor="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_subtitle_size" />
 
             <Button
                 android:id="@+id/sourceRegistryAdd"
                 style="@style/CatalogCardButton"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="@dimen/source_button_height"
-                android:layout_marginStart="16dp"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/archive_apply_background"
                 android:gravity="center"
                 android:minHeight="@dimen/source_button_height"
@@ -146,7 +139,7 @@
             android:id="@+id/sourceRegistryFiltersScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/source_header_gap"
+            android:layout_marginTop="10dp"
             android:focusable="false"
             android:scrollbars="none">
 
@@ -166,8 +159,8 @@
                     android:minWidth="0dp"
                     android:paddingStart="@dimen/source_chip_padding"
                     android:paddingEnd="@dimen/source_chip_padding"
-                    android:textColor="@color/source_chip_text"
                     android:textAllCaps="false"
+                    android:textColor="@color/source_chip_text"
                     android:textSize="@dimen/source_chip_text_size" />
 
                 <Button
@@ -181,8 +174,8 @@
                     android:minWidth="0dp"
                     android:paddingStart="@dimen/source_chip_padding"
                     android:paddingEnd="@dimen/source_chip_padding"
-                    android:textColor="@color/source_chip_text"
                     android:textAllCaps="false"
+                    android:textColor="@color/source_chip_text"
                     android:textSize="@dimen/source_chip_text_size" />
 
                 <Button
@@ -196,8 +189,8 @@
                     android:minWidth="0dp"
                     android:paddingStart="@dimen/source_chip_padding"
                     android:paddingEnd="@dimen/source_chip_padding"
-                    android:textColor="@color/source_chip_text"
                     android:textAllCaps="false"
+                    android:textColor="@color/source_chip_text"
                     android:textSize="@dimen/source_chip_text_size" />
             </LinearLayout>
         </HorizontalScrollView>
@@ -205,7 +198,7 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="@dimen/source_list_gap"
+            android:layout_marginTop="8dp"
             android:layout_weight="1">
 
             <androidx.recyclerview.widget.RecyclerView

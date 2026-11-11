@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -278,6 +279,63 @@ class SourceManagementActivityTest {
         addDialog(a).onBackPressed(); layout(a)
         assertNull(dialogField(a, "addDialog"))
         assertTrue(add.hasFocus())
+        controller.pause().stop().destroy()
+    }
+    private fun seed(count: Int) {
+        val store = SourceRegistryStore(context)
+        repeat(count) { store.confirm(source(it), 5).getOrThrow() }
+    }
+    @Test fun phoneLayoutKeepsFullWidthAddAndIconOnlyCardActions() {
+        seed(1)
+        val controller = screen(); val a = controller.get()
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, a.findViewById<View>(R.id.sourceRegistryAdd).layoutParams.width)
+        assertTrue(action(a, 0, R.id.sourceOpen) is android.widget.ImageButton)
+        controller.pause().stop().destroy()
+    }
+    @Test @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    fun tabletLayoutUsesWideHeaderAndLabelledCardAction() {
+        seed(1)
+        val controller = screen(); val a = controller.get()
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, a.findViewById<View>(R.id.sourceRegistryAdd).layoutParams.width)
+        val open = action(a, 0, R.id.sourceOpen)
+        assertTrue(open is Button)
+        assertEquals(a.getString(R.string.source_management_open), (open as Button).text.toString())
+        controller.pause().stop().destroy()
+    }
+    @Test fun recreationKeepsFilterAndFocusedCard() {
+        seed(4)
+        val controller = screen(); val a = controller.get()
+        click(a, R.id.sourceFilterEnabled)
+        val more = action(a, 1, R.id.sourceMore)
+        assertTrue(more.requestFocus()); layout(a)
+        val key = list(a).findContainingItemView(more)!!.tag
+        controller.recreate(); val b = controller.get(); layout(b)
+        assertTrue(b.findViewById<View>(R.id.sourceFilterEnabled).isSelected)
+        val focused = b.window.decorView.findFocus()
+        assertNotNull("Recreation must restore card focus", focused)
+        assertEquals(R.id.sourceMore, focused!!.id)
+        assertEquals(key, list(b).findContainingItemView(focused)?.tag)
+        controller.pause().stop().destroy()
+    }
+    @Test fun recreationReopensAddDialogWithDraftAndChosenType() {
+        val controller = screen(); val a = controller.get()
+        openAdd(a)
+        typeUrl(a, "https://example.org/keep.m3u")
+        clickDialog(a, addDialog(a), R.id.sourceAddTypeM3u)
+        controller.recreate(); val b = controller.get(); layout(b)
+        val dialog = addDialog(b); layoutDialog(dialog)
+        assertEquals("https://example.org/keep.m3u", dialog.findViewById<EditText>(R.id.sourceAddUrl).text.toString())
+        assertTrue(dialog.findViewById<View>(R.id.sourceAddTypeM3u).isSelected)
+        controller.pause().stop().destroy()
+    }
+    @Test fun recreationReopensDetailsForTheSameSource() {
+        seed(2)
+        val controller = screen(); val a = controller.get()
+        clickDialog(a, openMenu(a, 0), R.id.sourceMenuDetails)
+        val title = text(detailsDialog(a), R.id.sourceDetailsTitle)
+        controller.recreate(); val b = controller.get(); layout(b)
+        val dialog = detailsDialog(b); layoutDialog(dialog)
+        assertEquals(title, text(dialog, R.id.sourceDetailsTitle))
         controller.pause().stop().destroy()
     }
 }

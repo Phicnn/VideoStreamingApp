@@ -70,6 +70,15 @@ open class SourceManagementActivity : AppCompatActivity() {
     private var restoreMenuFocus = true
     private var pendingInitialFocus = false
     private var stopping = false
+    // Recreated (rotation/process) UI state: scroll, focus, and the dialog that was open.
+    private var pendingRecreationRestore = false
+    private var restoreDialog: String? = null
+    private var restoreDialogKey: String? = null
+    private var restoreScroll = 0
+    private var restoreFocusKey: String? = null
+    private var restoreFocusAction = 0
+    private var removeRowKey: String? = null
+    private var recreationCaptured = false
     private val retryAt = mutableMapOf<String, Long>()
 
     private data class FocusTarget(val key: String, val action: Int, val index: Int)
@@ -112,6 +121,13 @@ open class SourceManagementActivity : AppCompatActivity() {
         filter = SourceFilter.values().getOrNull(savedInstanceState?.getInt("filter") ?: 0) ?: SourceFilter.ALL
         expectedType = ExpectedSourceType.values().getOrNull(savedInstanceState?.getInt("expectedType") ?: 0) ?: ExpectedSourceType.AUTO
         savedInstanceState?.getBundle("cooldowns")?.let { saved -> saved.keySet().forEach { retryAt[it] = saved.getLong(it) } }
+        restoreScroll = savedInstanceState?.getInt("restoreScroll", 0) ?: 0
+        restoreDialog = savedInstanceState?.getString("restoreDialog")
+        restoreDialogKey = savedInstanceState?.getString("restoreDialogKey")
+        restoreFocusKey = savedInstanceState?.getString("restoreFocusKey")
+        restoreFocusAction = savedInstanceState?.getInt("restoreFocusAction", 0) ?: 0
+        pendingRecreationRestore = savedInstanceState != null &&
+            (restoreDialog != null || restoreScroll > 0 || restoreFocusKey != null)
         adapter = SourceRegistryAdapter(::openContent, ::showMenu)
         binding.sourceRegistryList.layoutManager = LinearLayoutManager(this)
         binding.sourceRegistryList.adapter = adapter
@@ -129,6 +145,7 @@ open class SourceManagementActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         stopping = false
+        recreationCaptured = false
         renderRegistry()
     }
 
@@ -184,6 +201,51 @@ open class SourceManagementActivity : AppCompatActivity() {
         else if (pendingInitialFocus) {
             pendingInitialFocus = false
             focusInitial()
+        }
+        if (pendingRecreationRestore) applyRecreationRestore()
+    }
+
+    /** Restores scroll, card focus and the dialog that was open before a rotation/recreation. */
+    private fun applyRecreationRestore() {
+        pendingRecreationRestore = false
+        if (stopping || isFinishing || isDestroyed) return
+        val scroll = restoreScroll
+        val key = restoreFocusKey
+        val action = restoreFocusAction.takeIf { it != 0 } ?: R.id.sourceMore
+        val dialog = restoreDialog
+        val dialogKey = restoreDialogKey
+        restoreScroll = 0
+        restoreFocusKey = null
+        restoreFocusAction = 0
+        restoreDialog = null
+        restoreDialogKey = null
+        (binding.sourceRegistryList.layoutManager as? LinearLayoutManager)
+            ?.scrollToPositionWithOffset(scroll.coerceAtLeast(0), 0)
+        if (dialog == null) {
+            val focusIndex = key?.let { wanted -> visibleRows.indexOfFirst { it.source.key == wanted } } ?: -1
+            if (key != null && focusIndex >= 0) {
+                focusCard(FocusTarget(key, action, focusIndex))
+                // The list may lay out after the first post; make the exact action the final owner.
+                binding.sourceRegistryList.post {
+                    if (stopping || isFinishing || isDestroyed) return@post
+                    val holder = binding.sourceRegistryList.findViewHolderForAdapterPosition(focusIndex)
+                    holder?.itemView?.findViewById<View>(action)?.requestFocus()
+                }
+            }
+            return
+        }
+        binding.root.post {
+            if (stopping || isFinishing || isDestroyed) return@post
+            if (dialog == "add") {
+                openAddDialog(keepExpectedType = true)
+                return@post
+            }
+            val row = visibleRows.firstOrNull { it.source.key == dialogKey } ?: return@post
+            when (dialog) {
+                "menu" -> showMenu(row, binding.sourceRegistryAdd)
+                "details" -> openDetails(row)
+                "remove" -> confirmRemoval(row)
+            }
         }
     }
 
@@ -429,14 +491,14 @@ open class SourceManagementActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- add dialog
 
-    private fun openAddDialog() {
+    private fun openAddDialog(keepExpectedType: Boolean = false) {
         if (addDialog != null || running) return
         if (!readable) {
             binding.sourceRegistryStatus.setText(R.string.registry_read_error)
             return
         }
         focusBeforeDialog = binding.root.findFocus() ?: binding.sourceRegistryAdd
-        expectedType = ExpectedSourceType.AUTO
+        if (!keepExpectedType) expectedType = ExpectedSourceType.AUTO
         val add = DialogSourceAddBinding.inflate(layoutInflater)
         addBinding = add
         add.sourceAddUrl.setText(draft)
@@ -660,8 +722,10 @@ open class SourceManagementActivity : AppCompatActivity() {
             .setNegativeButton(R.string.registry_cancel, null)
             .setPositiveButton(R.string.registry_remove, null).create()
         removeDialog = dialog
+        removeRowKey = row.source.key
         dialog.setOnDismissListener {
             removeDialog = null
+            removeRowKey = null
             if (!handled && !stopping) focusCard(FocusTarget(row.source.key, R.id.sourceMore, index))
         }
         dialog.show()
@@ -685,6 +749,38 @@ open class SourceManagementActivity : AppCompatActivity() {
         super.onUserInteraction()
     }
 
+    private fun captureRecreationState() {
+        if (recreationCaptured) return
+        recreationCaptured = true
+        restoreScroll = (binding.sourceRegistryList.layoutManager as? LinearLayoutManager)
+            ?.findFirstVisibleItemPosition()?.coerceAtLeast(0) ?: 0
+        focusedTarget()?.let {
+            restoreFocusKey = it.key
+            restoreFocusAction = it.action
+        }
+        when {
+            addDialog != null -> restoreDialog = "add"
+            menuDialog != null -> {
+                restoreDialog = "menu"
+                restoreDialogKey = menuRow?.source?.key
+            }
+            detailsDialog != null -> {
+                restoreDialog = "details"
+                restoreDialogKey = detailsRow?.source?.key
+            }
+            removeDialog != null -> {
+                restoreDialog = "remove"
+                restoreDialogKey = removeRowKey
+            }
+        }
+    }
+
+    override fun onPause() {
+        // Capture before onStop dismisses the dialogs; onSaveInstanceState may run afterwards.
+        captureRecreationState()
+        super.onPause()
+    }
+
     override fun onStop() {
         stopping = true
         val interrupted = running || candidate != null
@@ -699,10 +795,16 @@ open class SourceManagementActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         addBinding?.sourceAddUrl?.text?.toString()?.let { draft = it }
+        captureRecreationState()
         outState.putString("draft", draft)
         outState.putInt("filter", filter.ordinal)
         outState.putInt("expectedType", expectedType.ordinal)
         outState.putBundle("cooldowns", Bundle().apply { retryAt.forEach { (key, time) -> putLong(key, time) } })
+        outState.putInt("restoreScroll", restoreScroll)
+        restoreFocusKey?.let { outState.putString("restoreFocusKey", it) }
+        outState.putInt("restoreFocusAction", restoreFocusAction)
+        restoreDialog?.let { outState.putString("restoreDialog", it) }
+        restoreDialogKey?.let { outState.putString("restoreDialogKey", it) }
         super.onSaveInstanceState(outState)
     }
 
