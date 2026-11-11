@@ -379,7 +379,20 @@ class CatalogShowcaseTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
     }
-
+    @Test fun firstDownAfterTouchingMoreStaysInTheCatalogueRows() {
+        val home = screen(touch = true); val activity = home.get()
+        val more = activity.findViewById<View>(R.id.catalogMore)
+        more.visibility = View.VISIBLE
+        assertTrue(more.requestFocusFromTouch()); layout(activity)
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN); layout(activity)
+        val focused = activity.window.decorView.findFocus()
+        assertNotNull("Down must leave a focused node", focused)
+        assertNotSame(activity.findViewById<View>(R.id.catalogNavHome), focused)
+        val firstFavorite = list(activity, R.id.catalogFavoritesRail).findViewHolderForAdapterPosition(0)!!.itemView
+        assertTrue("Down from More lands in the Listem row, not the navigation rail",
+            focused === firstFavorite || firstFavorite.hasFocus())
+        home.pause().stop().destroy()
+    }
 
 }
 

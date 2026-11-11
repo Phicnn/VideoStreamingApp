@@ -855,9 +855,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     /** Focuses a rail's first card even when the rail is scrolled away from it. */
     private fun focusFirstCard(rail: androidx.recyclerview.widget.RecyclerView): Boolean {
-        rail.findViewHolderForAdapterPosition(0)?.itemView?.let { if (it.requestFocus()) return true }
+        val touch = binding.root.isInTouchMode
+        fun focus(view: View?): Boolean = when {
+            view == null -> false
+            touch -> view.requestFocusFromTouch()
+            else -> view.requestFocus()
+        }
+        if (focus(rail.findViewHolderForAdapterPosition(0)?.itemView)) return true
         rail.scrollToPosition(0)
-        rail.post { rail.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+        rail.post { focus(rail.findViewHolderForAdapterPosition(0)?.itemView) }
         return true
     }
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -1032,13 +1038,23 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private fun handleHomeDpad(keyCode: Int): Boolean {
         val rail = focusedHomeRail()
         if (rail == null) {
+            val focused = binding.root.findFocus()
+            val navigationRail = binding.catalogRail
+            val insideNavigation = focused != null && navigationRail != null && isInsideRail(navigationRail, focused)
+            if (insideNavigation) return false
             if (content.catalogFeatureDetails.hasFocus()) {
                 return keyCode == KeyEvent.KEYCODE_DPAD_DOWN && claimHomeFocusDown(null)
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && content.catalogMore.hasFocus()) {
+                // A touch-focused More arrow has nothing below it in focus-search terms, so the
+                // framework would wrap to the navigation rail. Keep the key in the content.
+                if (focusFirstCard(content.catalogFavoritesRail)) return true
+                return true
             }
             // A cold launch can leave the window without any focused node: claim the key so framework
             // search cannot pick the navigation rail. Focused headers, actions and navigation keep
             // their existing framework traversal.
-            return binding.root.findFocus() == null && focusHomeDefault()
+            return focused == null && focusHomeDefault()
         }
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (rail === content.catalogContinueRail) moveContinueFocus(right = false) else moveRailFocus(rail, right = false)
