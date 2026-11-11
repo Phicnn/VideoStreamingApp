@@ -513,7 +513,7 @@ open class ArchiveDetailsActivity : AppCompatActivity() {
         launchingPlayer = true
         binding.archivePlay.isEnabled = false
         binding.archiveStartOver.isEnabled = false
-        startActivity(ArchivePlayerActivity.intent(this, identifier, startOver))
+        startActivity(ArchivePlayerActivity.intent(this, identifier, startOver, acceptedTmdb()?.id))
     }
 
     private fun refreshProgress() {

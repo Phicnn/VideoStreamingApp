@@ -561,7 +561,7 @@ internal class HomeSourceShelves(
             launchSelected(ArchiveDetailsActivity.intent(activity, identifier), target); return
         }
         if (shelf.source.provider != HomeProvider.TILVIDS) {
-            ArchivePlayerActivity.streamIntent(activity, item.playbackUrl.orEmpty(), item.title)?.let { launchSelected(it, target) }
+            ArchivePlayerActivity.sourceStreamIntent(activity, shelf.source, item)?.let { launchSelected(it, target) }
             return
         }
         shelf.pending = item; setStatus(shelf, activity.getString(R.string.url_resolving)); shelf.retry.visibility = View.GONE
@@ -574,7 +574,8 @@ internal class HomeSourceShelves(
                 val url = permits.withPermit { resolve(uuid) }
                 if (!current(version) || shelves[shelf.source.key] !== shelf) return@launch
                 if (!freshSelection(shelf, item)) { shelf.pending = null; return@launch }
-                val intent = ArchivePlayerActivity.streamIntent(activity, url, item.title) ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+                val intent = ArchivePlayerActivity.sourceStreamIntent(activity, shelf.source, item, url)
+                    ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
                 shelf.pending = null; launchSelected(intent, target)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { if (current(version) && shelves[shelf.source.key] === shelf) failed(shelf, failure) }

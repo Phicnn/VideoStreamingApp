@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.widget.FrameLayout
-import com.yourname.app.data.archive.ArchiveEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,5 +100,5 @@ class ArchiveContinueAdapterTest {
         scope.cancel()
     }
 
-    private fun entry(id: String) = ArchiveEntry(id, id, null)
+    private fun entry(id: String) = ContinueCard(id, id)
 }

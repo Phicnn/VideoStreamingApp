@@ -26,6 +26,9 @@ import com.yourname.app.data.archive.TilvidsPage
 import com.yourname.app.data.archive.TilvidsVideo
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveErrorKind
+import com.yourname.app.data.catalog.HomeSource
+import com.yourname.app.data.catalog.HomeSources
+import com.yourname.app.data.catalog.SourceRegistryStore
 import com.yourname.app.databinding.ActivitySourceResultsBinding
 import com.yourname.app.scraper.ContentScraper
 import com.yourname.app.scraper.ScrapedContent
@@ -56,6 +59,7 @@ open class SourceResultsActivity : AppCompatActivity() {
     private var tilvidsMore = true
     private var selectedVideoId: String? = null
     private var pendingVideo: TilvidsVideo? = null
+    private var playlistSource: HomeSource? = null
     private var retryAt = 0L
     private var forwardGesture = false
     private var restoreTilvidsPages = 1
@@ -134,14 +138,18 @@ open class SourceResultsActivity : AppCompatActivity() {
         request?.cancel()
         candidate = null
         playlistItems = emptyList()
+        playlistSource = null
         fetching = true
         error = null
         render()
         request = lifecycleScope.launch {
             try {
                 if (playlistMode) {
-                    val items = if (M3uCatalogRepository.isHls(page)) listOf(M3uCatalogItem("HLS video", page)) else loadPlaylist(page)
+                    val hls = M3uCatalogRepository.isHls(page)
+                    val source = if (hls) null else registeredSource()
+                    val items = if (hls) listOf(M3uCatalogItem("HLS video", page)) else loadPlaylist(page)
                     if (!isCurrent(current)) return@launch
+                    playlistSource = source
                     playlistItems = items.take(M3uCatalogRepository.MAX_ITEMS)
                     playlistItems.firstOrNull { it.posterUrl != it.videoUrl && SubmittedUrlHistoryStore.persistableCover(it.posterUrl) != null }
                         ?.posterUrl?.let { SubmittedUrlHistoryStore(this@SourceResultsActivity).rememberCover(page, it) }
@@ -234,13 +242,18 @@ open class SourceResultsActivity : AppCompatActivity() {
     private fun playPlaylist(index: Int) {
         if (fetching || launching || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val item = playlistItems.getOrNull(index) ?: return
-        val target = ArchivePlayerActivity.streamIntent(this, item.videoUrl, item.title) ?: return
+        val source = playlistSource?.takeIf { it == registeredSource() }
+        val target = ArchivePlayerActivity.sourceStreamIntent(this, source, HomeSources.playlistItem(item)) ?: return
         selectedIndex = index
         playlistState = grid.onSaveInstanceState()
         playlistFocusPending = true
         launching = true
         render()
         startActivity(target)
+    }
+
+    private fun registeredSource() = HomeSources.fromUrl(page)?.let { selected ->
+        runCatching { SourceRegistryStore(applicationContext).enabledSources().singleOrNull { it.key == selected.key } }.getOrNull()
     }
     private fun nearTilvidsEnd() = tilvidsItems.isNotEmpty() && grid.findLastVisibleItemPosition() >= tilvidsItems.size - grid.spanCount * 2
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -329,9 +342,12 @@ open class SourceResultsActivity : AppCompatActivity() {
         render()
         request = lifecycleScope.launch {
             try {
+                val source = registeredSource()
                 val url = resolveTilvids(video.uuid)
                 if (!isCurrent(current)) return@launch
-                val target = ArchivePlayerActivity.streamIntent(this@SourceResultsActivity, url, video.title)
+                val item = HomeSources.tilvidsItem(video) ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+                val target = ArchivePlayerActivity.sourceStreamIntent(this@SourceResultsActivity,
+                    source?.takeIf { it == registeredSource() }, item, url)
                     ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
                 generation++
                 resolving = false

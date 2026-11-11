@@ -22,7 +22,9 @@ data class HomeSourceItem(
     val playbackUrl: String? = null,
       val identity: SourceContentIdentity,
       /** Release date/year the provider reports; TMDB matches on it. */
-      val date: String? = null
+      val date: String? = null,
+      val resumeId: String? = null,
+      val subtitleIdentity: WyzieMediaIdentity? = null
 )
 
 object HomeSources {
@@ -63,12 +65,12 @@ object HomeSources {
             HomeSourceItem(item.identifier, item.title, "https://archive.org/services/img/" + item.identifier, date = item.date, identity = it)
         }
     }
-    fun tilvidsItems(entries: List<TilvidsVideo>): List<HomeSourceItem> = entries.mapNotNull { item ->
-        SourceContentIdentity.tilvids(item.uuid)?.let { HomeSourceItem(item.uuid, item.title, item.posterUrl, identity = it) }
-    }
-    fun playlistItems(entries: List<M3uCatalogItem>): List<HomeSourceItem> = entries.map {
-        HomeSourceItem(it.videoUrl, it.title, it.posterUrl, it.videoUrl, SourceContentIdentity.pending(ContentProvider.M3U))
-    }
+    fun tilvidsItems(entries: List<TilvidsVideo>): List<HomeSourceItem> = entries.mapNotNull(::tilvidsItem)
+    fun tilvidsItem(item: TilvidsVideo): HomeSourceItem? = SourceContentIdentity.tilvids(item.uuid)
+        ?.let { HomeSourceItem(item.uuid, item.title, item.posterUrl, identity = it) }
+    fun playlistItems(entries: List<M3uCatalogItem>): List<HomeSourceItem> = entries.map(::playlistItem)
+    fun playlistItem(item: M3uCatalogItem) = HomeSourceItem(item.videoUrl, item.title, item.posterUrl, item.videoUrl,
+        SourceContentIdentity.pending(ContentProvider.M3U), resumeId = item.resumeId, subtitleIdentity = item.subtitleIdentity)
     /** Next page of a paged provider; single-page providers return nothing. */
     suspend fun loadPage(source: HomeSource, page: Int): List<HomeSourceItem> = when (source.provider) {
         HomeProvider.ARCHIVE -> if (page in 1..ArchiveSource.MAX_PAGES) archiveItems(ArchiveRepository().search(page).entries) else emptyList()

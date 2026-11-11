@@ -1,5 +1,6 @@
 package com.yourname.app.data.archive
 
+import com.yourname.app.data.catalog.WyzieMediaIdentity
 data class ArchiveEntry(val identifier: String, val title: String, val date: String?)
 
 data class ArchivePage(val entries: List<ArchiveEntry>, val hasMore: Boolean)
@@ -21,7 +22,8 @@ data class ArchiveDetails(
     val availability: ArchiveAvailability
 )
 
-data class PlaybackDescriptor(val uri: String, val mimeType: String, val title: String)
+data class PlaybackDescriptor(val uri: String, val mimeType: String?, val title: String, val sourceDate: String? = null,
+    val subtitleIdentity: WyzieMediaIdentity? = null)
 
 enum class ArchiveErrorKind { ACCESS, NETWORK, TIMEOUT, PARSE, UNAVAILABLE, RATE_LIMIT }
 

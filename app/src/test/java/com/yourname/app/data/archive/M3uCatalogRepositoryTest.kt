@@ -11,6 +11,50 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class M3uCatalogRepositoryTest {
+    @Test fun resumeIdsAreExplicitUniqueAndCannotComeFromQuotedValues() {
+        val items = M3uCatalogRepository.parse("""
+            #EXTM3U
+            #EXTINF:-1 tvg-id="keep-1",First
+            a.mp4?sig=rotating
+            #EXTINF:-1 tvg-id="duplicate",Second
+            b.mp4
+            #EXTINF:-1 tvg-id="duplicate",Same URL
+            b.mp4
+            #EXTINF:-1 group-title="text tvg-id='fake'",No identity
+            c.mp4
+            #EXTINF:-1 tvg-id="https://example.invalid/key",Unsafe id
+            d.mp4
+        """.trimIndent(), "https://fixture.invalid/list.m3u")
+        assertEquals(listOf("keep-1", null, null, null), items.map { it.resumeId })
+    }
+
+    @Test fun subtitleMetadataRequiresExplicitMediaTypeAndCompleteUnambiguousId() {
+        val items = M3uCatalogRepository.parse("""
+            #EXTM3U
+            #EXTINF:-1 filmhub-content-type="movie" filmhub-tmdb-id="42",Film
+            a.mp4
+            #EXTINF:-1 tvg-id="show-s1e2" filmhub-content-type="episode" filmhub-imdb-id="tt0944947" filmhub-season="1" filmhub-episode="2",Episode 2
+            b.mp4
+            #EXTINF:-1 tvg-id="show-s1e3" filmhub-content-type="episode" filmhub-imdb-id="tt0944947" filmhub-season="1",Missing episode
+            c.mp4
+            #EXTINF:-1 filmhub-content-type="movie" filmhub-imdb-id="tt0944947" filmhub-tmdb-id="42",Two IDs
+            d.mp4
+            #EXTINF:-1 group-title="filmhub-content-type='movie' filmhub-tmdb-id='42'",Quoted text
+            e.mp4
+            #EXTINF:-1 filmhub-tmdb-id="42",Unknown type
+            f.mp4
+        """.trimIndent(), "https://fixture.invalid/list.m3u")
+        assertEquals("42", items[0].subtitleIdentity?.id)
+        assertNull(items[0].resumeId)
+        assertEquals("show-s1e2", items[1].resumeId)
+        val episode = items[1].subtitleIdentity!!
+        assertEquals("tt0944947", episode.id)
+        assertEquals(1, episode.season)
+        assertEquals(2, episode.episode)
+        assertTrue(items.drop(2).all { it.subtitleIdentity == null })
+        assertEquals("show-s1e3", items[2].resumeId)
+    }
+
     @Test fun quotedCommasBomCrLfRelativeUrlsAndBlankMetadataAreParsed() {
         val text = "\uFEFF#EXTM3U\r\n#EXTINF:-1 tvg-name=\"A,B\" tvg-logo=\"../art,a.jpg\", Film, title\r\n../video.mp4?sig=one#part\r\n#EXTINF:0, \r\n#comment\r\n\r\nsecond.m3u8?token=two\r\n"
         val items = M3uCatalogRepository.parse(text, "https://list.invalid/new/list.m3u")

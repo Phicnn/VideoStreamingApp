@@ -12,9 +12,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.R
 import com.yourname.app.data.archive.ArchiveEntry
+import com.yourname.app.data.catalog.HomeSources
+import com.yourname.app.data.catalog.SourceProgressStore
+import com.yourname.app.data.catalog.SourceResumeRef
 import com.yourname.app.ui.archive.ArchivePlayerActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Before
@@ -22,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
@@ -43,6 +48,38 @@ class ArchiveContinueHomeTest {
         ContinueHomeFixture.thumbnailRequest = null
         ContinueHomeFixture.thumbnailsStarted = 0
         ContinueHomeFixture.thumbnailsCancelled = 0
+    }
+
+    @Test fun sourceProgressSharesArchiveRailAndRemainsHideableWhenSourceIsMissing() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = SourceProgressStore.get(context)
+        val ref = SourceResumeRef.forId(HomeSources.fromUrl("https://missing.invalid/playlist.m3u")!!, "episode-2")!!
+        runBlocking { store.save(ref, "Episode 2", 15000, 60000).join() }
+        val home = home()
+        val activity = home.get()
+        try {
+            assertEquals(3, rail(activity).adapter!!.itemCount)
+            val source = card(activity, 0)
+            assertEquals("Episode 2", source.findViewById<TextView>(R.id.continueTitle).text.toString())
+            assertEquals(250, source.findViewById<android.widget.ProgressBar>(R.id.continueProgress).progress)
+            assertEquals(entries[0].title, card(activity, 1).findViewById<TextView>(R.id.continueTitle).text.toString())
+            source.performClick()
+            val launch = shadowOf(activity).nextStartedActivity
+            assertEquals(ref, ArchivePlayerActivity.validatedSourceResume(launch))
+            assertNull(ArchivePlayerActivity.validatedStream(launch))
+            home.pause().stop().restart().start().resume().visible()
+            layout(activity)
+            val remove = card(activity, 0).findViewById<View>(R.id.continueRemove)
+            remove.requestFocus()
+            remove.performClick()
+            runBlocking { assertTrue(store.continuing().none { it.ref == ref }) }
+            layout(activity)
+            assertEquals(2, rail(activity).adapter!!.itemCount)
+            assertEquals(entries[0].title, card(activity, 0).findViewById<TextView>(R.id.continueTitle).text.toString())
+        } finally {
+            home.pause().stop().destroy()
+            runBlocking { store.save(ref, "Episode 2", 0, 60000).join() }
+        }
     }
 
     @Test fun railIsBoundedHorizontalHomeOnlyAndLeavesGridSelectionAlone() {
@@ -96,6 +133,9 @@ class ArchiveContinueHomeTest {
         assertEquals(setOf("com.yourname.app.archive.IDENTIFIER", ArchivePlayerActivity.EXTRA_START_OVER), intent.extras!!.keySet())
         assertFalse(intent.getBooleanExtra(ArchivePlayerActivity.EXTRA_START_OVER, true))
         assertEquals("second", intent.getStringExtra("com.yourname.app.archive.IDENTIFIER"))
+        assertTrue(ArchivePlayerActivity.isSubtitleArchiveLaunch(intent, enabled = true))
+        assertFalse(ArchivePlayerActivity.isSubtitleArchiveLaunch(intent, enabled = false))
+        assertNull(ArchivePlayerActivity.validatedSubtitleMovieId(intent, enabled = true))
         assertNull(shadowOf(activity).nextStartedActivity)
         home.pause().stop().restart().start().resume().visible()
         layout(activity)

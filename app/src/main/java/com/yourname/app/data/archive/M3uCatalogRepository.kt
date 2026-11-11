@@ -1,5 +1,6 @@
 package com.yourname.app.data.archive
 
+import com.yourname.app.data.catalog.WyzieMediaIdentity
 import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -11,7 +12,8 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 /** One card in a remote M3U movie/series catalogue. Logos are metadata only, never fetched here. */
-data class M3uCatalogItem(val title: String, val videoUrl: String, val posterUrl: String? = null)
+data class M3uCatalogItem(val title: String, val videoUrl: String, val posterUrl: String? = null,
+    val resumeId: String? = null, val subtitleIdentity: WyzieMediaIdentity? = null)
 
 /** Ordinary .m3u catalogues; .m3u8 entries remain whole HLS streams. DASH is not installed. */
 class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,
@@ -21,6 +23,9 @@ class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,
         const val MAX_ITEMS = 2000
         private val videoExtensions = setOf("mp4", "m4v", "mov", "webm", "mkv", "m3u8", "ts")
         private val logoPattern = Regex("tvg-logo\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+        private val attributePattern = Regex("(?:^|\\s)([A-Za-z][A-Za-z0-9_-]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
+        private val entryIdPattern = Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
+        internal fun validEntryId(value: String) = entryIdPattern.matches(value)
         internal fun validHlsManifest(body: String, url: String): Boolean {
             if (body.toByteArray(Charsets.UTF_8).size > 64 * 1024) return false
             val lines = body.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
@@ -50,14 +55,41 @@ class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,
             }
             return -1
         }
+
+        private fun subtitleIdentity(attributes: Map<String, List<String>>): WyzieMediaIdentity? {
+            val type = attributes["filmhub-content-type"]?.singleOrNull()
+            val tmdb = attributes["filmhub-tmdb-id"]
+            val imdb = attributes["filmhub-imdb-id"]
+            val id = when {
+                tmdb != null && imdb == null -> tmdb.singleOrNull()?.takeIf(WyzieMediaIdentity::validTmdb)
+                imdb != null && tmdb == null -> imdb.singleOrNull()?.takeIf(WyzieMediaIdentity::validImdb)
+                else -> null
+            } ?: return null
+            val season = attributes["filmhub-season"]
+            val episode = attributes["filmhub-episode"]
+            return when (type) {
+                "movie" -> if (season == null && episode == null) WyzieMediaIdentity.from(id) else null
+                "episode" -> {
+                    val seasonValue = season?.singleOrNull() ?: return null
+                    val episodeValue = episode?.singleOrNull() ?: return null
+                    WyzieMediaIdentity.from(id, seasonValue, episodeValue)
+                }
+                else -> null
+            }
+        }
+
         fun parse(playlistText: String, playlistUrl: String): List<M3uCatalogItem> {
             val base = safeHttpUri(playlistUrl) ?: return emptyList()
             require(playlistText.toByteArray(Charsets.UTF_8).size <= MAX_PLAYLIST_BYTES) { "Playlist too large" }
             require(!playlistText.lineSequence().any { it.trim().removePrefix("\uFEFF").startsWith("#EXT-X", true) }) { "HLS manifests are not catalogues" }
             val entries = ArrayList<M3uCatalogItem>()
             val seen = HashSet<String>()
+            val seenIds = HashSet<String>()
+            val duplicateIds = HashSet<String>()
             var pendingTitle: String? = null
             var pendingPoster: String? = null
+            var pendingId: String? = null
+            var pendingSubtitle: WyzieMediaIdentity? = null
             for (raw in playlistText.lineSequence()) {
                 val line = raw.trim().removePrefix("\uFEFF")
                 if (line.startsWith("#EXTINF:", true)) {
@@ -66,18 +98,25 @@ class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,
                     pendingTitle = if (delimiter < 0) null else metadata.substring(delimiter + 1)
                         .map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(240).ifBlank { null }
                     pendingPoster = logoPattern.find(metadata)?.groupValues?.getOrNull(1)
+                    val attributes = if (delimiter < 0) emptyMap() else attributePattern.findAll(metadata.substring(0, delimiter))
+                        .groupBy({ it.groupValues[1].lowercase(Locale.ROOT) }, { it.groupValues[2].ifEmpty { it.groupValues[3] } })
+                    val ids = attributes["tvg-id"].orEmpty()
+                    ids.filter(::validEntryId).forEach { if (!seenIds.add(it)) duplicateIds.add(it) }
+                    pendingId = ids.singleOrNull()?.takeIf(::validEntryId)
+                    pendingSubtitle = subtitleIdentity(attributes)
                     continue
                 }
                 if (line.isBlank() || line.startsWith('#')) continue
+                // An ID repeated beyond the display ceiling is still ambiguous.
+                if (entries.size >= MAX_ITEMS) continue
                 val video = resolveHttpUrl(base, line)
                 if (video != null && URI(video).path.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT) in videoExtensions && seen.add(video)) {
                     entries.add(M3uCatalogItem(pendingTitle ?: "Video "+(entries.size + 1), video,
-                        pendingPoster?.let { resolveHttpUrl(base, it) }))
+                        pendingPoster?.let { resolveHttpUrl(base, it) }, pendingId, pendingSubtitle))
                 }
-                pendingTitle = null; pendingPoster = null
-                if (entries.size >= MAX_ITEMS) break
+                pendingTitle = null; pendingPoster = null; pendingId = null; pendingSubtitle = null
             }
-            return entries
+            return entries.map { if (it.resumeId in duplicateIds) it.copy(resumeId = null) else it }
         }
     }
     suspend fun load(playlistUrl: String): List<M3uCatalogItem> {

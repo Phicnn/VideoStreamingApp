@@ -133,6 +133,34 @@ kalırsa satır/etiket düşer.
   süreç ölümünden dönüşte korunur (kaydedilmiş örnek durum); kaydedilmiş durumu olmayan soğuk açılışta
   akış varsayılanlarıyla başlar.
 - Parça seçimiyle gerçek medya değişikliği cihazda doğrulanmış değildir (bkz. backlog).
+- Yerel Wyzie altyazı servisi `node tools/wyzie-proxy/server.mjs` ile başlatılır (Node.js 20+).
+  Yalnız `127.0.0.1:8787` üzerinde dinler. `WYZIE_API_KEY` süreç ortamından veya Git tarafından yok sayılan
+  `local.properties` dosyasından okunur. TMDB film kimliğiyle yapılan Türkçe aramada dönen imzalı
+  bağlantılar sunucuda tutulur. İstemci süreli bir kimlikle yalnız seçtiği SRT/WebVTT dosyasını alır.
+- `local.properties` içindeki `WYZIE_LOCAL_SUBTITLES=true` ayarı, debug derlemesinde emülatörün
+  `10.0.2.2:8787` üzerinden yerel servise erişmesini sağlar. Oynatıcı varsa Archive detayının doğruladığı
+  TMDB kimliğini kullanır. İzlemeye devam et akışında kimliği, Altyazı ara seçildiğinde mevcut Archive
+  başlığı ve yılıyla eşleştirir. Başarılı eşleşme oynatma oturumunda saklanır. Arama yalnızca Türkçedir.
+- Seçilen metin bellekte tutulur ve mevcut konum ve oynatma durumuyla Media3'e eklenir. Seçim
+  ekran yeniden oluşturulduğunda korunur. Wyzie araması yerel debug emülatörüyle sınırlıdır.
+- M3U sağlayıcısı, Türkçe altyazı için `filmhub-content-type="movie"` ile tek bir `filmhub-tmdb-id`
+  veya `filmhub-imdb-id` sunabilir. `filmhub-content-type="episode"` için bu kimlik diziye ait olmalı,
+  `filmhub-season` ve `filmhub-episode` birlikte verilmelidir. Bu alanlar `#EXTINF` satırında, başlıktan
+  önce yer alır. Kaynakta altyazı kimliği yoksa gömülü altyazılar oynatıcıdan seçilebilir.
+
+```m3u
+#EXTM3U
+#EXTINF:-1 tvg-id="film-42" filmhub-content-type="movie" filmhub-tmdb-id="42",Film
+https://example.com/film.mp4
+#EXTINF:-1 tvg-id="show-s1e2" filmhub-content-type="episode" filmhub-imdb-id="tt0944947" filmhub-season="1" filmhub-episode="2",Bölüm 2
+https://example.com/episode-2.mp4
+```
+
+- İzlemeye devam et, etkin Tilvids/M3U kaynaklarındaki ileri sarılabilir ve canlı olmayan içerikleri
+  kaydeder. Tilvids UUID, M3U liste içinde benzersiz `tvg-id` kullanır. Bölümler ayrı kimlik taşır.
+  `SourceProgressStore` kaynak anahtarının özetini, öğe kimliğini ve izleme konumunu saklar. Oynatıcı
+  devam ederken adresi kaynaktan yeniden çözer. Ana sayfada son izlenen 10 kaynak kaydı mevcut Archive
+  kayıtlarıyla aynı raftadır. M3U altyazı araması, devam kaydından bağımsızdır.
 
 ## 7. TMDB zenginleştirme (isteğe bağlı)
 

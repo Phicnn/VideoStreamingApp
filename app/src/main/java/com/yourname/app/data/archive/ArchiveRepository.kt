@@ -78,7 +78,7 @@ class ArchiveRepository {
     suspend fun resolvePlayback(identifier: String): PlaybackDescriptor {
         val details = details(identifier)
         val video = details.videos.firstOrNull() ?: throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
-        return PlaybackDescriptor(ArchiveSource.downloadUri(identifier, video.filename).toString(), "video/mp4", details.entry.title)
+        return PlaybackDescriptor(ArchiveSource.downloadUri(identifier, video.filename).toString(), "video/mp4", details.entry.title, details.entry.date)
     }
 
     private suspend fun requestJson(uri: Uri, maxBytes: Int): JSONObject = withContext(Dispatchers.IO) {

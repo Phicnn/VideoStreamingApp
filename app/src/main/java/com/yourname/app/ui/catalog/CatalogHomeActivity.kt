@@ -99,7 +99,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var layoutReady = false
     private var archiveLaunchInProgress = false
     private var continueLaunchInProgress = false
-    private var continueItems = emptyList<ArchiveEntry>()
+    private var continueItems = emptyList<ContinueCard>()
     private var continueRequest: Job? = null
     private var continueGeneration = 0
     private var continueFocusPending = false
@@ -115,6 +115,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var embeddedMyListItems: List<com.yourname.app.data.archive.ArchiveEntry> = emptyList()
     private var embeddedMyListLoaded = false
     private var embeddedMyListJob: Job? = null
+    private var embeddedMyListFocusEpoch: Int? = null
     private var embeddedDetailsLaunch = false
     private var discoverSection = CatalogSection.DISCOVER
     private var searchLaunchInProgress = false
@@ -167,6 +168,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     protected open fun hideContinueItem(identifier: String): Deferred<Result<Unit>> = ArchiveProgressStore.get(this).hide(identifier)
     protected open suspend fun loadContinueThumbnail(identifier: String): Bitmap? {
         val entry = continueItems.firstOrNull { it.identifier == identifier }
+        if (entry?.source != null) return null
         val tmdb = entry?.let { posterEnricher.poster(it.title, it.date) }
         if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
         return thumbnailLoader.load(identifier)
@@ -229,7 +231,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogNavSeries.setOnClickListener { selectKind(CatalogSection.SERIES) }
         binding.catalogNavDiscover.setOnClickListener { navigateTo(CatalogSection.DISCOVER, binding.catalogNavDiscover.hasFocus()) }
         content.catalogFilterAll.setOnClickListener { selectKind(CatalogSection.DISCOVER) }
-        binding.catalogNavMyList.setOnClickListener { openMyListSection() }
+        binding.catalogNavMyList.setOnClickListener {
+            openMyListSection(binding.catalogRail != null && binding.catalogNavMyList.hasFocus())
+        }
         content.catalogFavoritesAll.setOnClickListener { openMyListSection() }
         content.catalogDiscoverAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER) }
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
@@ -391,6 +395,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private val archiveProgressStore by lazy { com.yourname.app.data.archive.ArchiveProgressStore.get(this) }
+    private val sourceProgressStore by lazy { com.yourname.app.data.catalog.SourceProgressStore.get(this) }
 
     private fun refreshContinueItems() {
         continueRequest?.cancel()
@@ -398,7 +403,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         continueRequest = lifecycleScope.launch {
             try {
                 pendingHide?.await()?.getOrThrow()
-                val items = loadContinueItems()
+                val archive = loadContinueItems().map { ContinueCard(it.identifier, it.title, it.date) }
+                val items = sourceProgressStore.continuing().map { ContinueCard(it.ref.focusKey, it.title, source = it) } + archive
                 if (current != continueGeneration || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
                 if (pendingHide != null) {
                     val state = sectionStates.getValue(CatalogSection.HOME)
@@ -425,8 +431,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     /** Listem opens inside the catalogue, so the TV rail never disappears while browsing it. */
-    private fun openMyListSection() {
+    private fun openMyListSection(keepNavigationFocus: Boolean = false) {
         captureSectionState()
+        embeddedMyListFocusEpoch = if (keepNavigationFocus) null else focusEpoch
         myListOpen = true
         content.catalogHomeScroll.visibility = View.GONE
         content.catalogDiscover.visibility = View.GONE
@@ -455,7 +462,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     /** My List covers keep the same TMDB-first order as the rest of the catalogue. */
-    private suspend fun loadEmbeddedMyListThumbnail(identifier: String): android.graphics.Bitmap? {
+    protected open suspend fun loadEmbeddedMyListThumbnail(identifier: String): android.graphics.Bitmap? {
         val entry = embeddedMyListItems.firstOrNull { it.identifier == identifier }
         val tmdb = entry?.let { posterEnricher.poster(it.title, it.date) }
         if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
@@ -476,8 +483,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         (grid.adapter as? ArchiveMyListAdapter)?.setImagesEnabled(true)
+        val epoch = embeddedMyListFocusEpoch
         grid.post {
-            if (myListOpen && grid.findFocus() == null) {
+            if (myListOpen && epoch != null && epoch == focusEpoch && grid.findFocus() == null) {
                 (grid.findViewHolderForAdapterPosition(0)?.itemView ?: grid).requestFocus()
             }
         }
@@ -661,8 +669,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 if (identifier == null) { demoLaunchInProgress = false; renderSection(); return }
                 startActivity(com.yourname.app.ui.archive.ArchiveDetailsActivity.intent(this, identifier))
             }
-            row.item.playbackUrl != null -> startActivity(
-                com.yourname.app.ui.archive.ArchivePlayerActivity.streamIntent(this, row.item.playbackUrl!!, row.item.title)!!)
+            row.item.playbackUrl != null -> {
+                val playerIntent = ArchivePlayerActivity.sourceStreamIntent(this, row.source, row.item)
+                if (playerIntent != null) startActivity(playerIntent) else { demoLaunchInProgress = false; renderSection() }
+            }
+            row.source.provider == HomeProvider.TILVIDS -> {
+                val ref = com.yourname.app.data.catalog.SourceResumeRef.forItem(row.source, row.item)
+                if (ref != null) startActivity(ArchivePlayerActivity.sourceResumeIntent(this, ref, row.item.title))
+                else { demoLaunchInProgress = false; renderSection() }
+            }
             else -> { demoLaunchInProgress = false; renderSection() }
         }
     }
@@ -744,12 +759,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (pendingHide != null || continueLaunchInProgress || activeSection != CatalogSection.HOME) return
         hideIdentifier = identifier
         hideIndex = continueItems.indexOfFirst { it.identifier == identifier }.coerceAtLeast(0)
-        pendingHide = hideContinueItem(identifier)
+        val source = continueItems.firstOrNull { it.identifier == identifier }?.source
+        pendingHide = if (source != null) sourceProgressStore.hide(source.ref) else hideContinueItem(identifier)
         (content.catalogContinueRail.adapter as? ArchiveContinueAdapter)?.setBusy(true)
         refreshContinueItems()
     }
 
-    private fun showContinueItems(items: List<ArchiveEntry>) {
+    private fun showContinueItems(items: List<ContinueCard>) {
         if (content.catalogContinueRail.hasFocus() && !continueFocusPending) {
             captureSectionState()
             continueFocusPending = true
@@ -762,12 +778,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 }
             }, { hideContinue(it.identifier) }, { item ->
                 if (!continueFocusPending) sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier + ":remove"
-            }, fractionOf = { entry -> archiveProgressStore.fractionOf(entry.identifier) }) { item ->
+            }, fractionOf = { entry -> entry.source?.fraction ?: archiveProgressStore.fractionOf(entry.identifier) }) { item ->
                 if (activeSection == CatalogSection.HOME && pendingHide == null && !continueLaunchInProgress && item in continueItems) {
                     captureSectionState()
                     sectionStates.getValue(CatalogSection.HOME).focusTarget = CONTINUE_FOCUS + item.identifier
                     continueLaunchInProgress = true
-                    startActivity(ArchivePlayerActivity.intent(this, item.identifier))
+                    val ref = item.source?.ref
+                    startActivity(if (ref != null) ArchivePlayerActivity.sourceResumeIntent(this, ref, item.title)
+                        else ArchivePlayerActivity.intent(this, item.identifier))
                 }
             }
         }
@@ -1399,9 +1417,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val selectedPosition = rows.indexOfFirst { it.token == state.selectedId }.takeIf { it >= 0 } ?: 0
         if (rows.isNotEmpty()) state.selectedId = rows[selectedPosition].token
         else if (!pendingDiscoverSelection) state.selectedId = null
-        navigation.forEach { (destination, button) -> button.isSelected = destination == section }
+        navigation.forEach { (destination, button) -> button.isSelected = !myListOpen && destination == section }
         binding.catalogNavMyList.isSelected = myListOpen
-        binding.catalogNavDiscover.isSelected = if (binding.catalogRailMovies != null) section == CatalogSection.DISCOVER else !home
+        binding.catalogNavDiscover.isSelected = !myListOpen &&
+            (if (binding.catalogRailMovies != null) section == CatalogSection.DISCOVER else !home)
         content.catalogFilterAll.isSelected = discover && state.kind == null
         content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES || discover && state.kind == ContentKind.MOVIE
         content.catalogNavSeries.isSelected = section == CatalogSection.SERIES || discover && state.kind == ContentKind.SERIES
@@ -1605,7 +1624,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
     private fun restoreFocus(target: String, selectedPosition: Int, empty: Boolean) {
-        if (binding.root.isInTouchMode || genreControls.isOpen) return
+        if (myListOpen || binding.root.isInTouchMode || genreControls.isOpen) return
         if (activeSection == CatalogSection.DISCOVER && target == GRID_FOCUS && !empty) {
             if (grid.findViewByPosition(selectedPosition)?.requestFocus() == true) { pendingDiscoverSelection = false; return }
         }
@@ -1621,7 +1640,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
             if (control?.requestFocus() == true) return
         }
-        // An empty section has nothing to focus in the grid; its filter row is the only useful target.
+        // Explicit rail navigation keeps ownership even while the destination has no grid rows.
+        if (target.startsWith(NAV_FOCUS)) {
+            val destination = navigation[CatalogSection.fromKey(target.removePrefix(NAV_FOCUS))]
+            val rail = binding.catalogRail
+            if (rail != null && destination != null && isInsideRail(rail, destination) && destination.requestFocus()) return
+        }
+        // An empty section has nothing to focus in the grid; content focus falls back to its filters.
         if (empty && activeSection != CatalogSection.HOME) {
             if (activeSection == CatalogSection.DISCOVER) discoverKindButton().requestFocus()
             else if (television && posterSection) genreControls.focus(CatalogGenreControls.PREFIX + "all")

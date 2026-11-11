@@ -62,6 +62,8 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   (pinned by `trackSelectionSurvivesActivityRecreationThroughSavedState`); a cold start without restored
   state still uses stream defaults. Still NOT RUN on device: real media switching and system Back with
   the popup open.
+- Wyzie debug subtitles: on TV, recheck Archive Details/Continue and explicit M3U movie/episode
+  Turkish search, selection, seek and errors. Live playback NOT RUN. Hosting and other metadata remain open.
 
 ## 4. Details (Archive) — NOT RUN on device for the cinematic layout
 
@@ -76,10 +78,17 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 
 ## 6. Home / catalogue surface
 
+- Listem rail-retention fix: Developer **37/37 PASS** (RailFocus11/Sections12/Showcase14), first run.
+  Empty/populated/loading/content-origin focus covered; APK/device recheck pending. Legacy external
+  Activity MyListHome expectations excluded: `docs/archive/MYLIST_RAIL_FOCUS-2026-11-10.md`.
+- Diziler empty-section rail focus fixed in code; Developer RailFocus4 + Sections12 + Showcase14 =
+  **30/30 PASS**. Fix APK installed/open; functional recheck pending. Right uses modeled native traversal.
+  Evidence: `docs/archive/SERIES_RAIL_FOCUS-2026-11-10.md`. QA/PO remain suspended.
 - Keşfet-only warm TV sample executed on APK `29A95034…C6B2A37`: genre focus-vs-selection, Down/Up,
   panel open/Back/reset, card Details/Back and sampled scrolling observed working. Evidence and exact
   limits: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. No independent QA/PO acceptance.
-- **Keşfet redesign implemented, runtime recheck pending:** in-page type/genre/clear/search/summary,
+- **Keşfet redesign implemented, runtime recheck pending:** in-page type/genre/search/summary;
+  Filtreyi temizle was removed; the two Tümü choices reset their own filters independently.
   pinned genre overflow, six 2:3 cards and compact short-TV hierarchy. Scoped rail Right restores the
   selected card in fixtures. Developer54/54 PASS, two corrections; exact scope/history:
   `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`. New APK installed/open on Keşfet, without
@@ -104,6 +113,7 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   remains pending. Other sections' overflow remains NOT RUN; Home source shelves retired.
 - Catalogue paging past page 2 and rate-limit cooldown behaviour on device — **NOT RUN**.
 - Tilvids catalogue search and M3U/HLS catalogue cards with real providers on device — **NOT RUN**.
+- Provider Continue on TV — **NOT RUN**: Tilvids/M3U rotation, hide/reopen, missing source and live exclusion. Legacy shelf/search tests: 19 baseline failures (`432dc76`).
 - Verified-only rule under an expiring evidence set, observed on a device — **NOT RUN**.
 
 ## 7. Sources and URL entry

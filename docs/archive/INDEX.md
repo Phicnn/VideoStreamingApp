@@ -6,6 +6,17 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Initial Wyzie integration, Turkish-only APK and TV network evidence | 2026-11-11 | `WYZIE_INITIAL-2026-11-11.md` | whole file |
+| Operational state before Wyzie subtitle integration | 2026-11-11 | `CURRENT_STATE-before-wyzie-subtitles-2026-11-11.md` | whole file |
+| Listem Enter retains rail ownership over embedded list loading | 2026-11-10 | `MYLIST_RAIL_FOCUS-2026-11-10.md` | `Scope and diagnosis`, `Actual verification and outcome` |
+| Operational state before Listem rail-focus fix | 2026-11-10 | `CURRENT_STATE-before-mylist-rail-focus-2026-11-10.md` | whole file |
+| Open validation before Listem rail-focus fix | 2026-11-10 | `VALIDATION_BACKLOG-before-mylist-rail-focus-2026-11-10.md` | whole file |
+| User-authorized Diziler rail-fix APK install/open | 2026-11-10 | `TV_SERIES_RAIL_INSTALL-2026-11-10.md` | whole file |
+| Diziler Enter keeps rail focus before empty-content fallback | 2026-11-10 | `SERIES_RAIL_FOCUS-2026-11-10.md` | `Request and diagnosis`, `Actual verification and outcome` |
+| Operational record before Diziler rail-focus fix | 2026-11-10 | `CURRENT_STATE-before-series-rail-focus-2026-11-10.md` | whole file |
+| Open validation before Diziler rail-focus fix | 2026-11-10 | `VALIDATION_BACKLOG-before-series-rail-focus-2026-11-10.md` | whole file |
+| Operational record before correcting obsolete Keşfet clear-action description | 2026-11-10 | `CURRENT_STATE-before-clear-doc-fix-2026-11-10.md` | whole file |
+| Open validation before correcting obsolete Keşfet clear-action description | 2026-11-10 | `VALIDATION_BACKLOG-before-clear-doc-fix-2026-11-10.md` | whole file |
 | Kaynaklar design doc before cards/menu/add/details/footer write-up | 2026-11-10 | `V3_PRODUCT-before-kaynaklar-docs-2026-11-10.md` | whole file |
 | Operational state before the Kaynaklar documentation round | 2026-11-10 | `CURRENT_STATE-before-kaynaklar-docs-2026-11-10.md` | whole file |
 | Open validation before the Kaynaklar documentation round | 2026-11-10 | `VALIDATION_BACKLOG-before-kaynaklar-docs-2026-11-10.md` | whole file |

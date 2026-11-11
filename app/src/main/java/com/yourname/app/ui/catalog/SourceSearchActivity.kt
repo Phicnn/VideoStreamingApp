@@ -455,7 +455,7 @@ open class SourceSearchActivity : AppCompatActivity() {
             open(ArchiveDetailsActivity.intent(this, id)); return
         }
         if (row.run.source.provider != HomeProvider.TILVIDS) {
-            ArchivePlayerActivity.streamIntent(this, row.item.playbackUrl.orEmpty(), row.item.title)?.let(::open); return
+            ArchivePlayerActivity.sourceStreamIntent(this, row.run.source, row.item)?.let(::open); return
         }
         val ticket = ++actionId
         val version = generation
@@ -465,7 +465,8 @@ open class SourceSearchActivity : AppCompatActivity() {
                 val uuid = row.item.identity.takeIf { it.provider == ContentProvider.TILVIDS }?.providerLocalId ?: return@launch
                 val url = resolveTilvids(uuid)
                 currentCoroutineContext().ensureActive()
-                if (current(version) && available(row)) ArchivePlayerActivity.streamIntent(this@SourceSearchActivity, url, row.item.title)?.let(::open)
+                if (current(version) && available(row)) ArchivePlayerActivity.sourceStreamIntent(this@SourceSearchActivity,
+                    row.run.source, row.item, url)?.let(::open)
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { if (current(version)) row.run.error = true }
             finally { if (ticket == actionId) { busy = false; if (current(version)) render() } }

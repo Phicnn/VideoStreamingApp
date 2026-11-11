@@ -44,7 +44,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "WYZIE_LOCAL_SUBTITLES", (localSecrets.getProperty("WYZIE_LOCAL_SUBTITLES") == "true").toString())
+        }
         release {
+            buildConfigField("boolean", "WYZIE_LOCAL_SUBTITLES", "false")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

@@ -4,6 +4,13 @@
     <string name="player_track_audio">Ses dili / ses izi</string>
     <string name="player_track_subtitles">Altyazılar</string>
     <string name="player_track_back">‹ %1$s</string>
+    <string name="player_external_subtitle_search">Altyazı ara</string>
+    <string name="player_external_subtitle_retry">Tekrar ara</string>
+    <string name="player_external_subtitle_loading">Altyazılar yükleniyor…</string>
+    <string name="player_external_subtitle_empty">Türkçe altyazı bulunamadı.</string>
+    <string name="player_external_subtitle_identity_unavailable">Film altyazı araması için eşleştirilemedi.</string>
+    <string name="player_external_subtitle_error">Altyazı yüklenemedi. Tekrar deneyin.</string>
+    <string name="player_external_subtitle_track">Harici · Türkçe</string>
     <string name="exo_track_selection_auto">Otomatik</string>
     <string name="exo_track_selection_none">Kapalı</string>
 </resources>

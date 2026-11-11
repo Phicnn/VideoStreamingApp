@@ -16,6 +16,9 @@ import com.yourname.app.data.archive.TilvidsVideo
 import com.yourname.app.data.archive.TilvidsPage
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveErrorKind
+import com.yourname.app.data.catalog.HomeSources
+import com.yourname.app.data.catalog.SourceRegistryStore
+import com.yourname.app.data.catalog.WyzieMediaIdentity
 import org.robolectric.util.ReflectionHelpers
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
@@ -327,6 +330,31 @@ class SourceResultsActivityTest {
         assertEquals(1, ResultsFixture.playlistLoads)
         assertNull(shadowOf(activity).nextStartedActivity)
         controller.pause().stop().destroy()
+    }
+
+    @Test fun registeredPlaylistLaunchCarriesCurrentResumeRefAndKeepsExplicitSubtitlesWhenRegistrationChanges() {
+        val registry = SourceRegistryStore(RuntimeEnvironment.getApplication())
+        val source = HomeSources.fromUrl("https://list.invalid/catalog.m3u?source=one")!!
+        val episode = WyzieMediaIdentity.from("tt0944947", "1", "2")!!
+        ResultsFixture.playlist = listOf(M3uCatalogItem("Episode", "https://cdn.invalid/episode.mp4?sig=one",
+            resumeId = "show-e2", subtitleIdentity = episode))
+        registry.confirm(source, 1).getOrThrow()
+        try {
+            for (changed in listOf(false, true)) {
+                val controller = screen(source.url)
+                val activity = controller.get()
+                if (changed) {
+                    registry.setEnabled(source.key, false).getOrThrow()
+                    registry.setEnabled(source.key, true).getOrThrow()
+                }
+                activity.findViewById<RecyclerView>(R.id.sourcePlaylist).findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+                val intent = shadowOf(activity).nextStartedActivity
+                assertEquals("https://cdn.invalid/episode.mp4?sig=one", ArchivePlayerActivity.validatedStream(intent))
+                assertEquals(episode, ArchivePlayerActivity.validatedSourceSubtitle(intent))
+                assertEquals(if (changed) null else "show-e2", ArchivePlayerActivity.validatedSourceResume(intent)?.itemId)
+                controller.pause().stop().destroy()
+            }
+        } finally { registry.remove(source.key).getOrThrow() }
     }
     @Test fun typedHlsIsOneResultWithoutFetchingSegmentsOrHtml() {
         val controller = screen("https://cdn.invalid/live.m3u8?token=private")

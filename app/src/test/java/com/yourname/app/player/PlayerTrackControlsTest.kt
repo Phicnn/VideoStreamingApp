@@ -19,6 +19,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import androidx.media3.common.*
 import com.yourname.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,6 +117,51 @@ class PlayerTrackControlsTest {
         assertTrue(controls.availableTypes(fake.player).isEmpty())
         controls.attach(null)
         assertTrue(fake.listeners.isEmpty())
+    }
+
+    @Test fun externalOnlySubtitlesSupportExplicitTurkishSearchRetryAndSelection() {
+        var searches = 0
+        val downloaded = mutableListOf<ExternalSubtitle>()
+        val entry = ExternalSubtitle("12345678-aaaa-bbbb-cccc-123456789012", MimeTypes.TEXT_VTT, "The Film")
+        val actions = ExternalSubtitleActions(CoroutineScope(Dispatchers.Main), search = {
+            when (++searches) {
+                1 -> null
+                2 -> emptyList()
+                3 -> throw java.io.IOException("fixture")
+                else -> listOf(entry)
+            }
+        }, select = { subtitle -> downloaded += subtitle; downloaded.size == 2 })
+        val (controls, button) = controls()
+        val fake = Fake(Tracks.EMPTY)
+        controls.attach(fake.player, actions)
+        assertTrue(button.isEnabled)
+        button.performClick(); val window = popup(controls)
+        click(window, "Altyazılar")
+        assertEquals(0, searches)
+        click(window, "Altyazı ara"); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, searches)
+        assertEquals(listOf("‹ Altyazılar", "Film altyazı araması için eşleştirilemedi.", "Tekrar ara"),
+            texts(window.contentView).map { it.text.toString() })
+        click(window, "Tekrar ara"); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, searches)
+        assertEquals(listOf("‹ Altyazılar", "Türkçe altyazı bulunamadı.", "Tekrar ara"),
+            texts(window.contentView).map { it.text.toString() })
+        click(window, "Tekrar ara"); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(3, searches)
+        assertTrue(texts(window.contentView).any { it.text == "Altyazı yüklenemedi. Tekrar deneyin." })
+        click(window, "Tekrar ara"); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, searches)
+        assertTrue(downloaded.isEmpty())
+        click(window, "The Film · WebVTT"); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(window.isShowing)
+        assertTrue(texts(window.contentView).any { it.text == "Altyazı yüklenemedi. Tekrar deneyin." })
+        click(window, "The Film · WebVTT"); shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(window.isShowing)
+        assertEquals(listOf(entry, entry), downloaded)
+        assertEquals(0, fake.writes)
+        controls.attach(null)
+        controls.attach(fake.player)
+        assertFalse(button.isEnabled)
     }
 
     @Test fun qualityAutoAudioAndSubtitleOffOnlyChangeRequestedTrackParameters() {

@@ -39,6 +39,24 @@ class ArchiveDetailsTmdbTest {
     private fun text(a: ArchiveDetailsActivity, id: Int) = a.findViewById<TextView>(id).text.toString()
     private fun bitmap(a: ArchiveDetailsActivity, id: Int) = (a.findViewById<ImageView>(id).drawable as BitmapDrawable).bitmap
 
+    @Test fun onlyAcceptedDatedMovieIsHandedToSubtitleSearch() {
+        TmdbDetailsFixture.metadata = { movie() }
+        val accepted = screen()
+        accepted.get().findViewById<View>(R.id.archivePlay).performClick()
+        val matchedIntent = shadowOf(accepted.get()).nextStartedActivity
+        assertEquals(42, ArchivePlayerActivity.validatedSubtitleMovieId(matchedIntent, enabled = true))
+        assertNull(ArchivePlayerActivity.validatedSubtitleMovieId(matchedIntent, enabled = false))
+        accepted.pause().stop().destroy()
+
+        TmdbDetailsFixture.reset()
+        TmdbDetailsFixture.metadata = { movie().copy(year = "1999") }
+        val rejected = screen()
+        rejected.get().findViewById<View>(R.id.archivePlay).performClick()
+        val unmatchedIntent = shadowOf(rejected.get()).nextStartedActivity
+        assertNull(ArchivePlayerActivity.validatedSubtitleMovieId(unmatchedIntent, enabled = true))
+        rejected.pause().stop().destroy()
+    }
+
     @Test fun heldOrFailedEnrichmentNeverBlocksPlaySourceProgressFavoritesOrPrimaryFocus() {
         val sourceReady = CompletableDeferred<Unit>()
         TmdbDetailsFixture.sourceReady = sourceReady

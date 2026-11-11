@@ -12,10 +12,25 @@ import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import com.yourname.app.R
+import com.yourname.app.data.archive.PlaybackDescriptor
+import com.yourname.app.data.tmdb.TmdbMovie
+import com.yourname.app.player.ExternalSubtitle
+import com.yourname.app.player.ExternalSubtitles
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +51,134 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ArchivePlayerActivityTest {
+    @Test fun sourceResumeWaitsForRealFiniteSeekableVodTimeline() {
+        val controller = player()
+        val activity = controller.get()
+        val vod = SinglePeriodTimeline(100_000_000L, true, false, false, null,
+            MediaItem.fromUri("https://fixture.invalid/movie.mp4"))
+        var timeline: Timeline = Timeline.EMPTY
+        var live = false
+        var dynamic = false
+        var seekable = true
+        var duration = 100_000L
+        val seeks = mutableListOf<Long>()
+        val fixture = java.lang.reflect.Proxy.newProxyInstance(Player::class.java.classLoader,
+            arrayOf(Player::class.java)) { _, method, arguments ->
+            when (method.name) {
+                "getCurrentTimeline" -> timeline
+                "getCurrentMediaItemIndex" -> 0
+                "getDuration" -> duration
+                "isCurrentMediaItemLive" -> live
+                "isCurrentMediaItemDynamic" -> dynamic
+                "isCurrentMediaItemSeekable" -> seekable
+                "seekTo" -> { seeks += arguments!![0] as Long; null }
+                else -> throw AssertionError("Unexpected player call: ${method.name}")
+            }
+        } as Player
+        ReflectionHelpers.setField(activity, "sourceSeekPending", true)
+        ReflectionHelpers.setField(activity, "resumePosition", 45000L)
+        fun tryRestore() = ReflectionHelpers.callInstanceMethod<Unit>(activity, "restoreSourcePosition",
+            ClassParameter.from(Player::class.java, fixture))
+        tryRestore()
+        timeline = vod
+        live = true; tryRestore(); live = false
+        dynamic = true; tryRestore(); dynamic = false
+        seekable = false; tryRestore(); seekable = true
+        duration = C.TIME_UNSET; tryRestore(); duration = 100_000L
+        assertTrue(seeks.isEmpty())
+        tryRestore(); tryRestore()
+        assertEquals(listOf(45000L), seeks)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun resumeSubtitleMatchRequiresDatedSourceAndCachesOnlyVerifiedMovie() = runBlocking {
+        val state = ArchiveSubtitleState()
+        val source = PlaybackDescriptor("https://fixture.test/movie.mp4", "video/mp4", "The Film", "1931-03-06")
+        val match = TmdbMovie(42, "Bir Film", "The Film", "1931", null, null, 0,
+            emptyList(), emptyList(), emptyList(), null, null)
+        assertTrue(source.canMatchSubtitleMovie())
+        assertNull(state.resolvedMovieId(source))
+        assertNull(state.resolveMovieId(source.copy(sourceDate = null)) { _, _ -> error("Undated lookup attempted") })
+        assertNull(state.resolveMovieId(source) { _, _ -> null })
+        assertNull(state.resolveMovieId(source) { _, _ -> match.copy(year = "1932") })
+        assertNull(state.resolveMovieId(source) { _, _ -> match.copy(originalTitle = "Another Film") })
+        assertNull(state.resolvedMovieId(source))
+        assertEquals(42, state.resolveMovieId(source) { title, date ->
+            assertEquals("The Film", title)
+            assertEquals("1931-03-06", date)
+            match
+        })
+        assertEquals(42, state.resolveMovieId(source.copy()) { _, _ -> error("Cached movie should be reused") })
+        val revised = source.copy(sourceDate = "1932")
+        assertNull(state.resolvedMovieId(revised))
+        assertEquals(43, state.resolveMovieId(revised) { _, _ -> match.copy(id = 43, year = "1932") })
+    }
+
+    @Test fun attachingExternalSubtitleKeepsMediaAndPausedPositionAndRemapsNativeOverrides() {
+        val controller = player()
+        val activity = controller.get()
+        val audio = TrackGroup("audio", Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build())
+        val video = TrackGroup("video", Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build())
+        val audioOverride = TrackSelectionOverride(audio, 0)
+        val videoOverride = TrackSelectionOverride(video, 0)
+        var parameters = TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT.buildUpon().addOverride(audioOverride)
+            .addOverride(videoOverride).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        val original = MediaItem.fromUri("https://fixture.test/movie.mp4")
+        var media = original
+        var position = 0L
+        var playWhenReady: Boolean? = null
+        var prepares = 0
+        val fixture = java.lang.reflect.Proxy.newProxyInstance(Player::class.java.classLoader,
+            arrayOf(Player::class.java)) { _, method, arguments ->
+            when (method.name) {
+                "getCurrentMediaItem" -> media
+                "getCurrentPosition" -> 45000L
+                "getPlayWhenReady" -> false
+                "getTrackSelectionParameters" -> parameters
+                "setMediaItem" -> { media = arguments!![0] as MediaItem; position = arguments[1] as Long; null }
+                "setTrackSelectionParameters" -> { parameters = arguments!![0] as TrackSelectionParameters; null }
+                "setPlayWhenReady" -> { playWhenReady = arguments!![0] as Boolean; null }
+                "prepare" -> { prepares++; null }
+                else -> throw AssertionError("Unexpected player call: ${method.name}")
+            }
+        } as Player
+        val subtitle = ExternalSubtitle("12345678-aaaa-bbbb-cccc-123456789012", MimeTypes.APPLICATION_SUBRIP, "Film")
+        ReflectionHelpers.setField(activity, "positionReady", true)
+        assertTrue(ReflectionHelpers.callInstanceMethod<Boolean>(activity, "applyExternalSubtitle",
+            ClassParameter.from(Player::class.java, fixture), ClassParameter.from(ExternalSubtitle::class.java, subtitle),
+            ClassParameter.from(ByteArray::class.java, "fixture".toByteArray())))
+        assertEquals(original.localConfiguration!!.uri, media.localConfiguration!!.uri)
+        val configuration = media.localConfiguration!!.subtitleConfigurations.single()
+        assertEquals(subtitle.id, configuration.id)
+        assertEquals("tr", configuration.language)
+        assertEquals("Harici · Türkçe", configuration.label)
+        assertEquals(45000L, position)
+        assertEquals(false, playWhenReady)
+        assertEquals(1, prepares)
+        assertFalse(C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes)
+        assertEquals(setOf("0:audio", "0:video"), parameters.overrides.keys.map { it.id }.toSet())
+        val external = TrackGroup("1:${subtitle.id}", Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).build())
+        val restored = remapArchiveSubtitleParameters(parameters.buildUpon()
+            .addOverride(TrackSelectionOverride(external, 0)).build(), enteringMerge = false)
+        assertEquals(setOf(audioOverride, videoOverride), restored.overrides.values.toSet())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun externalResponseOnlyAcceptsOpaqueIdsTurkishAndSupportedFormats() {
+        val data = """[
+            {"id":"12345678-aaaa-bbbb-cccc-123456789012","language":"tr","format":"srt","release":"Film"},
+            {"id":"12345678-aaaa-bbbb-cccc-123456789012","language":"tr","format":"srt"},
+            {"id":"https://fixture.test/signed","language":"tr","format":"srt"},
+            {"id":"22345678-aaaa-bbbb-cccc-123456789012","language":"en","format":"vtt"},
+            {"id":"32345678-aaaa-bbbb-cccc-123456789012","language":"tr","format":"ass"}
+        ]"""
+        assertEquals(listOf(ExternalSubtitle("12345678-aaaa-bbbb-cccc-123456789012",
+            MimeTypes.APPLICATION_SUBRIP, "Film")), ExternalSubtitles.parse(data))
+        val direct = ArchivePlayerActivity.streamIntent(RuntimeEnvironment.getApplication(), "https://fixture.test/movie.mp4", "Film")!!
+        assertFalse(ArchivePlayerActivity.isSubtitleArchiveLaunch(direct, enabled = true))
+        assertNull(ArchivePlayerActivity.validatedSubtitleMovieId(direct, enabled = true))
+    }
+
     @Test fun bottomControlsBelongToNativeBarAndUseRemoteFocusOnTv() {
         assertNativeBottomControls()
     }
@@ -264,7 +407,7 @@ class ArchivePlayerActivityTest {
             ReflectionHelpers.setField(activity, "positionReady", true)
             ReflectionHelpers.setField(activity, "playbackEnded", ended)
             // Both STATE_ENDED reset branches use this same guarded write entry.
-            ReflectionHelpers.callInstanceMethod<Unit>(activity, "saveArchivePosition", ClassParameter.from(Long::class.javaPrimitiveType, 0L))
+            ReflectionHelpers.callInstanceMethod<Unit>(activity, "saveProgress", ClassParameter.from(Long::class.javaPrimitiveType, 0L))
             val saved = Bundle()
             controller.pause().saveInstanceState(saved).stop().destroy()
             assertEquals(if (ended) 0L else 12_000L, saved.getLong("position"))

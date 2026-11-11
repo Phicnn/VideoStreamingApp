@@ -2,8 +2,11 @@
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Base64
 import android.view.View
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -14,24 +17,41 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.yourname.app.BuildConfig
 import com.yourname.app.R
+import com.yourname.app.player.ExternalSubtitle
+import com.yourname.app.player.ExternalSubtitleActions
+import com.yourname.app.player.ExternalSubtitles
 import com.yourname.app.player.PlayerTrackControls
 import com.yourname.app.data.archive.ArchiveFailure
+import com.yourname.app.data.archive.ArchiveErrorKind
 import com.yourname.app.data.archive.ArchiveProgressStore
 import com.yourname.app.data.archive.ArchiveRepository
 import com.yourname.app.data.archive.SubmittedUrlHistoryStore
 import com.yourname.app.data.archive.ArchiveSource
+import com.yourname.app.data.archive.PlaybackDescriptor
+import com.yourname.app.data.catalog.SourceProgressStore
+import com.yourname.app.data.catalog.SourceRegistryStore
+import com.yourname.app.data.catalog.SourceResumeRef
+import com.yourname.app.data.catalog.HomeSource
+import com.yourname.app.data.catalog.HomeSourceItem
+import com.yourname.app.data.catalog.WyzieMediaIdentity
+import com.yourname.app.data.tmdb.TmdbRepository
 import com.yourname.app.databinding.ActivityArchivePlayerBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,6 +66,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var request: Job? = null
     private var progressUpdates: Job? = null
     private val progressStore by lazy { ArchiveProgressStore.get(applicationContext) }
+    private val sourceProgress by lazy { SourceProgressStore.get(applicationContext) }
     private var progressLoaded = false
     private var positionReady = false
     private var playbackEnded = false
@@ -63,15 +84,26 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var menuTimeout: Int? = null
     private lateinit var trackControls: PlayerTrackControls
     private var sessionTrackParameters: TrackSelectionParameters? = null
+    private val subtitleState by lazy { ViewModelProvider(this)[ArchiveSubtitleState::class.java] }
+    private val subtitleTmdb by lazy { TmdbRepository() }
     private val directMode get() = intent.hasExtra(EXTRA_STREAM)
     private val directUrl get() = validatedStream(intent)
+    private val sourceMode get() = !directMode && intent.hasExtra(EXTRA_SOURCE_RESUME)
+    private val archiveMode get() = !directMode && !sourceMode
+    private val sourceRef by lazy { validatedSourceResume(intent) }
+    private var initialSourceUrlUsed = false
+    private var sourceSeekPending = false
     private val identifier: String get() = intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.getBundle(TRACK_SELECTION)?.let { saved ->
             runCatching { TrackSelectionParameters.fromBundle(saved) }.getOrNull()
-                ?.let { sessionTrackParameters = it }
+                ?.let {
+                    sessionTrackParameters = if (savedInstanceState.getBoolean(HAD_EXTERNAL_SUBTITLE) && subtitleState.configuration == null) {
+                        remapArchiveSubtitleParameters(it, enteringMerge = false)
+                    } else it
+                }
         }
         binding = ActivityArchivePlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -97,9 +129,10 @@ class ArchivePlayerActivity : AppCompatActivity() {
             }
         }, restoreControls = { binding.archivePlayerView.showController() })
         configureFullscreen()
-        progressLoaded = directMode || savedInstanceState?.containsKey("position") == true
+        progressLoaded = directMode && sourceRef == null || savedInstanceState?.containsKey("position") == true
+        initialSourceUrlUsed = savedInstanceState?.getBoolean("sourceStarted") == true
         resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
-        if (!directMode && savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_OVER, false)) {
+        if (archiveMode && savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_OVER, false)) {
             progressLoaded = true
             resumePosition = 0
         }
@@ -239,7 +272,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
             return
         }
         stopPlayback()
-        if (directMode && directUrl == null || !directMode && !ArchiveSource.validIdentifier(identifier)) {
+        val ref = sourceRef
+        if (directMode && directUrl == null || sourceMode && ref == null || archiveMode && !ArchiveSource.validIdentifier(identifier)) {
             failed = true
             binding.archivePlayerStatus.setText(R.string.archive_error_unavailable)
             binding.archivePlayerProgress.visibility = View.GONE
@@ -256,25 +290,58 @@ class ArchivePlayerActivity : AppCompatActivity() {
         val current = generation
         request = lifecycleScope.launch {
             try {
-                if (!directMode && !progressLoaded) {
-                    val savedPosition = progressStore.load(identifier)
+                val useInitialSourceUrl = ref != null && directMode && !initialSourceUrlUsed
+                val registry = if (ref != null) SourceRegistryStore(applicationContext) else null
+                fun enabledSources() = runCatching { registry?.enabledSources().orEmpty() }.getOrDefault(emptyList())
+                if (!progressLoaded) {
+                    val savedPosition = if (ref != null) sourceProgress.load(ref) else progressStore.load(identifier)
                     if (current != generation) return@launch
                     resumePosition = savedPosition
                     progressLoaded = true
                 }
-                val descriptor = if (directMode) null else repository.resolvePlayback(identifier)
+                val launchTitle = intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty()
+                val descriptor = when {
+                    archiveMode -> repository.resolvePlayback(identifier)
+                    ref != null && useInitialSourceUrl -> {
+                        initialSourceUrlUsed = true
+                        val source = ref.enabledSource(enabledSources())
+                        if (source == null || source.revision != intent.getLongExtra(EXTRA_SOURCE_REVISION, -1))
+                            throw ArchiveFailure(ArchiveErrorKind.UNAVAILABLE)
+                        null
+                    }
+                    ref != null -> ref.resolve(launchTitle, enabled = ::enabledSources)
+                    else -> null
+                }
                 if (current != generation) return@launch
-                val title = descriptor?.title ?: intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty()
+                sourceSeekPending = ref != null && resumePosition > 0
+                val title = descriptor?.title ?: launchTitle
                 binding.archivePlayerTitle.text = title
                 resolvedTitle = title
                 val instance = ExoPlayer.Builder(this@ArchivePlayerActivity).build()
                 sessionTrackParameters?.let { instance.trackSelectionParameters = it }
                 player = instance
-                trackControls.attach(instance)
+                trackControls.attach(instance, subtitleActions(descriptor))
                 binding.archivePlayerView.player = instance
                 instance.addListener(object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        if (player !== instance || current != generation || failed) return
+                        val id = subtitleState.pendingTrackId ?: return
+                        for (group in tracks.groups) {
+                            if (group.type != C.TRACK_TYPE_TEXT) continue
+                            val index = (0 until group.length).firstOrNull {
+                                group.isTrackSupported(it) && group.getTrackFormat(it).id == id
+                            } ?: continue
+                            subtitleState.pendingTrackId = null
+                            instance.trackSelectionParameters = instance.trackSelectionParameters.buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
+                            break
+                        }
+                    }
+
                     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                        if (player !== instance || current != generation || failed || positionReady) return
+                        if (player !== instance || current != generation || failed) return
+                        if (ref != null) { restoreSourcePosition(instance); return }
+                        if (positionReady) return
                         if (ArchiveProgressStore.validPosition(resumePosition, instance.duration) != resumePosition) {
                             resumePosition = 0
                             instance.seekTo(0)
@@ -284,16 +351,17 @@ class ArchivePlayerActivity : AppCompatActivity() {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (player !== instance || current != generation || failed) return
                         // A seek beyond the new media's duration may end before the first READY event.
-                        if (playbackState == Player.STATE_ENDED && !positionReady && resumePosition > 0) {
+                        if (ref == null && playbackState == Player.STATE_ENDED && !positionReady && resumePosition > 0) {
                             resumePosition = 0
-                            saveArchivePosition(0)
+                            saveProgress(0)
                             instance.seekTo(0)
                             return
                         }
                         if (playbackState == Player.STATE_READY) {
                             positionReady = true
                             playbackEnded = false
-                            if (ArchiveProgressStore.validPosition(resumePosition, instance.duration) != resumePosition) {
+                            if (ref != null) restoreSourcePosition(instance)
+                            else if (ArchiveProgressStore.validPosition(resumePosition, instance.duration) != resumePosition) {
                                 resumePosition = 0
                                 instance.seekTo(0)
                             }
@@ -301,7 +369,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
                         } else if (playbackState == Player.STATE_ENDED) {
                             playbackEnded = true
                             resumePosition = 0
-                            saveArchivePosition(0)
+                            saveProgress(0)
                         }
                         binding.archivePlayerProgress.visibility = if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                         binding.archivePlayerStatus.setText(when (playbackState) {
@@ -329,9 +397,10 @@ class ArchivePlayerActivity : AppCompatActivity() {
                     }
                 })
                 val item = MediaItem.Builder().setUri(descriptor?.uri ?: requireNotNull(directUrl)).setMimeType(descriptor?.mimeType)
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build()
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
+                    .setSubtitleConfigurations(listOfNotNull(subtitleState.configuration)).build()
                 instance.setMediaItem(item)
-                instance.seekTo(resumePosition.coerceAtLeast(0))
+                if (ref == null) instance.seekTo(resumePosition.coerceAtLeast(0))
                 instance.playWhenReady = resumeWhenReady
                 instance.prepare()
                 progressUpdates = lifecycleScope.launch {
@@ -353,6 +422,52 @@ class ArchivePlayerActivity : AppCompatActivity() {
                 binding.archiveRetry.requestFocus()
             }
         }
+    }
+
+    private fun subtitleActions(descriptor: PlaybackDescriptor?): ExternalSubtitleActions? {
+        val enabled = BuildConfig.WYZIE_LOCAL_SUBTITLES && Build.HARDWARE in setOf("ranchu", "goldfish")
+        if (!enabled) return null
+        val archive = descriptor?.takeIf { isSubtitleArchiveLaunch(intent, enabled) }
+        val knownMedia = if (archive != null) {
+            (validatedSubtitleMovieId(intent, enabled) ?: subtitleState.resolvedMovieId(archive))
+                ?.let { WyzieMediaIdentity.from(it.toString()) }
+        } else if (descriptor != null) descriptor.subtitleIdentity else validatedSourceSubtitle(intent)
+        if (knownMedia == null && (archive == null || !archive.canMatchSubtitleMovie() || !subtitleTmdb.configured)) return null
+        val client = ExternalSubtitles()
+        return ExternalSubtitleActions(lifecycleScope, search = {
+            val media = knownMedia ?: archive?.let { subtitleState.resolveMovieId(it, subtitleTmdb::movie) }
+                ?.let { WyzieMediaIdentity.from(it.toString()) }
+            if (media != null) client.search(media) else null
+        }, select = { subtitle ->
+            val instance = player
+            if (instance == null || failed) false else {
+                val content = client.download(subtitle)
+                player === instance && !failed && applyExternalSubtitle(instance, subtitle, content)
+            }
+        })
+    }
+
+    private fun applyExternalSubtitle(instance: Player, subtitle: ExternalSubtitle, content: ByteArray): Boolean {
+        val item = instance.currentMediaItem ?: return false
+        val uri = Uri.parse("data:${subtitle.mimeType};base64,${Base64.encodeToString(content, Base64.NO_WRAP)}")
+        val configuration = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setMimeType(subtitle.mimeType).setLanguage("tr").setId(subtitle.id)
+            .setLabel(getString(R.string.player_external_subtitle_track)).build()
+        val position = if (positionReady) instance.currentPosition else resumePosition
+        val playWhenReady = instance.playWhenReady
+        val parameters = instance.trackSelectionParameters
+        val mergedParameters = if (subtitleState.configuration == null) {
+            remapArchiveSubtitleParameters(parameters, enteringMerge = true)
+        } else parameters
+        subtitleState.configuration = configuration
+        subtitleState.pendingTrackId = subtitle.id
+        resumePosition = position
+        instance.setMediaItem(item.buildUpon().setSubtitleConfigurations(listOf(configuration)).build(), position)
+        instance.trackSelectionParameters = mergedParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        instance.playWhenReady = playWhenReady
+        instance.prepare()
+        return true
     }
 
     private fun showPlaybackError() {
@@ -390,13 +505,28 @@ class ArchivePlayerActivity : AppCompatActivity() {
             resumeWhenReady = it.playWhenReady
             // An unresolved or not-yet-ready player can report zero instead of the pending seek.
             if (!positionReady) return
+            if (sourceRef != null && (sourceSeekPending || !canResumeSource(it))) return
             resumePosition = if (playbackEnded) 0 else ArchiveProgressStore.validPosition(it.currentPosition, it.duration)
-            saveArchivePosition(resumePosition)
+            saveProgress(resumePosition)
         }
     }
 
-    private fun saveArchivePosition(position: Long) {
-        if (!directMode) { progressStore.save(identifier, position, resolvedTitle); progressStore.rememberFraction(identifier, position, player?.duration ?: 0L) }
+    private fun restoreSourcePosition(instance: Player) {
+        if (!sourceSeekPending || !canResumeSource(instance)) return
+        sourceSeekPending = false
+        resumePosition = ArchiveProgressStore.validPosition(resumePosition, instance.duration)
+        if (resumePosition > 0) instance.seekTo(resumePosition)
+    }
+
+    private fun saveProgress(position: Long) {
+        val ref = sourceRef
+        val instance = player
+        if (ref != null && instance != null && canResumeSource(instance)) {
+            sourceProgress.save(ref, resolvedTitle.orEmpty(), position, instance.duration)
+        } else if (archiveMode) {
+            progressStore.save(identifier, position, resolvedTitle)
+            progressStore.rememberFraction(identifier, position, instance?.duration ?: 0L)
+        }
     }
 
     private fun stopPlayback() {
@@ -427,6 +557,8 @@ class ArchivePlayerActivity : AppCompatActivity() {
         outState.putLong("retryAt", retryAt)
         outState.putInt("errorMessage", playbackErrorMessage)
         outState.putBoolean("fillScreen", fillScreen)
+        if (sourceRef != null) outState.putBoolean("sourceStarted", initialSourceUrlUsed)
+        outState.putBoolean(HAD_EXTERNAL_SUBTITLE, subtitleState.configuration != null)
         // Keep the audio/subtitle/quality choice across Activity recreation; before this the session
         // parameters only survived a normal background return.
         (player?.trackSelectionParameters ?: sessionTrackParameters)?.let {
@@ -443,7 +575,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
     companion object {
         internal const val EXTRA_STREAM = "com.yourname.app.player.STREAM"
         private const val EXTRA_STREAM_TITLE = "com.yourname.app.player.TITLE"
+        private const val EXTRA_SOURCE_RESUME = "com.yourname.app.player.SOURCE_RESUME"
+        private const val EXTRA_SOURCE_REVISION = "com.yourname.app.player.SOURCE_REVISION"
+        private const val EXTRA_SOURCE_SUBTITLE = "com.yourname.app.player.SOURCE_SUBTITLE"
         private const val TRACK_SELECTION = "com.yourname.app.player.TRACK_SELECTION"
+        private const val EXTRA_SUBTITLE_MOVIE = "com.yourname.app.player.SUBTITLE_MOVIE"
+        private const val HAD_EXTERNAL_SUBTITLE = "com.yourname.app.player.HAD_EXTERNAL_SUBTITLE"
 
         internal fun validatedStream(intent: Intent): String? {
             if (!intent.hasExtra(EXTRA_STREAM) || intent.hasExtra(EXTRA_ARCHIVE_IDENTIFIER) || intent.hasExtra(EXTRA_START_OVER)) return null
@@ -452,13 +589,69 @@ class ArchivePlayerActivity : AppCompatActivity() {
 
         fun streamIntent(context: Context, url: String, title: String): Intent? = SubmittedUrlHistoryStore.validUrl(url)?.let {
             Intent(context, ArchivePlayerActivity::class.java).putExtra(EXTRA_STREAM, it)
-                .putExtra(EXTRA_STREAM_TITLE, title.map { character -> if (character.isISOControl()) ' ' else character }.joinToString("").trim().take(240))
+                .putExtra(EXTRA_STREAM_TITLE, streamTitle(title))
+        }
+
+        internal fun sourceStreamIntent(context: Context, source: HomeSource?, item: HomeSourceItem, url: String = item.playbackUrl.orEmpty()): Intent? {
+            val target = streamIntent(context, url, item.title) ?: return null
+            if (item.identity.provider == com.yourname.app.data.catalog.ContentProvider.M3U) {
+                item.subtitleIdentity?.let { media -> target.putExtra(EXTRA_SOURCE_SUBTITLE, Bundle().apply {
+                    putString("id", media.id)
+                    putString("season", media.season?.toString())
+                    putString("episode", media.episode?.toString())
+                }) }
+            }
+            if (source == null || source.revision <= 0) return target
+            val ref = SourceResumeRef.forItem(source, item) ?: return target
+            return target.putSourceResume(ref).putExtra(EXTRA_SOURCE_REVISION, source.revision)
+        }
+
+        internal fun sourceResumeIntent(context: Context, ref: SourceResumeRef, title: String) =
+            Intent(context, ArchivePlayerActivity::class.java).putExtra(EXTRA_STREAM_TITLE, streamTitle(title)).putSourceResume(ref)
+
+        private fun streamTitle(title: String) = title.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(240)
+
+        private fun Intent.putSourceResume(ref: SourceResumeRef) = putExtra(EXTRA_SOURCE_RESUME, Bundle().apply {
+            putString("provider", ref.provider.name)
+            putString("source", ref.sourceDigest)
+            putString("id", ref.itemId)
+        })
+
+        internal fun validatedSourceResume(intent: Intent): SourceResumeRef? {
+            if (intent.hasExtra(EXTRA_ARCHIVE_IDENTIFIER) || intent.hasExtra(EXTRA_START_OVER)) return null
+            val ref = intent.getBundleExtra(EXTRA_SOURCE_RESUME) ?: return null
+            return SourceResumeRef.from(ref.getString("provider"), ref.getString("source"), ref.getString("id"))
+        }
+
+        internal fun validatedSourceSubtitle(intent: Intent): WyzieMediaIdentity? {
+            if (validatedStream(intent) == null) return null
+            val media = intent.getBundleExtra(EXTRA_SOURCE_SUBTITLE) ?: return null
+            return WyzieMediaIdentity.from(media.getString("id"), media.getString("season"), media.getString("episode"))
+        }
+
+        internal fun canResumeSource(instance: Player): Boolean {
+            if (instance.duration <= 0 || !instance.isCurrentMediaItemSeekable ||
+                instance.isCurrentMediaItemLive || instance.isCurrentMediaItemDynamic) return false
+            val timeline = instance.currentTimeline
+            val index = instance.currentMediaItemIndex
+            return index in 0 until timeline.windowCount && !timeline.getWindow(index, Timeline.Window()).isPlaceholder
         }
 
         internal const val EXTRA_START_OVER = "com.yourname.app.archive.START_OVER"
 
-        fun intent(context: Context, identifier: String, startOver: Boolean = false) = Intent(context, ArchivePlayerActivity::class.java)
+        internal fun isSubtitleArchiveLaunch(intent: Intent, enabled: Boolean): Boolean =
+            enabled && !intent.hasExtra(EXTRA_STREAM) &&
+                ArchiveSource.validIdentifier(intent.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER).orEmpty())
+
+        internal fun validatedSubtitleMovieId(intent: Intent, enabled: Boolean): Int? {
+            if (!isSubtitleArchiveLaunch(intent, enabled)) return null
+            return intent.getIntExtra(EXTRA_SUBTITLE_MOVIE, 0).takeIf { it > 0 }
+        }
+
+        fun intent(context: Context, identifier: String, startOver: Boolean = false, tmdbMovieId: Int? = null) =
+            Intent(context, ArchivePlayerActivity::class.java)
             .putExtra(EXTRA_ARCHIVE_IDENTIFIER, identifier)
             .putExtra(EXTRA_START_OVER, startOver)
+            .apply { if (tmdbMovieId != null && tmdbMovieId > 0) putExtra(EXTRA_SUBTITLE_MOVIE, tmdbMovieId) }
     }
 }

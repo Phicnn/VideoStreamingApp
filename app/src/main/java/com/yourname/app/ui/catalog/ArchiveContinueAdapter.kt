@@ -6,22 +6,24 @@ import android.view.ViewGroup
 import android.graphics.Bitmap
 import androidx.recyclerview.widget.RecyclerView
 import com.yourname.app.R
-import com.yourname.app.data.archive.ArchiveEntry
+import com.yourname.app.data.catalog.SourceProgress
 import com.yourname.app.databinding.ItemArchiveContinueBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+internal data class ContinueCard(val identifier: String, val title: String, val date: String? = null, val source: SourceProgress? = null)
+
 internal class ArchiveContinueAdapter(
-    private val items: List<ArchiveEntry>,
+    private val items: List<ContinueCard>,
     private val scope: CoroutineScope,
     private val loadThumbnail: suspend (String) -> Bitmap?,
-    private val onFocused: (ArchiveEntry) -> Unit,
-    private val onRemove: (ArchiveEntry) -> Unit = {},
-    private val onRemoveFocused: (ArchiveEntry) -> Unit = {},
-    private val fractionOf: (ArchiveEntry) -> Float = { 0f },
-    private val onSelected: (ArchiveEntry) -> Unit,
+    private val onFocused: (ContinueCard) -> Unit,
+    private val onRemove: (ContinueCard) -> Unit = {},
+    private val onRemoveFocused: (ContinueCard) -> Unit = {},
+    private val fractionOf: (ContinueCard) -> Float = { 0f },
+    private val onSelected: (ContinueCard) -> Unit,
 ) : RecyclerView.Adapter<ArchiveContinueAdapter.Holder>() {
     class Holder(val binding: ItemArchiveContinueBinding) : RecyclerView.ViewHolder(binding.root) {
         var identifier: String? = null

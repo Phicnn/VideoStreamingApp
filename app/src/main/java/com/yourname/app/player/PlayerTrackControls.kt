@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
@@ -24,15 +25,25 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionView
 import com.yourname.app.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+internal class ExternalSubtitleActions(val scope: CoroutineScope,
+    val search: suspend () -> List<ExternalSubtitle>?, val select: suspend (ExternalSubtitle) -> Boolean)
 
 /** Session-only choices in a focusable player-anchored popup; no playback or preference writes. */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class PlayerTrackControls(private val button: View, private val menuVisibility: (Boolean) -> Unit = {},
     private val restoreControls: () -> Unit) {
     private var player: Player? = null
+    private var externalSubtitles: ExternalSubtitleActions? = null
     private var popup: TrackPopup? = null
     private var rows: LinearLayout? = null
     private var stage: Int? = null
+    private var externalPage = false
+    private var externalRequest: Job? = null
     private var epoch = 0
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) { refresh() }
@@ -41,11 +52,12 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
 
     init { button.isEnabled = false; button.setOnClickListener { showOptions() } }
 
-    fun attach(value: Player?) {
+    fun attach(value: Player?, subtitles: ExternalSubtitleActions? = null) {
         epoch++
         dismiss()
         player?.removeListener(listener)
         player = value
+        externalSubtitles = subtitles
         value?.addListener(listener)
         refresh()
     }
@@ -53,16 +65,21 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
     fun dismiss() { epoch++; popup?.close() }
 
     private fun refresh() {
-        epoch++
-        dismiss()
-        button.isEnabled = player?.let { availableTypes(it).isNotEmpty() } == true
+        val instance = player
+        if (instance != null && externalPage && canSearch(instance)) return
+        if (popup != null) dismiss()
+        button.isEnabled = instance?.let { availableTypes(it).isNotEmpty() } == true
     }
+
+    private fun canSearch(instance: Player) = externalSubtitles != null &&
+        instance.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)
 
     internal fun availableTypes(instance: Player): List<Int> {
         if (!instance.isCommandAvailable(Player.COMMAND_GET_TRACKS) ||
             !instance.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS)) return emptyList()
         return listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT).filter { type ->
-            instance.currentTracks.groups.any { it.type == type && (0 until it.length).any(it::isTrackSupported) }
+            type == C.TRACK_TYPE_TEXT && canSearch(instance) ||
+                instance.currentTracks.groups.any { it.type == type && (0 until it.length).any(it::isTrackSupported) }
         }
     }
 
@@ -101,6 +118,7 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
         window.setOnDismissListener {
             host.removeOnLayoutChangeListener(resize)
             if (popup !== window) return@setOnDismissListener
+            leaveExternalPage()
             popup = null; rows = null; stage = null
             menuVisibility(false)
             if (epoch == version) restoreFocus(version)
@@ -123,6 +141,7 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
 
     private fun showCategories() {
         val instance = player ?: return
+        leaveExternalPage()
         stage = null
         rows?.removeAllViews()
         availableTypes(instance).forEach { type ->
@@ -133,6 +152,7 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
 
     private fun showTracks(instance: Player, type: Int) {
         if (player !== instance || type !in availableTypes(instance) || popup == null) return
+        leaveExternalPage()
         val window = popup ?: return
         val version = epoch
         val tracks = instance.currentTracks
@@ -144,18 +164,94 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
             contentDescription = button.context.getString(R.string.archive_back) + ": " + title(type)
             setOnClickListener { showCategories() }
         })
-        val selection = TrackSelectionView(button.context).apply {
-            setShowDisableOption(type == C.TRACK_TYPE_TEXT)
-            init(groups, type in parameters.disabledTrackTypes, parameters.overrides, null) selectionChanged@ { disabled, overrides ->
-                if (popup !== window || !applySelection(instance, tracks, version, type, disabled, overrides)) return@selectionChanged
-                window.close()
-                // A synchronous onTracksChanged may already have closed the old window.
-                if (player === instance) restoreFocus(version)
+        if (groups.isNotEmpty()) {
+            val selection = TrackSelectionView(button.context).apply {
+                setShowDisableOption(type == C.TRACK_TYPE_TEXT)
+                init(groups, type in parameters.disabledTrackTypes, parameters.overrides, null) selectionChanged@ { disabled, overrides ->
+                    if (popup !== window || !applySelection(instance, tracks, version, type, disabled, overrides)) return@selectionChanged
+                    window.close()
+                    // A synchronous onTracksChanged may already have closed the old window.
+                    if (player === instance) restoreFocus(version)
+                }
+            }
+            styleRows(selection)
+            rows?.addView(selection)
+        }
+        if (type == C.TRACK_TYPE_TEXT && canSearch(instance)) {
+            rows?.addView(row(button.context.getString(R.string.player_external_subtitle_search)).apply {
+                setOnClickListener { searchExternal(instance) }
+            })
+        }
+        updatePopup()
+    }
+
+    private fun leaveExternalPage() {
+        externalRequest?.cancel()
+        externalRequest = null
+        externalPage = false
+    }
+
+    private fun showExternalPage(instance: Player, results: List<ExternalSubtitle> = emptyList(),
+        status: Int? = null, busy: Boolean = false) {
+        val actions = externalSubtitles ?: return
+        val window = popup ?: return
+        if (instance !== player || !canSearch(instance)) return
+        externalPage = true
+        rows?.removeAllViews()
+        rows?.addView(row(button.context.getString(R.string.player_track_back, title(C.TRACK_TYPE_TEXT))).apply {
+            setOnClickListener { showTracks(instance, C.TRACK_TYPE_TEXT) }
+        })
+        status?.let {
+            rows?.addView(TextView(button.context).apply {
+                setText(it)
+                setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+        }
+        if (!busy) {
+            for ((index, result) in results.withIndex()) {
+                val format = if (result.mimeType == MimeTypes.TEXT_VTT) "WebVTT" else "SRT"
+                val label = if (result.release.isNotBlank()) "${result.release} · $format" else "$format ${index + 1}"
+                rows?.addView(row(label).apply { setOnClickListener {
+                    showExternalPage(instance, status = R.string.player_external_subtitle_loading, busy = true)
+                    externalRequest = actions.scope.launch {
+                        val applied = try { actions.select(result) } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { false }
+                        if (popup === window && externalPage) {
+                            if (applied) window.close()
+                            else showExternalPage(instance, results, R.string.player_external_subtitle_error)
+                        }
+                    }
+                } })
+            }
+            rows?.addView(row(button.context.getString(R.string.player_external_subtitle_retry)).apply {
+                setOnClickListener { searchExternal(instance) }
+            })
+        }
+        updatePopup()
+    }
+
+    private fun searchExternal(instance: Player) {
+        val actions = externalSubtitles ?: return
+        val window = popup ?: return
+        showExternalPage(instance, status = R.string.player_external_subtitle_loading, busy = true)
+        externalRequest = actions.scope.launch {
+            try {
+                val found = actions.search()
+                if (popup === window && externalPage) {
+                    val status = when {
+                        found == null -> R.string.player_external_subtitle_identity_unavailable
+                        found.isEmpty() -> R.string.player_external_subtitle_empty
+                        else -> null
+                    }
+                    showExternalPage(instance, found.orEmpty(), status)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (popup === window && externalPage) showExternalPage(instance, status = R.string.player_external_subtitle_error)
             }
         }
-        styleRows(selection)
-        rows?.addView(selection)
-        updatePopup()
     }
 
     private fun row(label: String) = TextView(button.context).apply {
@@ -228,10 +324,15 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
     private fun focusFirst() {
         if (button.isInTouchMode) return
         val content = rows ?: return
+        if (externalPage) {
+            val firstAction = (1 until content.childCount).map(content::getChildAt).firstOrNull { it.isFocusable }
+            (firstAction ?: content.getChildAt(0))?.requestFocus()
+            return
+        }
         val selection = if (stage != null) content.getChildAt(1) as? ViewGroup else null
         val firstTrack = selection?.let { group -> (0 until group.childCount).map(group::getChildAt)
             .firstOrNull { it.visibility == View.VISIBLE && it.isEnabled && it.isFocusable } }
-        (firstTrack ?: content.getChildAt(0))?.requestFocus()
+        (firstTrack ?: content.getChildAt(1)?.takeIf { stage != null && it.isFocusable } ?: content.getChildAt(0))?.requestFocus()
     }
 
     private fun restoreFocus(version: Int) {
@@ -255,7 +356,10 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
         }
         override fun dismiss() {
             // PopupWindow's native Back handler calls dismiss; keep the first Back inside this window.
-            if (isShowing && stage != null) showCategories() else super.dismiss()
+            val instance = player
+            if (isShowing && externalPage && instance != null && C.TRACK_TYPE_TEXT in availableTypes(instance)) {
+                showTracks(instance, C.TRACK_TYPE_TEXT)
+            } else if (isShowing && stage != null) showCategories() else super.dismiss()
         }
         fun close() { super.dismiss() }
     }
