@@ -35,11 +35,23 @@ import java.lang.reflect.Proxy
 class PlayerTrackControlsTest {
     private val activities = mutableListOf<ActivityController<Activity>>()
     @After fun tearDown() { activities.forEach { it.pause().stop().destroy() } }
-    private fun group(mime: String, supported: Boolean = true, count: Int = 1): Tracks.Group {
-        val formats = (0 until count).map { Format.Builder().setSampleMimeType(mime)
+    private fun group(mime: String, supported: Boolean = true, count: Int = 1, id: String? = null): Tracks.Group {
+        val formats = (0 until count).map { Format.Builder().setSampleMimeType(mime).setId(if (it == 0) id else null)
             .setLanguage(if (it == 0) "tr" else "en").setHeight(360 + it * 360).build() }
         return Tracks.Group(TrackGroup(*formats.toTypedArray()), count > 1,
             IntArray(count) { if (supported) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_TYPE }, BooleanArray(count))
+    }
+    private class Ui(var size: SubtitleFontSize = SubtitleFontSize.MEDIUM,
+        var bg: SubtitleBackground = SubtitleBackground.BLACK,
+        var label: String? = null, var trackId: String? = null) : SubtitleUiActions {
+        var cleared = 0
+        override val fontSize get() = size
+        override val background get() = bg
+        override fun setFontSize(value: SubtitleFontSize) { size = value }
+        override fun setBackground(value: SubtitleBackground) { bg = value }
+        override fun selectedExternalLabel() = label
+        override fun externalTrackId() = trackId
+        override fun clearExternalSubtitle() { cleared++; label = null; trackId = null }
     }
     private class Fake(var tracks: Tracks) {
         var parameters = TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT
@@ -60,7 +72,7 @@ class PlayerTrackControlsTest {
             }
         } as Player
     }
-    private fun controls(visibility: (Boolean) -> Unit = {}): Pair<PlayerTrackControls, Button> {
+    private fun controls(visibility: (Boolean) -> Unit = {}, ui: SubtitleUiActions? = null): Pair<PlayerTrackControls, Button> {
         val controller = Robolectric.buildActivity(Activity::class.java)
         controller.get().setTheme(R.style.Theme_VideoStreamingApp)
         controller.setup().visible(); activities += controller
@@ -70,7 +82,7 @@ class PlayerTrackControlsTest {
         root.addView(button, FrameLayout.LayoutParams(48, 48, Gravity.BOTTOM or Gravity.RIGHT))
         activity.setContentView(root)
         layout(activity)
-        return PlayerTrackControls(button, visibility) {} to button
+        return PlayerTrackControls(button, subtitleUi = ui, menuVisibility = visibility) {} to button
     }
     private fun layout(activity: Activity) {
         val config = activity.resources.configuration
@@ -138,7 +150,7 @@ class PlayerTrackControlsTest {
         button.performClick(); val window = popup(controls)
         click(window, "Altyazılar")
         assertEquals(0, searches)
-        click(window, "Altyazı ara"); shadowOf(Looper.getMainLooper()).idle()
+        click(window, "Altyazı Ara"); shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, searches)
         assertEquals(listOf("‹ Altyazılar", "Film altyazı araması için eşleştirilemedi.", "Tekrar ara"),
             texts(window.contentView).map { it.text.toString() })
@@ -156,12 +168,37 @@ class PlayerTrackControlsTest {
         assertTrue(window.isShowing)
         assertTrue(texts(window.contentView).any { it.text == "Altyazı yüklenemedi. Tekrar deneyin." })
         click(window, "The Film · WebVTT"); shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(window.isShowing)
+        assertTrue(window.isShowing)
+        assertTrue(texts(window.contentView).any { it.text == "Altyazı Ara" })
+        assertTrue(texts(window.contentView).any { it.text == "Değişiklikler otomatik kaydedilir." })
         assertEquals(listOf(entry, entry), downloaded)
         assertEquals(0, fake.writes)
+        controls.dismiss(); assertFalse(window.isShowing)
         controls.attach(null)
         controls.attach(fake.player)
         assertFalse(button.isEnabled)
+    }
+
+    @Test fun subtitlePanelControlsSizeBackgroundAndShowsSelectedFileName() {
+        val external = group("text/vtt", id = "ext")
+        val fake = Fake(Tracks(listOf(group("video/avc"), external)))
+        val ui = Ui(label = "His.Girl.Friday.1940.TR.srt", trackId = "ext")
+        val actions = ExternalSubtitleActions(CoroutineScope(Dispatchers.Main), search = { emptyList() }, select = { false })
+        val (controls, button) = controls(ui = ui); controls.attach(fake.player, actions)
+        button.performClick(); val window = popup(controls); click(window, "Altyazılar")
+        assertTrue(texts(window.contentView).any { it.text == "His.Girl.Friday.1940.TR.srt" })
+        click(window, "Büyük")
+        assertEquals(SubtitleFontSize.LARGE, ui.size)
+        click(window, "Şeffaf")
+        assertEquals(SubtitleBackground.TRANSPARENT, ui.bg)
+        click(window, "His.Girl.Friday.1940.TR.srt")
+        assertTrue(window.isShowing)
+        assertEquals(listOf(0), fake.parameters.overrides[external.mediaTrackGroup]!!.trackIndices)
+        assertTrue(texts(window.contentView).any { it.text == "His.Girl.Friday.1940.TR.srt  ✓" })
+        click(window, "Kapalı")
+        assertTrue(ui.cleared > 0)
+        assertTrue(C.TRACK_TYPE_TEXT in fake.parameters.disabledTrackTypes)
+        controls.dismiss(); assertFalse(window.isShowing)
     }
 
     @Test fun qualityAutoAudioAndSubtitleOffOnlyChangeRequestedTrackParameters() {
@@ -206,7 +243,8 @@ class PlayerTrackControlsTest {
         val audio = group("audio/aac")
         val fake = Fake(Tracks(listOf(video, audio, group("text/vtt")) ))
         val visibility = mutableListOf<Boolean>()
-        val (controls, button) = controls { visibility += it }; controls.attach(fake.player)
+        val (controls, button) = controls(visibility = { visibility += it }); controls.attach(fake.player,
+            ExternalSubtitleActions(CoroutineScope(Dispatchers.Main), search = { emptyList() }, select = { false }))
         button.performClick()
         val window = popup(controls)
         assertTrue(window.isShowing); assertTrue(window.isFocusable); assertTrue(window.isOutsideTouchable)
@@ -221,14 +259,27 @@ class PlayerTrackControlsTest {
         assertTrue(window.isShowing)
         assertEquals(initial, texts(window.contentView).map { it.text.toString() })
         assertEquals(listOf(true), visibility)
-        click(window, "Altyazılar"); click(window, "Kapalı")
-        assertFalse(window.isShowing)
+        click(window, "Altyazılar")
+        val panel = texts(window.contentView).map { it.text.toString() }
+        assertTrue(panel.contains("Altyazı Seçimi"))
+        assertTrue(panel.contains("Kapalı"))
+        assertTrue(panel.contains("Otomatik"))
+        assertTrue(panel.contains("Altyazı Ara"))
+        assertTrue(panel.containsAll(listOf("Küçük", "Orta", "Büyük", "Siyah", "Şeffaf")))
+        click(window, "Kapalı")
+        // The redesigned panel stays open so the appearance controls remain reachable.
+        assertTrue(window.isShowing)
         assertTrue(C.TRACK_TYPE_TEXT in fake.parameters.disabledTrackTypes)
         assertEquals(1, fake.writes)
+        assertTrue(texts(window.contentView).any { it.text.toString() == "Kapalı  ✓" })
+        assertEquals(listOf(true), visibility)
+        back(window); assertTrue(window.isShowing)
+        assertEquals(initial, texts(window.contentView).map { it.text.toString() })
+        back(window); assertFalse(window.isShowing)
         assertEquals(listOf(true, false), visibility)
         button.performClick(); val reopened = popup(controls)
         click(reopened, "Altyazılar")
-        assertTrue(texts(reopened.contentView).any { it is CheckedTextView && it.isChecked && it.text.toString() == "Kapalı" })
+        assertTrue(texts(reopened.contentView).any { it.text.toString() == "Kapalı  ✓" })
         back(reopened); assertTrue(reopened.isShowing)
         back(reopened); assertFalse(reopened.isShowing)
         button.performClick(); val audioWindow = popup(controls)
@@ -245,6 +296,25 @@ class PlayerTrackControlsTest {
     fun longTrackListIsScrollableAndAnchoredWithinNarrowWindow() {
         assertBoundedPopup()
     }
+    @Test @Config(qualifiers = "w320dp-h640dp-port-mdpi")
+    fun subtitlePanelFitsNarrowWindowAndKeepsAllControlsReachable() {
+        val fake = Fake(Tracks(listOf(group("video/avc"), group("text/vtt"))))
+        val actions = ExternalSubtitleActions(CoroutineScope(Dispatchers.Main), search = { emptyList() }, select = { false })
+        val (controls, button) = controls(ui = Ui()); controls.attach(fake.player, actions)
+        button.performClick(); val window = popup(controls)
+        click(window, "Altyazılar")
+        val content = window.contentView as ScrollView
+        val root = button.rootView
+        val geometry = IntArray(2); content.getLocationOnScreen(geometry)
+        assertTrue(window.width <= 320 && window.width < root.width)
+        assertTrue(window.height <= root.height)
+        assertTrue(geometry[0] >= 0 && geometry[1] >= 0)
+        assertTrue(geometry[0] + window.width <= root.width)
+        assertTrue(texts(window.contentView).map { it.text.toString() }.containsAll(
+            listOf("Kapalı", "Otomatik", "Altyazı Ara", "Küçük", "Orta", "Büyük", "Siyah", "Şeffaf")))
+        controls.dismiss(); assertFalse(window.isShowing)
+    }
+
     @Test @Config(qualifiers = "w960dp-h540dp-television-mdpi")
     fun popupStaysAtBottomEntryOnTvAndUsesVisibleHostWhenEntryHidden() {
         assertBoundedPopup(hideEntry = true)

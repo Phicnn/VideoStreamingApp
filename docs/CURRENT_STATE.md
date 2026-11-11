@@ -9,14 +9,14 @@ Updated: 2026-11-11. Read this compact record first; history is in `docs/archive
   Archive Details/Continue in debug. The local proxy retains secrets and upstream signed URLs.
 - The source Continue and M3U subtitle APK is installed/open on the API 30 TV emulator. Listem rail
   entry retains focus/176dp, Home Tümünü gör enters content, and an interaction epoch guards async focus.
-- Prior checkpoint and historical Keşfet/Kaynaklar notes are indexed in `docs/archive/INDEX.md`.
+- Repo checkpoint: subtitle panel UI/appearance, Kaynaklar responsive layouts + recreation restore and the
+  Home touch→D-pad fix are committed on local master. Historical Keşfet/Kaynaklar: `docs/archive/INDEX.md`.
 
 ## Active restrictions
 
-- **Developer-only:** Analyst/Tester/QA and PO suspended. Root's earlier manual Keşfet review was
-  user-authorized; it was not an independent Tester/PO gate.
-- User requested APK installation: latest debug build is installed/open on TV.
-  Further functional device/live-provider/TMDB checks need instruction. Phone/TalkBack deferred.
+- **Developer-only:** Analyst/Tester/QA and PO suspended. Earlier manual Keşfet review was root-only.
+- The latest debug APK is installed on TV. Device/live-provider checks and new APKs need user direction.
+  Phone/TalkBack deferred. Resume the local proxy with `node tools/wyzie-proxy/server.mjs` if needed.
 - No commit/push unless requested. Preserve user data and SDK/project configuration.
 - Credentials stay in ignored `local.properties`; never print/copy/commit values, generated BuildConfig,
   request headers or credential-bearing URLs.
@@ -49,10 +49,11 @@ Updated: 2026-11-11. Read this compact record first; history is in `docs/archive
 - TV rail64/176dp, pinned Settings; source management remains separate. Archive Details retains
   cinematic artwork/actions/expandable synopsis, progress/favourites and evidence-based source text.
   Real two-source title example remains NOT RUN.
-- Kaynaklar retains registry/analysis/enable/remove, cards/menu/add/details; TV directions and dialog
-  Back restore focus. Source status does not claim verified playback. See PROJECT_STRUCTURE.
-- Player retains bottom controls/anchored native tracks and restored choices; real track switching
-  remains open. Settings contains About/source credits. No schema/dependency/SDK changes.
+- Kaynaklar keeps registry/cards/menu/add/details and TV focus; phone/wide layouts and recreation
+  (filter/scroll/focus/open dialog) are device-verified (360/640 dp, rotation); status never claims verified playback.
+- Player keeps controls/tracks; the subtitle panel (Kapalı/Otomatik/file, `Altyazı Ara`, size/background)
+  persists and applies live. TV device 11.11: live search/selection/label, size/background, fullscreen and
+  video-change PASS; phone panel, physical remote and TalkBack remain open.
 
 ## Latest evidence and limits
 
@@ -79,14 +80,13 @@ Updated: 2026-11-11. Read this compact record first; history is in `docs/archive
 
 ## Pending / next owner
 
-- TV: verify Tilvids/M3U Continue, Archive parity and Turkish subtitle selection on the installed APK.
-- Recheck Listem and Diziler Enter/Right on TV after device-test authorization;
-  current focus fix has targeted unit evidence. Kaynaklar deletion-focus device fallback, >3-source
-  scroll stress, phone/tablet/rotation/touch and TalkBack checks remain unexecuted/deferred.
+- TV when requested: verify Tilvids/M3U Continue and Archive parity; subtitle phone panel/remote/TalkBack open.
+- TV recheck when allowed: Listem/Diziler Enter/Right (unit evidence), Kaynaklar deletion focus and
+  >3-source scroll, touch/TalkBack.
 - New Keşfet device comparison at actual213dpi: reference hierarchy, first full row, type/
   genre/search, pinned overflow and card/rail/Details/recreation focus. No new runtime acceptance.
-- Mixed touch→D-pad Ana Sayfa focus remains open. Source-frame artwork/late-poster refresh and repeated
-  title identities remain uninvestigated; do not merge by title alone or claim TMDB/live validation.
+- Mixed touch→D-pad Home focus fixed: Down from the touch-focused More arrow stays in the catalogue
+  (Listem row), not the rail; 59/59 affected checks PASS, device recheck pending. Artwork/title findings open.
 - More spinner/viewport were observed earlier; actual appended count, full-catalogue remote path,
   cold/error/offline/Retry/TTL/exhaustion and physical remote remain NOT RUN.
 - Other pages' device checks, player regressions, live TMDB/media/multi-source, full-suite/lint and

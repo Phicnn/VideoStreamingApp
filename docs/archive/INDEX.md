@@ -6,6 +6,7 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Subtitle panel TV device session (search/select/render/size/background/fullscreen/video change) | 2026-11-11 | `SUBTITLE_UI_DEVICE-2026-11-11.md` | `Observed (PASS)`, `Not verified` |
 | Initial Wyzie integration, Turkish-only APK and TV network evidence | 2026-11-11 | `WYZIE_INITIAL-2026-11-11.md` | whole file |
 | Operational state before Wyzie subtitle integration | 2026-11-11 | `CURRENT_STATE-before-wyzie-subtitles-2026-11-11.md` | whole file |
 | Listem Enter retains rail ownership over embedded list loading | 2026-11-10 | `MYLIST_RAIL_FOCUS-2026-11-10.md` | `Scope and diagnosis`, `Actual verification and outcome` |

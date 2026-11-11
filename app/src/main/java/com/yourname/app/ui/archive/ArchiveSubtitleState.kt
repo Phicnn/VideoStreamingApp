@@ -16,6 +16,8 @@ import kotlinx.coroutines.ensureActive
 internal class ArchiveSubtitleState : ViewModel() {
     var configuration: MediaItem.SubtitleConfiguration? = null
     var pendingTrackId: String? = null
+    /** Release name of the selected external subtitle; cleared with the configuration. */
+    var externalLabel: String? = null
     private var matchedSource: Pair<PlaybackDescriptor, Int>? = null
 
     fun resolvedMovieId(source: PlaybackDescriptor): Int? = matchedSource?.takeIf { it.first == source }?.second

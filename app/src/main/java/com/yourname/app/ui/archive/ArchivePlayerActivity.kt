@@ -1,4 +1,4 @@
-﻿package com.yourname.app.ui.archive
+package com.yourname.app.ui.archive
 
 import android.content.Context
 import android.content.Intent
@@ -38,6 +38,10 @@ import com.yourname.app.player.ExternalSubtitle
 import com.yourname.app.player.ExternalSubtitleActions
 import com.yourname.app.player.ExternalSubtitles
 import com.yourname.app.player.PlayerTrackControls
+import com.yourname.app.player.SubtitleBackground
+import com.yourname.app.player.SubtitleFontSize
+import com.yourname.app.player.SubtitlePreferences
+import com.yourname.app.player.SubtitleUiActions
 import com.yourname.app.data.archive.ArchiveFailure
 import com.yourname.app.data.archive.ArchiveErrorKind
 import com.yourname.app.data.archive.ArchiveProgressStore
@@ -86,6 +90,22 @@ class ArchivePlayerActivity : AppCompatActivity() {
     private var sessionTrackParameters: TrackSelectionParameters? = null
     private val subtitleState by lazy { ViewModelProvider(this)[ArchiveSubtitleState::class.java] }
     private val subtitleTmdb by lazy { TmdbRepository() }
+    private val subtitlePreferences by lazy { SubtitlePreferences(applicationContext) }
+    private val subtitleUi = object : SubtitleUiActions {
+        override val fontSize get() = subtitlePreferences.fontSize
+        override val background get() = subtitlePreferences.background
+        override fun setFontSize(value: SubtitleFontSize) {
+            subtitlePreferences.fontSize = value
+            applySubtitleAppearance()
+        }
+        override fun setBackground(value: SubtitleBackground) {
+            subtitlePreferences.background = value
+            applySubtitleAppearance()
+        }
+        override fun selectedExternalLabel() = subtitleState.externalLabel
+        override fun externalTrackId() = subtitleState.configuration?.id
+        override fun clearExternalSubtitle() = removeExternalSubtitle()
+    }
     private val directMode get() = intent.hasExtra(EXTRA_STREAM)
     private val directUrl get() = validatedStream(intent)
     private val sourceMode get() = !directMode && intent.hasExtra(EXTRA_SOURCE_RESUME)
@@ -127,8 +147,12 @@ class ArchivePlayerActivity : AppCompatActivity() {
                 menuTimeout?.let { surface.controllerShowTimeoutMs = it }
                 menuTimeout = null
             }
-        }, restoreControls = { binding.archivePlayerView.showController() })
+        }, restoreControls = { binding.archivePlayerView.showController() }, subtitleUi = subtitleUi)
         configureFullscreen()
+        applySubtitleAppearance()
+        binding.archivePlayerView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) applySubtitleAppearance()
+        }
         progressLoaded = directMode && sourceRef == null || savedInstanceState?.containsKey("position") == true
         initialSourceUrlUsed = savedInstanceState?.getBoolean("sourceStarted") == true
         resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
@@ -461,6 +485,7 @@ class ArchivePlayerActivity : AppCompatActivity() {
         } else parameters
         subtitleState.configuration = configuration
         subtitleState.pendingTrackId = subtitle.id
+        subtitleState.externalLabel = subtitle.release.ifBlank { getString(R.string.player_external_subtitle_track) }
         resumePosition = position
         instance.setMediaItem(item.buildUpon().setSubtitleConfigurations(listOf(configuration)).build(), position)
         instance.trackSelectionParameters = mergedParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -468,6 +493,45 @@ class ArchivePlayerActivity : AppCompatActivity() {
         instance.playWhenReady = playWhenReady
         instance.prepare()
         return true
+    }
+
+    /** Drops the downloaded subtitle so Off/Auto cannot resurrect it, keeping the position. */
+    private fun removeExternalSubtitle() {
+        val instance = player ?: return
+        if (subtitleState.configuration == null) return
+        val item = instance.currentMediaItem ?: return
+        val position = if (positionReady) instance.currentPosition else resumePosition
+        val playWhenReady = instance.playWhenReady
+        val parameters = remapArchiveSubtitleParameters(instance.trackSelectionParameters, enteringMerge = false)
+        subtitleState.configuration = null
+        subtitleState.pendingTrackId = null
+        subtitleState.externalLabel = null
+        resumePosition = position
+        instance.setMediaItem(item.buildUpon().setSubtitleConfigurations(emptyList()).build(), position)
+        instance.trackSelectionParameters = parameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        instance.playWhenReady = playWhenReady
+        instance.prepare()
+    }
+
+    /** Applies the persisted size/background to the live SubtitleView, in fullscreen too. */
+    private fun applySubtitleAppearance() {
+        val surface = binding.archivePlayerView
+        val view = surface.subtitleView ?: return
+        val density = resources.displayMetrics.density
+        val height = surface.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val px = SubtitlePreferences.textSizePx(height, density, subtitlePreferences.fontSize)
+        view.setStyle(SubtitlePreferences.styleFor(subtitlePreferences.fontSize, subtitlePreferences.background))
+        view.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+        // Safe gutters keep long subtitle lines from touching the screen edges on phones.
+        val gutter = (24 * density).toInt()
+        view.setPadding(gutter, 0, gutter, 0)
+        // Sit close to the bottom of the picture (the user prefers the lower position); the
+        // player controls overlay the cue only while they are visible.
+        view.setBottomPaddingFraction(0.03f)
+        view.setApplyEmbeddedStyles(false)
+        view.setApplyEmbeddedFontSizes(false)
     }
 
     private fun showPlaybackError() {

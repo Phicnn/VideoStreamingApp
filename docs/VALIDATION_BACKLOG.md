@@ -93,8 +93,11 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
   selected card in fixtures. Developer54/54 PASS, two corrections; exact scope/history:
   `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`. New APK installed/open on Keşfet, without
   functional acceptance: `docs/archive/TV_DISCOVER_REFERENCE_INSTALL-2026-11-10.md`.
-- **Still open focus issue:** after tapping More, first D-pad Down focuses Ana Sayfa rail. This is
-  mixed-input evidence only; no fix claimed by the redesign.
+- **Mixed touch→D-pad fix, device recheck pending:** after tapping More, Down used to wrap to the Ana
+  Sayfa rail. `handleHomeDpad` now claims Down for a touch-focused non-navigation row action and lands on
+  the Listem row; `firstDownAfterTouchingMoreStaysInTheCatalogueRows` fails without the fix. Affected
+  Developer checks 59/59 PASS (Showcase 15, Sections 12, RailFocus 11, Discover 8, Genres 8,
+  SettingsNavigation 5); no device run authorized.
 - **Still open content quality:** frame-like fallback art/long titles, repeated Sex Madness title.
   Determine identities/metadata cause before grouping or changing cover policy; no artwork/dedup fix.
 - **More partial:** spinner→idle and viewport preservation observed after tap; appended count and
@@ -169,32 +172,28 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 ## 11. Kaynaklar redesign — device partial, phone/tablet open (2026-11-10)
 
 Implemented and observed on the TV emulator (`emulator-5554`, 720p, adb-injected D-pad). Unit evidence:
-`:app:testDebugUnitTest` — SourceManagement 13, ArchiveSource 5, SettingsNavigation 5, CatalogSections 12
-= **35/35 PASS**. These cover analysis confirm, edit/cancel invalidation, write failure, stop/interrupted,
-per-source toggle/refresh, removal confirmation + neighbour focus fallback, filters, type hint and dialog
-dismiss focus.
+`:app:testDebugUnitTest` — SourceManagement 18, ArchiveSource 5, SettingsNavigation 5 = **28/28 PASS**
+(phone/tablet layouts + recreation restore included; earlier 13-test batch covered analysis/removal/filters).
 
 - **Down** from the header (back/add/filters) enters the first card — **PASS** on device.
 - Cards 1→2→3 with Up/Down and auto-scroll — **PASS** on device (white card frame, header stays visible).
-- `⋯` opens with OK, options navigate, Back closes and focus returns to `⋯`; background not focusable —
-  **PASS** on device.
-- Add modal opens on the URL field, Back closes it, focus returns to `+ Kaynak Ekle` — **PASS** on device.
-- Details panel opens from the menu; Back restores `⋯` — **PASS** on device.
-- **NOT RUN:** phone layout (<600 dp, icon-only card actions) and tablet layout (≥600 dp, labelled actions).
-- **NOT RUN:** rotation/recreation with an open menu/add/details dialog and while a filter is selected.
-- **NOT RUN:** touch interactions (tapping card actions, scrolling, modal fields) on phone/tablet.
-- **NOT RUN:** deleting a source on device and observing focus move to a neighbour (unit-only so far).
-- **NOT RUN:** long list (10+ sources) auto-scroll, first/last edge cards and focused-card visibility.
-- **NOT RUN:** physical remote key timing (rapid presses, hold-to-repeat); only adb-injected keys.
-- **NOT RUN:** TalkBack/accessibility for the new cards, menu and dialogs.
+- `⋯` opens with OK, options navigate; Back closes it, restores `⋯` and keeps the background unfocusable — **PASS**.
+- Add modal opens on the URL field and details panel from the menu; Back returns focus to the opener — **PASS**.
+- Phone (360 dp), wide (≥600 dp) layouts, and rotation keeping the filter/add-draft — **PASS** on device
+  2026-11-11; menu/details/remove recreation remains unit-only.
+- **NOT RUN:** touch, device deletion focus, long-list scroll/edges, physical-remote timing, TalkBack.
+
+## 12. Subtitle panel redesign (2026-11-11) — device partial
+
+Unit evidence: PlayerTrackControls 10, SubtitlePreferences 2, ArchivePlayerActivity 25 = **37/37 PASS**.
+- TV device (11.11): search→selection→label/✓/rendered cue, size/background live, clamped sizes fit
+  (Medium/Large/Small), fullscreen, video-change reset, persisted prefs — **PASS** (`SUBTITLE_UI_DEVICE-2026-11-11.md`).
+- **NOT RUN:** phone-device panel (narrow Robolectric PASS), physical remote, TalkBack, control clearance.
 
 ## Evidence pointers
 
-- Device/fixture artifacts are ignored local files (`.gradle/…`); they do not travel with a clean clone.
-- Historical commands, counts, QA/PO verdicts and artifact hashes:
-  `docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`.
+- Ignored local artifacts (`.gradle/…`) and historical commands/counts/hashes: `docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`.
 
 ## Maintenance rule
 
-Add only genuinely open items here, grouped by component. When an item closes, record the verdict and its
-evidence in the archive rather than growing this file. Keep this document under ~200 lines.
+Add only genuinely open items here; close verdicts with evidence in the archive. Keep ≤200 lines.

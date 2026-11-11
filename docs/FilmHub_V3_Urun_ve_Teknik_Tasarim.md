@@ -159,17 +159,18 @@ kimliği korur (`#09090B` zemin, `#19191E` kart, `#E50914` vurgu, `#FFFFFF` / `#
   analizi oynatma kanıtı değildir; uygulama gerçek oynatma testi yapmadıkça "Çalışıyor/Oynatılabilir"
   denmez. Host gösterilir; sorgu parametreleri gösterilmez.
 
-**Uyarlanabilir davranış (hedef):**
+**Uyarlanabilir davranış (uygulama durumu):**
 
 | Ortam | Davranış |
 | --- | --- |
 | TV / Google TV (D-pad) | Aşağı: başlık/filtrelerden ilk karta; kartlar arası Yukarı/Aşağı otomatik kaydırmayla; kart içinde Sol/Sağ `İçeriği Gör` ↔ `⋯`; OK çalıştırır; Back menü/modal kapatır ve odağı açan öğeye döndürür; belirgin beyaz odak çerçevesi. |
-| Telefon (<600 dp) | Dikey kaydırma ve dokunma; kart eylemleri dar genişlikte ikon olarak; modal ortalı geniş pencere; hover'a bağımlı işlem yok. |
-| Tablet (≥600 dp) | Etiketli kart eylemleri; ortalı ekle modalı ve sağ panel detay; TV'deki içerik hiyerarşisi korunur. |
+| Telefon (<600 dp) | Dikey kaydırma ve dokunma; kart eylemleri dar genişlikte ikon olarak; tam genişlikte `+ Kaynak Ekle`; modal ortalanır; hover'a bağımlı işlem yok. |
+| Tablet (≥600 dp) | Geniş başlık düzeni, etiketli kart eylemleri; ortalanan ekle modalı ve sağ panel detay; TV'deki içerik hiyerarşisi korunur. |
 
 Uygulanmış dosyalar ve odak mekanizması `PROJECT_STRUCTURE.md` §3'te; açık doğrulamalar
-`VALIDATION_BACKLOG.md` "Kaynaklar" bölümündedir. Telefon/tablet ve döndürme davranışı bu revizyonda
-henüz cihazda doğrulanmamıştır.
+`VALIDATION_BACKLOG.md` "Kaynaklar" bölümündedir. Telefon (<600 dp) ve tablet/TV (≥600 dp) düzenleri
+uygulanmıştır; döndürmede filtre, kaydırma konumu, odaklanan kart ve açık diyalog geri yüklenir
+(birim testli). Bu davranışların cihaz doğrulaması ile dokunma/TalkBack kontrolleri henüz açıktır.
 
 ## 7. Ortak oynatıcı
 
@@ -181,6 +182,27 @@ Mevcut **Media3/ExoPlayer** altyapısı korunur. İlk format kapsamı MP4 + HLS;
 - Ses/altyazı tercihleri bu cihazda sonraki içerikler için hatırlanır. Tercih edilen ses yoksa mevcut varsayılan; tercih edilen altyazı yoksa kapalı. Oynatıcıda Altyazı Kapalı seçilebilir.
 - Görüntü: Oranı koru / Ekranı doldur. Kaynak gerçekten sunmuyorsa ses, altyazı veya kalite varmış gibi gösterilmez.
 - Kullanılmadığında kontroller gizlenir; panel içinde seçim yapılırken erişim kesilmez. Kesin zamanlama cihazda doğrulanır.
+
+### Altyazı paneli (uygulanan revizyon, 11.11.2026)
+
+- Panel sırası: **Altyazılar → Altyazı Seçimi → Yazı Boyutu → Arka Plan**. Koyu, yarı saydam
+  oynatıcı popup'ı; odaklı satır beyaz çerçeveli, seçili satır `✓` ile işaretli.
+- Altyazı Seçimi: **Kapalı**, **Otomatik**, gömülü altyazı izleri ve aktif indirilen altyazının dosya
+  adı. Uzun dosya adları satırda ellipsis yerine sarmalanır; tam ad satır metninde ve
+  `contentDescription`'da erişilebilir kalır.
+- **Altyazı Ara** metin alanı değil butondur; mevcut Wyzie/Türkçe arama akışını tetikler, sonuçlar aynı
+  panelde listelenir. Seçim başarılıysa sonuç listesi kapanır, panel seçili dosya adıyla açık kalır;
+  yükleniyor/boş/eşleştirilemedi/hata durumları korunur. API parametreleri, kimlik doğrulaması ve
+  indirme mekanizması değişmez.
+- **Yazı Boyutu:** Küçük / Orta (varsayılan) / Büyük segmented control; değer oynatıcı yüksekliğine
+  oranla uygulanır, **14–44 dp aralığına kenetlenir** (orta kademe baskın olmaz), 24 dp yatay güvenli
+  boşluk ile uzun satırlar taşmaz ve cue görüntünün altına yakın durur (alt pay 0.03); tam ekran/mobil ve
+  oynatıcı yeniden boyutlandığında yeniden ölçeklenir. Değişiklik anında SubtitleView'a yansır.
+- **Arka Plan:** Siyah (varsayılan) / Şeffaf; yalnız altyazı metnini etkiler, videoyu ve kontrol
+  panelini değiştirmez.
+- Boyut/arka plan tercihi cihazda `player_subtitle_settings` ile saklanır ve sonraki açılışlarda uygulanır.
+  Seçili altyazı adı aktif videoya aittir; video değişince taşınmaz. Kapalı/Otomatik seçimi indirilmiş
+  izi kaldırır, böylece eski dosya sonradan kendiliğinden seçili görünmez.
 
 ### Kaynak seçimi ve hata
 

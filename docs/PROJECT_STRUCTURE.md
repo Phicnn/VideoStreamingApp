@@ -57,10 +57,15 @@ kalırsa satır/etiket düşer.
 - `SourceAnalyzer` bir URL'yi çözümler: Archive ayrıntı/kanal, Tilvids, M3U/M3U8, doğrudan akış.
 - `SourceRegistryStore`: onaylı kaynakların kalıcı kaydı; ekleme/kaldırma `Result` döndürür, kısmi
   yazma kabul edilmez. `SavedArchiveSourceStore` Archive kısayolunun kaydını tutar.
-- `SourceManagementActivity`: Kaynaklar ekranının sahibi. Yeni düzen `activity_source_management.xml`
-  (tek layout; `layout-television` kopyası kaldırıldı): geri/başlık/açıklama, dinamik
-  `Tümü/Etkin/Devre Dışı` filtreleri, `sourceRegistryList` RecyclerView ve ince `sourceRegistryFooter`.
-  Analiz/onay/kaldırma semantiği eski formdan korunur; otomatik kayıt yoktur.
+- `SourceManagementActivity`: Kaynaklar ekranının sahibi. İki düzen varyantı vardır: taban
+  `activity_source_management.xml` telefon (<600 dp; başlık/açıklama altında tam genişlikte
+  `+ Kaynak Ekle`) ve `layout-w600dp/activity_source_management.xml` tablet/TV (geniş başlık satırı,
+  sağda ekle düğmesi). Her iki varyant aynı binding kimliklerini korur; geri/başlık/açıklama, dinamik
+  `Tümü/Etkin/Devre Dışı` filtreleri, `sourceRegistryList` RecyclerView ve ince `sourceRegistryFooter`
+  ortaktır. Analiz/onay/kaldırma semantiği eski formdan korunur; otomatik kayıt yoktur.
+  Ekran döndürmede `onPause`/`onSaveInstanceState` durumu yakalar; yeniden oluşturulan Activity filtreyi,
+  liste kaydırma konumunu, odaklanan kart eylemini ve açık ekle/menü/detay/kaldırma diyaloğunu geri yükler
+  (`restoreScroll`, `restoreFocusKey`, `restoreDialog*`).
 - `SourceRegistryAdapter` + `item_source_registry.xml` (`layout-w600dp` varyantı etiketli eylemler):
   kartı tür rozeti, host, durum satırı ve `İçeriği Gör` / `⋯` eylemleriyle çizer. Host gösterilir,
   sorgu parametreleri gösterilmez; "Oynatma kontrol edilmedi" metni değişmez.
@@ -133,6 +138,16 @@ kalırsa satır/etiket düşer.
   süreç ölümünden dönüşte korunur (kaydedilmiş örnek durum); kaydedilmiş durumu olmayan soğuk açılışta
   akış varsayılanlarıyla başlar.
 - Parça seçimiyle gerçek medya değişikliği cihazda doğrulanmış değildir (bkz. backlog).
+- `PlayerTrackControls` altyazı sayfası özel paneldir: Kapalı/Otomatik/gömülü izler/indirilen dosya,
+  `Altyazı Ara` (mevcut `ExternalSubtitleActions` araması), Küçük/Orta/Büyük ve Siyah/Şeffaf
+  segmented satırları. Ses/kalite sayfaları önceki `TrackSelectionView` akışını korur.
+- `SubtitleAppearance.kt`: `SubtitleFontSize` (oynatıcı yüksekliğine oran), `SubtitleBackground`,
+  `SubtitlePreferences` (`player_subtitle_settings`) ve `SubtitleUiActions` köprüsü.
+  `ArchivePlayerActivity` tercihi `PlayerView.subtitleView` üzerine uygular (tam ekranda aynı görünüm);
+  boyut 14–44 dp aralığına kenetlenir, 24 dp yatay güvenli boşluk eklenir ve alt pay 0.03'e indirilerek
+  cue görüntünün altına yakın konumlanır; oynatıcı yerleşimi değişince yeniden uygulanır. İndirilen altyazının etiketi
+  `ArchiveSubtitleState.externalLabel` içinde tutulur ve Kapalı/Otomatik seçiminde
+  `removeExternalSubtitle` ile indirilmiş iz ve override temizlenir.
 - Yerel Wyzie altyazı servisi `node tools/wyzie-proxy/server.mjs` ile başlatılır (Node.js 20+).
   Yalnız `127.0.0.1:8787` üzerinde dinler. `WYZIE_API_KEY` süreç ortamından veya Git tarafından yok sayılan
   `local.properties` dosyasından okunur. TMDB film kimliğiyle yapılan Türkçe aramada dönen imzalı
@@ -197,11 +212,14 @@ https://example.com/episode-2.mp4
   Ayarlar dişlisi. TV rayı dinamiktir: içerikte64dp ikon şeridi, içerik sınırında SOL ile176dp marka/
   etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. Ana sayfa içerik
   odaklıdır (İzlemeye devam et · Keşfet · Listem satırı); kaynak
-  başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır.
+  başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır. Dokunmayla odaklanan bir satır eylemi
+  (ör. katalog More oku) için AŞAĞI, `handleHomeDpad` içinde sahiplenilir: bir sonraki satırın ilk
+  kartına iner; navigasyon rayına sarmaz. `focusFirstCard` touch modunda `requestFocusFromTouch`
+  kullanır; bu davranış `firstDownAfterTouchingMoreStaysInTheCatalogueRows` ile korunur.
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
-  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar tek
-  `activity_source_management.xml` ile `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
+  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar taban telefon düzeni +
+  `layout-w600dp` tablet/TV düzeni ve `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
   yalnız ölçüler `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile değişir.
 - **Listem gömülü panel:** `catalogNavMyList` ve ana sayfadaki "Tümünü gör" ayrı ekran açmaz;
   `CatalogHomeActivity` ray görünürken dört sütunlu `catalogMyListGrid` panelini `loadHomeFavorites`

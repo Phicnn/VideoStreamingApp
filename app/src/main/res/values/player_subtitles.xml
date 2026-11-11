@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_subtitle_section_selection">Altyazı Seçimi</string>
+    <string name="player_subtitle_section_size">Yazı Boyutu</string>
+    <string name="player_subtitle_section_background">Arka Plan</string>
+    <string name="player_subtitle_off">Kapalı</string>
+    <string name="player_subtitle_auto">Otomatik</string>
+    <string name="player_subtitle_size_small">Küçük</string>
+    <string name="player_subtitle_size_medium">Orta</string>
+    <string name="player_subtitle_size_large">Büyük</string>
+    <string name="player_subtitle_background_black">Siyah</string>
+    <string name="player_subtitle_background_transparent">Şeffaf</string>
+    <string name="player_subtitle_selected">Seçili altyazı: %1$s</string>
+    <string name="player_subtitle_search">Altyazı Ara</string>
+    <string name="player_subtitle_saved">Değişiklikler otomatik kaydedilir.</string>
+    <string name="player_subtitle_external_prefix">Seçili altyazı</string>
+</resources>

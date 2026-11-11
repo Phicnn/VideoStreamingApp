@@ -35,7 +35,9 @@ internal class ExternalSubtitleActions(val scope: CoroutineScope,
 
 /** Session-only choices in a focusable player-anchored popup; no playback or preference writes. */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal class PlayerTrackControls(private val button: View, private val menuVisibility: (Boolean) -> Unit = {},
+internal class PlayerTrackControls(private val button: View,
+    private val subtitleUi: SubtitleUiActions? = null,
+    private val menuVisibility: (Boolean) -> Unit = {},
     private val restoreControls: () -> Unit) {
     private var player: Player? = null
     private var externalSubtitles: ExternalSubtitleActions? = null
@@ -44,6 +46,7 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
     private var stage: Int? = null
     private var externalPage = false
     private var externalRequest: Job? = null
+    private var suppressRefresh = false
     private var epoch = 0
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) { refresh() }
@@ -65,6 +68,7 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
     fun dismiss() { epoch++; popup?.close() }
 
     private fun refresh() {
+        if (suppressRefresh) return
         val instance = player
         if (instance != null && externalPage && canSearch(instance)) return
         if (popup != null) dismiss()
@@ -152,6 +156,10 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
 
     private fun showTracks(instance: Player, type: Int) {
         if (player !== instance || type !in availableTypes(instance) || popup == null) return
+        if (type == C.TRACK_TYPE_TEXT) {
+            showSubtitlePanel(instance)
+            return
+        }
         leaveExternalPage()
         val window = popup ?: return
         val version = epoch
@@ -166,7 +174,6 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
         })
         if (groups.isNotEmpty()) {
             val selection = TrackSelectionView(button.context).apply {
-                setShowDisableOption(type == C.TRACK_TYPE_TEXT)
                 init(groups, type in parameters.disabledTrackTypes, parameters.overrides, null) selectionChanged@ { disabled, overrides ->
                     if (popup !== window || !applySelection(instance, tracks, version, type, disabled, overrides)) return@selectionChanged
                     window.close()
@@ -177,12 +184,174 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
             styleRows(selection)
             rows?.addView(selection)
         }
-        if (type == C.TRACK_TYPE_TEXT && canSearch(instance)) {
-            rows?.addView(row(button.context.getString(R.string.player_external_subtitle_search)).apply {
+        updatePopup()
+    }
+
+    // ---------------------------------------------------------------- subtitle panel
+
+    private fun showSubtitlePanel(instance: Player, status: Int? = null) {
+        if (player !== instance || popup == null) return
+        leaveExternalPage()
+        stage = C.TRACK_TYPE_TEXT
+        val tracks = instance.currentTracks
+        val parameters = instance.trackSelectionParameters
+        val disabled = C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes
+        val externalId = subtitleUi?.externalTrackId()
+        val externalLabel = subtitleUi?.selectedExternalLabel()?.takeIf { it.isNotBlank() }
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && (0 until it.length).any(it::isTrackSupported) }
+        val externalGroup = groups.firstOrNull { group -> (0 until group.length).any { group.getTrackFormat(it).id == externalId } }
+        val activeOverride = parameters.overrides.values.firstOrNull { it.mediaTrackGroup.type == C.TRACK_TYPE_TEXT }
+        val externalSelected = externalGroup != null &&
+            activeOverride?.mediaTrackGroup?.id == externalGroup.mediaTrackGroup.id
+        rows?.removeAllViews()
+        rows?.addView(row(button.context.getString(R.string.player_track_back, title(C.TRACK_TYPE_TEXT))).apply {
+            contentDescription = button.context.getString(R.string.archive_back) + ": " + title(C.TRACK_TYPE_TEXT)
+            setOnClickListener { showCategories() }
+        })
+        status?.let {
+            rows?.addView(TextView(button.context).apply {
+                setText(it)
+                setTextColor(Color.WHITE)
+                setPadding(dp(16), dp(6), dp(16), dp(6))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+        }
+        section(R.string.player_subtitle_section_selection)
+        choice(button.context.getString(R.string.player_subtitle_off), disabled) {
+            subtitleUi?.clearExternalSubtitle()
+            writeSubtitleSelection(instance, disabled = true, override = null)
+        }
+        choice(button.context.getString(R.string.player_subtitle_auto), !disabled && activeOverride == null && externalGroup == null) {
+            subtitleUi?.clearExternalSubtitle()
+            writeSubtitleSelection(instance, disabled = false, override = null)
+        }
+        if (externalGroup != null && externalLabel != null) {
+            choice(externalLabel, externalSelected) {
+                writeSubtitleSelection(instance, disabled = false, override = overrideFor(externalGroup, externalId))
+            }
+        }
+        for (group in groups) {
+            if (group === externalGroup) continue
+            for (index in 0 until group.length) {
+                if (!group.isTrackSupported(index)) continue
+                val format = group.getTrackFormat(index)
+                val label = listOfNotNull(
+                    format.label?.takeIf { it.isNotBlank() },
+                    format.language?.uppercase(),
+                    format.sampleMimeType?.substringAfter('/')?.uppercase(),
+                ).distinct().joinToString(" · ").ifBlank { "Altyazı ${index + 1}" }
+                val selected = activeOverride?.mediaTrackGroup?.id == group.mediaTrackGroup.id &&
+                    index in activeOverride.trackIndices
+                choice(label, selected) {
+                    writeSubtitleSelection(instance, disabled = false, override = TrackSelectionOverride(group.mediaTrackGroup, index))
+                }
+            }
+        }
+        if (canSearch(instance)) {
+            rows?.addView(row(button.context.getString(R.string.player_subtitle_search)).apply {
                 setOnClickListener { searchExternal(instance) }
             })
         }
+        section(R.string.player_subtitle_section_size)
+        segment(
+            listOf(
+                R.string.player_subtitle_size_small to SubtitleFontSize.SMALL,
+                R.string.player_subtitle_size_medium to SubtitleFontSize.MEDIUM,
+                R.string.player_subtitle_size_large to SubtitleFontSize.LARGE,
+            ).map { (label, value) -> button.context.getString(label) to (subtitleUi?.fontSize == value) },
+        ) { index -> subtitleUi?.setFontSize(SubtitleFontSize.values()[index]); showSubtitlePanel(instance) }
+        section(R.string.player_subtitle_section_background)
+        segment(
+            listOf(
+                R.string.player_subtitle_background_black to SubtitleBackground.BLACK,
+                R.string.player_subtitle_background_transparent to SubtitleBackground.TRANSPARENT,
+            ).map { (label, value) -> button.context.getString(label) to (subtitleUi?.background == value) },
+        ) { index -> subtitleUi?.setBackground(SubtitleBackground.values()[index]); showSubtitlePanel(instance) }
+        rows?.addView(TextView(button.context).apply {
+            setText(R.string.player_subtitle_saved)
+            setTextColor(Color.LTGRAY)
+            textSize = 12f
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        })
         updatePopup()
+    }
+
+    private fun overrideFor(group: Tracks.Group, trackId: String? = null): TrackSelectionOverride {
+        val index = (0 until group.length).firstOrNull {
+            group.isTrackSupported(it) && (trackId == null || group.getTrackFormat(it).id == trackId)
+        } ?: 0
+        return TrackSelectionOverride(group.mediaTrackGroup, index)
+    }
+
+    private fun writeSubtitleSelection(instance: Player, disabled: Boolean, override: TrackSelectionOverride?) {
+        suppressRefresh = true
+        try {
+            if (override == null) subtitleUi?.clearExternalSubtitle()
+            val current = instance.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disabled)
+            override?.let(current::addOverride)
+            instance.trackSelectionParameters = current.build()
+        } finally {
+            suppressRefresh = false
+        }
+        showSubtitlePanel(instance)
+    }
+
+    private fun section(label: Int) {
+        rows?.addView(TextView(button.context).apply {
+            setText(label)
+            setTextColor(Color.LTGRAY)
+            textSize = 12f
+            isAllCaps = true
+            letterSpacing = 0.08f
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+            isFocusable = false
+        })
+    }
+
+    private fun choice(label: String, selected: Boolean, action: () -> Unit) {
+        rows?.addView(TextView(button.context).apply {
+            text = if (selected) "$label  ✓" else label
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            isFocusable = true
+            isClickable = true
+            contentDescription = if (selected) "$label, seçili" else label
+            setBackgroundResource(R.drawable.player_popup_row_background)
+            setTextColor(Color.WHITE)
+            minHeight = dp(44)
+            setOnClickListener { action() }
+        })
+    }
+
+    private fun segment(labels: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
+        val context = button.context
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(4), dp(16), dp(8))
+        }
+        labels.forEachIndexed { index, (label, selected) ->
+            container.addView(TextView(context).apply {
+                text = label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                isFocusable = true
+                isClickable = true
+                isSelected = selected
+                contentDescription = if (selected) "$label, seçili" else label
+                setBackgroundResource(R.drawable.player_subtitle_segment)
+                setTextColor(Color.WHITE)
+                minHeight = dp(44)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(8)
+                }
+                setOnClickListener { onPick(index) }
+            })
+        }
+        rows?.addView(container)
     }
 
     private fun leaveExternalPage() {
@@ -219,7 +388,9 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
                         val applied = try { actions.select(result) } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { false }
                         if (popup === window && externalPage) {
-                            if (applied) window.close()
+                            // Keep the panel open so the new file name and the appearance settings
+                            // remain visible; only the result list is replaced.
+                            if (applied) showSubtitlePanel(instance)
                             else showExternalPage(instance, results, R.string.player_external_subtitle_error)
                         }
                     }
@@ -327,6 +498,12 @@ internal class PlayerTrackControls(private val button: View, private val menuVis
         if (externalPage) {
             val firstAction = (1 until content.childCount).map(content::getChildAt).firstOrNull { it.isFocusable }
             (firstAction ?: content.getChildAt(0))?.requestFocus()
+            return
+        }
+        if (stage == C.TRACK_TYPE_TEXT) {
+            val firstChoice = (1 until content.childCount).map(content::getChildAt)
+                .firstOrNull { it.isFocusable && it !is android.widget.CheckedTextView }
+            (firstChoice ?: content.getChildAt(0))?.requestFocus()
             return
         }
         val selection = if (stage != null) content.getChildAt(1) as? ViewGroup else null
