@@ -1,0 +1,43 @@
+FilmDozu / Vidmoly diagnosis — 2026-11-17
+
+Page: https://filmdozu.com/film/yildizlararasi
+Verified page metadata: Yıldızlararası / Interstellar (2014)
+TV: Android TV API30 x86, WebView 139.0.7258.158
+
+Observed chain:
+1. FilmDozu page loads; player iframe is #video-frame with data-src on vidmoly.net.
+2. The embed redirects to vidmoly.biz; the player UI loads (duration shown: 2:49:03).
+3. The JW Player configuration declares androidhls="true" and hlshtml="true".
+4. Its source is an HLS master playlist on the provider's media host.
+5. Master: RESOLUTION=1600x900, FRAME-RATE=23.974,
+   CODECS="avc1.640028,mp4a.40.2", VIDEO-RANGE=SDR.
+6. Variant: HLS v3, MPEG-TS segments (#EXT-X-VERSION:3; no EXT-X-MAP).
+7. HTTP checks: master 200, variant 200, first segment 200, video/MP2T.
+8. Play tap does not produce playback; JW shows "Unable to play media."
+9. TV codec capability is not the differentiator: the TV plays FullHD's
+   H.264/AAC WebView stream successfully; the failing payload is AVC High 1600x900 + AAC.
+
+Isolation:
+- The embedded player is the same JW player used by the FilmDozu page iframe;
+  direct-embed and normal-page player configuration are structurally identical.
+- WebView 139 is current; no outdated Chromium issue found.
+- Media requests for master/variant/segment are reachable (HTTP 200).
+- The failure is in the WebView HLS playback path: JW is configured for native
+  Android HLS, while this WebView does not natively play HLS/MPEG-TS in the
+  HTML5 video pipeline, and no HLS.js fallback was observed in the page.
+- Standard Chrome page load was observed on Pixel, but a provider popup/preland
+  interrupted the playback check; standard-browser playback is NOT RUN.
+
+Classification:
+PAGE_LOADED PASS
+PLAYER_LOADED PASS
+PLAY_CLICK_ACCEPTED FAIL
+MEDIA_REQUEST_STATUS PASS (manifest/variant/segment HTTP 200)
+CODEC_SUPPORTED PASS (AVC High/AAC); HLS/MPEG-TS WebView pipeline FAIL
+VIDEO_FIRST_FRAME FAIL
+AUDIO_PLAYBACK NOT RUN
+REAL_WEB_PLAYBACK FAIL
+REMOTE_CONTROL NOT RUN
+BACK_AND_AUDIO_CLEANUP PASS
+
+No token, cookie, signed query string or media URL with credentials is recorded here.

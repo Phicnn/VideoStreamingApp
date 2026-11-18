@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Compact source card (phones). Tablet/TV uses layout-w600dp/item_source_registry.xml. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/sourceCard"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -80,7 +81,7 @@
         android:padding="12dp"
         android:scaleType="centerInside"
         android:src="@drawable/source_eye"
-        android:tint="#FFFFFF" />
+        app:tint="#FFFFFF" />
 
     <ImageButton
         android:id="@+id/sourceMore"
@@ -93,5 +94,5 @@
         android:padding="12dp"
         android:scaleType="centerInside"
         android:src="@drawable/url_history_more"
-        android:tint="#FFFFFF" />
+        app:tint="#FFFFFF" />
 </LinearLayout>

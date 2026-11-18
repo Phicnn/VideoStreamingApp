@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Wide source card (tablet / TV): labelled actions and the reference's horizontal layout. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/sourceCard"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -101,5 +102,5 @@
         android:padding="16dp"
         android:scaleType="centerInside"
         android:src="@drawable/url_history_more"
-        android:tint="#FFFFFF" />
+        app:tint="#FFFFFF" />
 </LinearLayout>

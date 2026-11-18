@@ -29,16 +29,17 @@ fun javaStringLiteral(value: String): String = buildString {
 }
 
 android {
-    namespace = "com.yourname.app"
+    namespace = "com.beswatch.app"
     compileSdk = 34
 
     defaultConfig {
+        // Keep the installed identity and its data directory stable across the BESWatch rename.
         applicationId = "com.yourname.app"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-        testInstrumentationRunner = "com.yourname.app.c7.C7MyListErrorInstrumentation"
+        testInstrumentationRunner = "com.beswatch.app.c7.C7MyListErrorInstrumentation"
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", javaStringLiteral(localSecrets.getProperty("TMDB_READ_ACCESS_TOKEN", "").trim()))
         buildConfigField("String", "TMDB_API_KEY", javaStringLiteral(localSecrets.getProperty("TMDB_API_KEY", "").trim()))
     }

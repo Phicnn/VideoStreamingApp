@@ -13,4 +13,14 @@
     <string name="player_external_subtitle_track">Harici · Türkçe</string>
     <string name="exo_track_selection_auto">Otomatik</string>
     <string name="exo_track_selection_none">Kapalı</string>
+    <string name="web_player_unverified">Doğrulanmamış oynatıcı bağlantısı.</string>
+    <string name="web_player_redirect_blocked">Güvenilmeyen yönlendirme engellendi.</string>
+    <string name="web_player_load_failed">Oynatıcı yüklenemedi (%1$d).</string>
+    <string name="web_player_embed_not_found">Sağlayıcı oynatıcı adresi bulunamadı.</string>
+    <string name="web_player_next_episode">Sonraki Bölüm</string>
+    <string name="web_player_subtitle">Altyazı</string>
+    <string name="web_player_subtitle_active">Altyazı: %1$s</string>
+    <string name="web_player_subtitle_turkish">Türkçe</string>
+    <string name="web_player_subtitle_english">English</string>
+    <string name="web_player_subtitle_off">Kapalı</string>
 </resources>

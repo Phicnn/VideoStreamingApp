@@ -1,0 +1,71 @@
+{
+  "testScope": "Offline static parsing/classification only; no live requests; no media playback assertion",
+  "fixtures": [
+    {
+      "id": "F1",
+      "file": "F1_aile_film_page.html",
+      "origin": "full user-uploaded film page HTML",
+      "kind": "MOVIE_PAGE",
+      "expected": {
+        "title": "Aile Planı",
+        "releaseYear": 2023,
+        "yearEvidence": "2023 Filmleri breadcrumb; do NOT use schema datePublished 2026 as film year",
+        "posterUrl": "https://img.fullhdfilmizlesene.now/poster/izle/aile-plani-the-family-plan-82434.jpg",
+        "playerPageUrl": "https://rapidvid.org/vx/v1x4cd8615f",
+        "playerKindHint": "IFRAME"
+      },
+      "notes": "<h1> contains a nested <a>, not h1.film-title; iframe in #plx uses data-src"
+    },
+    {
+      "id": "F2",
+      "file": "F2_aile_vx_player_sanitized.html",
+      "origin": "complete user-uploaded player HTML; security data redacted; script execution disabled",
+      "kind": "PLAYER_PAGE",
+      "expected": {
+        "playerKind": "JW_PLAYER",
+        "streamTypeHint": "UNKNOWN",
+        "resolutionStatus": "MEDIA_UNRESOLVED"
+      },
+      "notes": "window._p8 opaque config and external core/codec scripts; no explicit independently usable HLS URL"
+    },
+    {
+      "id": "F3",
+      "file": "F3_tehlikeli_page_fragment.html",
+      "origin": "reconstructed from user-supplied HTML iframe excerpt only",
+      "kind": "MOVIE_PAGE_FRAGMENT",
+      "expected": {
+        "title": null,
+        "releaseYear": null,
+        "playerPageUrl": "https://rapidvid.org/vod/v1x067190ed",
+        "playerKindHint": "IFRAME"
+      },
+      "notes": "Title/year/poster cannot be asserted from a fragment"
+    },
+    {
+      "id": "F4",
+      "file": "F4_tehlikeli_vod_player_sanitized.html",
+      "origin": "complete user-uploaded player HTML; security data redacted; script execution disabled",
+      "kind": "PLAYER_PAGE",
+      "expected": {
+        "playerKind": "JW_PLAYER",
+        "streamTypeHint": "HLS",
+        "resolutionStatus": "MEDIA_UNRESOLVED",
+        "subtitleHint": "TR/EN tracks declared"
+      },
+      "notes": "jwSetup.sources type=hls; file=av(opaque value), not plaintext URL. HLS request was independently observed in browser network."
+    },
+    {
+      "id": "F5",
+      "file": "F5_ballerina_vod_player_sanitized.html",
+      "origin": "complete user-uploaded player HTML; identified by var id=42cfe248; security data redacted; script execution disabled",
+      "kind": "PLAYER_PAGE",
+      "expected": {
+        "playerKind": "JW_PLAYER",
+        "streamTypeHint": "HLS",
+        "resolutionStatus": "MEDIA_UNRESOLVED",
+        "subtitleHint": "TR/EN tracks declared"
+      },
+      "notes": "Original Ballerina /vod/ uploaded as separate .txt, previously mistaken for Tehlikeli duplicate; playlist field is opaque av(...)"
+    }
+  ]
+}

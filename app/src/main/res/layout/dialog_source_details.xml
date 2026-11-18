@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Right-side details panel (mockup 04). Width/gravity are applied on the Dialog window. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/source_dialog_background"
@@ -22,7 +23,7 @@
             android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/source_close"
-            android:tint="#FFFFFF" />
+            app:tint="#FFFFFF" />
     </LinearLayout>
 
     <ScrollView

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/app_background"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/tmdbListBack"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:minHeight="48dp"
+            android:background="@drawable/catalog_card_background"
+            android:text="@string/archive_back"
+            android:textColor="@color/app_text_primary" />
+
+        <TextView
+            android:id="@+id/tmdbListTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:textColor="@color/app_text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/tmdbListModesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:fillViewport="false"
+        android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/tmdbListModes"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/tmdbListPopular"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:minHeight="48dp"
+            android:background="@drawable/catalog_card_background"
+            android:text="@string/tmdb_series_popular"
+            android:textColor="@color/app_text_primary" />
+
+        <Button
+            android:id="@+id/tmdbListTrending"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:minHeight="48dp"
+            android:background="@drawable/catalog_card_background"
+            android:text="@string/tmdb_series_trending"
+            android:textColor="@color/app_text_primary" />
+
+        <Button
+            android:id="@+id/tmdbListDiscover"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:minHeight="48dp"
+            android:background="@drawable/catalog_card_background"
+            android:text="@string/tmdb_series_discover"
+            android:textColor="@color/app_text_primary" />
+    </LinearLayout>
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/tmdbListStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/app_text_secondary"
+        android:textSize="14sp" />
+
+    <ProgressBar
+        android:id="@+id/tmdbListProgress"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="16dp"
+        android:indeterminateTint="@color/app_text_secondary"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/tmdbListRetry"
+        style="@style/CatalogCardButton"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/catalog_card_background"
+        android:text="@string/tmdb_details_retry"
+        android:textColor="@color/app_text_primary"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/tmdbListGrid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:descendantFocusability="afterDescendants" />
+
+    <Button
+        android:id="@+id/tmdbListMore"
+        style="@style/CatalogCardButton"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/catalog_card_background"
+        android:text="@string/tmdb_search_more"
+        android:textColor="@color/app_text_primary"
+        android:visibility="gone" />
+</LinearLayout>

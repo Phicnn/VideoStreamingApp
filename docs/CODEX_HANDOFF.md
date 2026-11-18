@@ -1,0 +1,253 @@
+# BESWatch — Codex Handoff
+
+Updated: 2026-11-18  
+Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingApp`  
+Branch: `app/filmhub-new-architecture`  
+Application ID: `com.yourname.app` (must be preserved)
+
+This document is the handoff from the DeepSeek Harness session to Codex. It describes the current
+implementation, the last verified baseline, and UI work that is intentionally **not implemented**
+here. Do not treat the pending UI list as completed work.
+
+## 1. Architecture
+
+- Single Android application module `:app`, Kotlin + XML layouts + ViewBinding.
+- JDK 17; `minSdk 24`; `compileSdk`/`targetSdk 34`.
+- No new module is required for normal UI changes.
+- Package namespace: `com.beswatch.app`.
+- Production application id: `com.yourname.app`.
+
+Main layers:
+
+- `data/catalog`: content identity, source registry, home shelves.
+- `data/web`: WEB provider profiles, WEB site sources, FilmSource validation/catalog.
+- `data/discovery`: FullHD and Diziyou discovery adapters, typed discovery coordinator.
+- `data/library`: TMDb movie/series progress, canonical keys, series resume.
+- `data/playback`: playback subjects, host/security, session/page token models.
+- `data/archive`: Archive/M3U catalog and local archive progress.
+- `player`: Media3/ExoPlayer controls and track preferences.
+- `ui/catalog`: Home, Filmler, Diziler, Keşfet, unified source entry points.
+- `ui/tmdb`: TMDb search/list/movie/series detail screens.
+- `ui/archive`: Archive catalogue, details, My List, direct player.
+- `ui/UnifiedSourcesActivity`: production-facing “Kaynaklar” screen.
+- `ui/web/WebPlaybackActivity`: production WebView player for approved provider pages.
+
+## 2. Playback paths
+
+### Media3 / ExoPlayer
+
+- Used by `ArchivePlayerActivity` for direct/archive/M3U playback.
+- Controls: Play/Pause, ±10 s seek, Back, audio/subtitle/quality menus where the media exposes them.
+- Progress is saved only after confirmed playback; no synthetic progress.
+- Production player remains the existing Media3 path; no new decoder or playback engine was added.
+
+### WebView
+
+- Used for approved WEB provider pages (FullHD embed and Diziyou).
+- `WebPlaybackActivity` accepts only a validated page token/URL from `FilmSourceStore` or a reviewed
+  provider profile. `exported=false`; arbitrary external URLs are rejected.
+- The provider iframe `src`/`data-src` is read only from the parent DOM; cross-origin frames are not
+  inspected for media URLs.
+- Play/Pause, ±10 s seek, Back and provider audio cleanup are supported.
+- D-pad center toggles playback; left/right seek; Back saves the final observed position.
+
+## 3. Providers
+
+### FullHD Filmizlesene
+
+- `WebProviders.FULLHD`
+- Page hosts: `www.fullhdfilmizlesene.now`, `fullhdfilmizlesene.now`
+- Page path: `/film/`
+- Player host: `rapidvid.org`
+- Discovery: `fullhd-autocomplete`
+- Category: film.
+- Validated source is stored by `FilmSourceStore`; production Play is enabled only for confirmed
+  sources.
+- FullHD real film playback and 23:17 resume are part of the reported baseline.
+
+### Diziyou
+
+- `WebProviders.DIZIYOU`
+- Page hosts: `www.diziyou.one`, `diziyou.one`
+- Page path prefix: `/`
+- Player hosts: same host, player path prefix `/player/`
+- Player selector: `#diziyouPlayer`
+- Discovery: `diziyou-html-search`
+- Category: **TV series only** (`ContentCategory.TV_SERIES`).
+- Episode path patterns are validated against the exact season/episode number. Search results and
+  `/player/<id>.html` pages are separate URL types (`playerPathPrefix`).
+- Production playback uses the real Diziyou HLS/HTML5 page; no cross-origin access bypass and no
+  hidden token/cookie extraction.
+
+### FilmDozu
+
+- Profile remains registered (`FILMDOZU`), but the provider is currently **FAIL/disabled** from the
+  accepted baseline. Do not use it as a working reference.
+- No new WEB provider was added.
+
+## 4. Unified Kaynaklar screen
+
+- `ui/UnifiedSourcesActivity` is the single production-facing source management screen.
+- It merges:
+  - legacy registered sources from `SourceRegistryStore` (M3U, Archive, local/direct),
+  - WEB site sources from `SiteSourceStore`.
+- Storage remains separate; the screen is a presentation/management layer, not a single database.
+- Add-source flow detects the technical type from URL/content; the user is not asked to choose a
+  technical source type.
+- Filters: Tümü, Film, Dizi, Video, Etkin, Devre dışı.
+- Categories are modeled by `ContentCategory`: `MOVIE`, `TV_SERIES`, `VIDEO`.
+- User-facing Film / Dizi / Video categories are deliberately separate from the technical playback
+  format.
+- Source data, favourites and user URLs must be preserved.
+
+## 5. Progress and continue watching
+
+### Keys / Room
+
+- Room database version remains **v1**; no migration was added.
+- `WatchHistoryEntity` columns remain:
+  `id`, `title`, `posterUrl`, `currentPosition`, `seasonIndex`, `episodeIndex`, `isFavorite`.
+- Canonical TMDb keys:
+  - movie: `tmdb:movie:<id>`
+  - series episode: `tmdb:tv:<id>:sXXeYY` (minimum 2-digit padding)
+- `TmdbLibraryStore` owns movie/episode progress and favourites.
+- `SeriesResumeStore` records the last-opened episode separately from verified position.
+- `ArchiveProgressStore` remains the archive/M3U progress path.
+
+### Home “İzlemeye Devam Et”
+
+- `CatalogHomeActivity` combines:
+  - `continuingMovies`,
+  - `continuingEpisodes`,
+  - legacy/source cards.
+- Episode cards are reduced to one per series by `SeriesContinuePicker`:
+  - last-opened episode from `SeriesResumeStore` wins,
+  - otherwise highest season/episode is a deterministic fallback.
+- The continue rail uses three-across card sizing so a movie card and a series card can both be
+  visible.
+- Home card carries series id + season + episode + verified position into
+  `TmdbSeriesDetailsActivity`; the detail screen selects that episode and starts playback at the
+  verified position.
+- TMDb metadata failure does not hide the card: stored title/poster (or the normal placeholder) is
+  used. No synthetic metadata is created.
+- Movie `Yıldızlararası · 23:17` continue card is a required regression.
+- FullHD film progress and Diziyou episode progress are isolated by their own keys.
+
+## 6. Next episode
+
+- `data/library/EpisodeNavigation` computes previous/next season/episode boundaries.
+- `WebPlaybackActivity` exposes a native, D-pad-reachable **Sonraki Bölüm** button.
+- Result handoff:
+  - `WebPlaybackActivity.RESULT_NAV = "web.playback.nav"`
+  - `NAV_NEXT = "next"`
+- `TmdbSeriesDetailsActivity` receives the result, resolves the exact next episode, discovers its
+  own page, and starts it. It never reuses the previous episode URL.
+- Current episode position is saved before leaving.
+- Target episode uses its own saved progress when available; otherwise starts at zero.
+- Last-episode and real multi-season boundary remain open tests.
+
+## 7. Subtitles
+
+- Provider player pages expose public `trUrl` / `enUrl` VTT URLs.
+- `ui/web/WebVttParser` parses WebVTT cues (BOM tolerated, malformed timings skipped).
+- `WebPlaybackActivity` validates:
+  - `https`,
+  - host `storage.diziyou.one`,
+  - path `/subtitles/...`,
+  - `.vtt` suffix.
+- A native overlay shows the active cue by matching the player's current time.
+- Native **Altyazı** button cycles `Türkçe → English → Kapalı`.
+- Provider video.js text tracks are disabled while the native overlay is in control to avoid
+  duplicate subtitles.
+- HTML5 `video.textTracks` has been observed empty while video.js exposes remote tracks; the native
+  overlay is therefore the reliable render path.
+- English provider VTT emits a video.js/Chrome parsing warning (files carry a UTF-8 BOM); the
+  BESWatch parser strips the BOM and loads the cues. This is not an app-side parser failure.
+- Audio-language and quality menus remain provider-only and are **UNSUPPORTED** in the BESWatch
+  native controls. Do not redesign them as part of the pending UI work.
+
+## 8. Debug / Release
+
+- Production classes are in `app/src/main`.
+- Debug-only probes/harnesses live in `app/src/debug` and are excluded from Release:
+  - `DiziyouProbeActivity`
+  - `ControlledSubtitleActivity`
+  - other controlled/probe activities.
+- `app/src/debug/AndroidManifest.xml` only adds debug activities.
+- Release dex must contain zero debug harness classes.
+- Release is currently unsigned; signing keys must never be committed.
+
+## 9. Build and test commands
+
+Run from the repository root with the project JDK/Gradle wrapper:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:lintDebug
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
+.\gradlew.bat :app:assembleDebugAndroidTest
+```
+
+Useful focused checks:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --tests "com.beswatch.app.ui.web.WebVttParserTest"
+.\gradlew.bat :app:testDebugUnitTest --tests "com.beswatch.app.data.library.SeriesContinuePickerTest"
+```
+
+Do not assume a new dependency or SDK upgrade is allowed. Preserve the existing Gradle/AGP setup.
+
+## 10. Last reported baseline
+
+The following are the last reported results; they were not all re-run during this handoff task.
+
+- Unit tests: **838/838 PASS**.
+- Debug build: **PASS**.
+- Release build: **PASS** (unsigned).
+- Lint: **0 errors, 316 warnings**.
+- AndroidTest APK: compiled.
+- FullHD real movie playback and resume: **PASS**.
+- Diziyou real episode playback and resume: **PASS**.
+- Episode 1 → Episode 2 transition: **PASS**.
+- Turkish/English subtitle visibility: **PASS**.
+- Home movie/series continue: **PASS**.
+- TV emulator final install: **PASS**.
+- Physical Android TV: **NOT RUN** (no physical device test has been performed).
+- Pixel 8a final-code install: **NOT RUN**; an earlier baseline install passed.
+
+Known evidence is under `docs/evidence/phase5b10.1-*`, `phase5b10-*`, and
+`docs/evidence/phase5b9-diziyou-*`. `docs/CURRENT_STATE.md` is the compact operational source of
+truth; historical snapshots are in `docs/archive/`.
+
+## 11. Known technical gaps / risks
+
+- English provider VTT warning is provider/video.js side; visible rendering passes.
+- Controlled VTT harness uses a local audio/media timeline, not a local video file.
+- Automatic next episode and real last-episode/season-boundary transition are not verified.
+- Archive playback smoke is open; M3U has prior PASS.
+- Audio-language/quality native controls are unsupported.
+- Release signing, physical remote/TalkBack and QA/PO are open.
+- `Room v1` and all existing user data must remain untouched.
+- Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
+
+## 12. Pending UI fixes — DO NOT IMPLEMENT IN THIS HANDOFF
+
+These are explicitly deferred to later Codex UI work, one at a time:
+
+1. Film / Dizi / Keşfet screens lack content-type-aware search and filtering.
+2. The search screen’s **Tümü** tab must always be the leftmost tab.
+3. Scrollable areas and source cards need visual/layout cleanup.
+4. Detail pages contain unnecessary **Kaynaklar** labels; remove them and retain only the required
+   **Kaynak Bul** action.
+
+No UI redesign, new feature, or implementation of the above was done in this checkpoint task.
+
+## 13. Safe working rules
+
+- Keep `applicationId=com.yourname.app`.
+- Do not delete Room data or user progress.
+- Preserve FullHD, Diziyou, M3U, source registries, favourites and the unified source screen.
+- Do not commit build outputs, caches, `local.properties`, keystores, API keys or secrets.
+- Commit locally only; do not push.
+- If a check is not actually run, report **NOT RUN**, not PASS.

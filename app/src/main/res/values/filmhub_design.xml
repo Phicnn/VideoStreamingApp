@@ -1,5 +1,5 @@
 <resources>
-    <string name="filmhub_tv_brand"><font color="#FFFFFF">Film</font><font color="#E50914">Hub</font></string>
+    <string name="filmhub_tv_brand"><font color="#FFFFFF">BES</font><font color="#45FFC0">Watch</font></string>
     <string name="archive_summary_expand">Daha fazla</string>
     <string name="archive_summary_collapse">Daha az</string>
     <string name="archive_source_found">Video kaynağı bulundu</string>

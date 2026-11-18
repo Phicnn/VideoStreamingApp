@@ -1,0 +1,877 @@
+package com.beswatch.app.ui.tmdb
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.text.TextUtils
+import android.util.Log
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.chip.Chip
+import androidx.appcompat.app.AlertDialog
+import com.beswatch.app.BuildConfig
+import com.beswatch.app.R
+import com.beswatch.app.data.discovery.FilmDiscoveryService
+import com.beswatch.app.data.web.SiteSourceStore
+import com.beswatch.app.data.web.FilmSource
+import com.beswatch.app.data.web.FilmSourceContract
+import com.beswatch.app.data.web.FilmSourceStore
+import com.beswatch.app.data.web.WebProviders
+import com.beswatch.app.ui.web.WebPlaybackActivity
+import com.beswatch.app.data.archive.ArchiveThumbnailLoader
+import com.beswatch.app.data.catalog.HomeProvider
+import com.beswatch.app.data.catalog.SourceRegistryStore
+import com.beswatch.app.data.catalog.WebSourceSupport
+import com.beswatch.app.data.discovery.DiscoveryRequest
+import com.beswatch.app.data.discovery.WebDiscoveryAdapter
+import com.beswatch.app.data.discovery.WebDiscoveryCoordinator
+import com.beswatch.app.data.discovery.WebDiscoveryResult
+import com.beswatch.app.data.discovery.WebDiscoverySource
+import com.beswatch.app.data.discovery.WebDiscoveryStatus
+import com.beswatch.app.data.library.TmdbLibraryStore
+import com.beswatch.app.data.playback.PlaybackCandidate
+import com.beswatch.app.data.playback.PlaybackCandidateProvider
+import com.beswatch.app.data.playback.PlaybackCandidateProviders
+import com.beswatch.app.data.playback.PlaybackResolverRegistry
+import com.beswatch.app.data.playback.PlaybackSessionStore
+import com.beswatch.app.data.playback.PlaybackState
+import com.beswatch.app.data.playback.PlaybackSubject
+import com.beswatch.app.ui.archive.ArchivePlayerActivity
+import com.beswatch.app.data.tmdb.TmdbCatalogException
+import com.beswatch.app.data.tmdb.TmdbCatalogRepository
+import com.beswatch.app.data.tmdb.TmdbMovie
+import com.beswatch.app.data.web.VerifiedWebPage
+import com.beswatch.app.data.web.WebPageCatalog
+import com.beswatch.app.databinding.ActivityTmdbMovieDetailsBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import java.net.InetAddress
+
+/**
+ * TMDb-native film details. Metadata is deliberately independent from Archive/source identity;
+ * Play stays disabled until Phase 3.2/3.3 source integration.
+ */
+open class TmdbMovieDetailsActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityTmdbMovieDetailsBinding
+    private val repository by lazy { createRepository() }
+    private val library by lazy { createLibraryStore() }
+    private val imageLoader by lazy { ArchiveThumbnailLoader() }
+
+    private var request: Job? = null
+    private var generation = 0
+    private var movie: TmdbMovie? = null
+    private var favorite = false
+    private var savingFavorite = false
+    private var summaryExpanded = false
+    private var summaryOverflows = false
+    private var movieProgressMs = 0L
+    private var pendingStartPositionMs = 0L
+    private var discoveryJob: Job? = null
+    private var discoveryGeneration = 0
+    private var discoverySources: List<WebDiscoverySource> = emptyList()
+    private val discoveryResults = LinkedHashMap<String, WebDiscoveryResult>()
+    private var playbackCandidate: PlaybackCandidate? = null
+    private val playbackResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val confirmed = result.data?.getStringExtra(ArchivePlayerActivity.RESULT_PLAYBACK_STATE) ==
+            PlaybackState.PLAYBACK_CONFIRMED.name
+        binding.tmdbDetailsPlayNote.text = if (confirmed) {
+            getString(R.string.tmdb_playback_confirmed)
+        } else {
+            getString(R.string.tmdb_playback_failed)
+        }
+        binding.tmdbDetailsPlayNote.isVisible = true
+    }
+    private val sourceManageResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        movie?.let { applyDynamicSourceState(it) }
+    }
+    private val sourceSelectionResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = result.data?.getStringExtra(FilmSourceContract.RESULT_SOURCE_ID)
+        val selected = id?.let { FilmSourceStore(this).findById(it) }
+        if (selected != null) openFilmSource(selected) else movie?.let { applyDynamicSourceState(it) }
+    }
+
+    private val movieId: Int get() = intent.getIntExtra(EXTRA_TMDB_ID, 0)
+
+    protected open fun createRepository(): TmdbCatalogRepository = TmdbCatalogRepository()
+    protected open fun createLibraryStore(): TmdbLibraryStore = TmdbLibraryStore(this)
+    protected open suspend fun loadMovie(id: Int): TmdbMovie = repository.movie(id)
+    protected open suspend fun loadFavorite(id: Int): Boolean = library.isFavorite(id)
+    protected open suspend fun loadMovieProgress(id: Int): Long = library.loadMovieProgress(id)
+    protected open suspend fun saveFavorite(
+        id: Int,
+        title: String,
+        posterUrl: String?,
+        favorite: Boolean,
+    ): Result<Unit> = library.setFavorite(id, title, posterUrl, favorite)
+    protected open suspend fun loadImage(url: String): Bitmap? =
+        imageLoader.loadUrl(url, sameOriginOnly = true)
+
+    /** No production site adapter is authorized yet; tests may inject fixture adapters. */
+    protected open fun createDiscoveryAdapters(): List<WebDiscoveryAdapter> = emptyList()
+
+    /** Production is null; tests may inject an authorized fixture provider. */
+    protected open fun createPlaybackCandidateProvider(): PlaybackCandidateProvider? =
+        PlaybackCandidateProviders.production()
+
+    /**
+     * Exact TMDb id + title/original title + year must match a reviewed page entry. Main resources
+     * contain no entries; the debug overlay supplies the verified page list.
+     */
+    protected open fun verifiedWebPage(movie: TmdbMovie): VerifiedWebPage? =
+        WebPageCatalog.find(resources, movie)
+
+    protected open fun openDirectWebPlayback(page: VerifiedWebPage, startPositionMs: Long = 0L) {
+        if (verifiedWebPage(movie ?: return) == null) return
+        val intent = Intent(this, WebPlaybackActivity::class.java)
+            .putExtra(WebPlaybackActivity.EXTRA_TMDB_ID, page.tmdbId)
+            .putExtra(WebPlaybackActivity.EXTRA_URL, page.pageUrl)
+            .putExtra(WebPlaybackActivity.EXTRA_PLAYER_ONLY, true)
+            .putExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, startPositionMs.coerceAtLeast(0))
+            .putExtra(WebPlaybackActivity.EXTRA_TITLE, movie?.title.orEmpty())
+            .putExtra(WebPlaybackActivity.EXTRA_POSTER, movie?.posterUrl.orEmpty())
+        startActivity(intent)
+    }
+
+    /** Normal production path: only exact, user-confirmed sources are playable. */
+    private fun handleDynamicPlay(startPositionMs: Long = 0L): Boolean {
+        val value = movie ?: return false
+        pendingStartPositionMs = startPositionMs.coerceAtLeast(0)
+        val sources = FilmSourceStore(this).forMovie(value.id)
+        if (sources.isEmpty()) return false
+        val playable = sources.filter { it.filmMatchVerified && it.playbackUserConfirmed }
+        if (playable.isEmpty()) {
+            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_pending)
+            binding.tmdbDetailsPlayNote.isVisible = true
+            return true
+        }
+        if (playable.size > 1) {
+            showProductionSourcePicker(playable)
+        } else {
+            openFilmSource(playable.single())
+        }
+        return true
+    }
+
+    private fun showProductionSourcePicker(sources: List<FilmSource>) {
+        val labels = sources.map { it.providerName }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tmdb_sources_select_title)
+            .setItems(labels) { _, which -> openFilmSource(sources[which]) }
+            .setNegativeButton(R.string.archive_back, null)
+            .show()
+    }
+
+    private fun applyDynamicSourceState(value: TmdbMovie): Boolean {
+        val sources = FilmSourceStore(this).forMovie(value.id)
+        if (sources.isEmpty()) return false
+        val playable = sources.count { it.filmMatchVerified && it.playbackUserConfirmed }
+        binding.tmdbDetailsPlay.isEnabled = playable > 0
+        binding.tmdbDetailsPlay.alpha = if (playable > 0) 1f else 0.45f
+        binding.tmdbDetailsPlayNote.setText(
+            if (playable == 0) {
+                R.string.tmdb_sources_pending
+            } else if (playable > 1) {
+                R.string.tmdb_sources_multiple
+            } else {
+                R.string.tmdb_web_play_ready
+            },
+        )
+        binding.tmdbDetailsPlayNote.isVisible = true
+        return true
+    }
+
+    private fun openFilmSource(source: FilmSource) {
+        if (!source.filmMatchVerified || !source.playbackUserConfirmed) return
+        val profile = WebProviders.byId(source.providerId) ?: return
+        val url = profile.sanitizePageUrl(source.pageUrl) ?: return
+        val intent = Intent(this, WebPlaybackActivity::class.java)
+            .putExtra(WebPlaybackActivity.EXTRA_SOURCE_ID, source.id)
+            .putExtra(WebPlaybackActivity.EXTRA_PROVIDER_ID, source.providerId)
+            .putExtra(WebPlaybackActivity.EXTRA_TMDB_ID, source.tmdbId)
+            .putExtra(WebPlaybackActivity.EXTRA_URL, url)
+            .putExtra(WebPlaybackActivity.EXTRA_PLAYER_ONLY, true)
+            .putExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, pendingStartPositionMs.coerceAtLeast(0))
+            .putExtra(WebPlaybackActivity.EXTRA_TITLE, movie?.title.orEmpty())
+            .putExtra(WebPlaybackActivity.EXTRA_POSTER, movie?.posterUrl.orEmpty())
+        startActivity(intent)
+    }
+
+    private fun manageFilmSources() {
+        val value = movie ?: return
+        if (!BuildConfig.DEBUG) return
+        val intent = Intent(FilmSourceContract.ACTION_MANAGE)
+            .setPackage(packageName)
+            .putExtra(FilmSourceContract.EXTRA_TMDB_ID, value.id)
+            .putExtra(FilmSourceContract.EXTRA_TITLE, value.title)
+            .putExtra(FilmSourceContract.EXTRA_ORIGINAL_TITLE, value.originalTitle)
+            .putExtra(FilmSourceContract.EXTRA_YEAR, value.year)
+            .putExtra(FilmSourceContract.EXTRA_MODE, FilmSourceContract.MODE_MANAGE)
+        if (intent.resolveActivity(packageManager) != null) sourceManageResult.launch(intent)
+    }
+
+    private fun launchSourceSelector(value: TmdbMovie) {
+        val intent = Intent(FilmSourceContract.ACTION_SELECT)
+            .setPackage(packageName)
+            .putExtra(FilmSourceContract.EXTRA_TMDB_ID, value.id)
+            .putExtra(FilmSourceContract.EXTRA_TITLE, value.title)
+            .putExtra(FilmSourceContract.EXTRA_ORIGINAL_TITLE, value.originalTitle)
+            .putExtra(FilmSourceContract.EXTRA_YEAR, value.year)
+            .putExtra(FilmSourceContract.EXTRA_MODE, FilmSourceContract.MODE_SELECT)
+        if (intent.resolveActivity(packageManager) != null) sourceSelectionResult.launch(intent)
+    }
+
+    private fun discoverFilmSources() {
+        val value = movie ?: return
+        val sites = SiteSourceStore(this).enabled()
+        if (sites.isEmpty()) {
+            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_no_sites)
+            binding.tmdbDetailsPlayNote.isVisible = true
+            return
+        }
+        binding.tmdbDetailsDiscoverSources.isEnabled = false
+        binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_discovering)
+        binding.tmdbDetailsPlayNote.isVisible = true
+        lifecycleScope.launch {
+            val outcomes = withContext(Dispatchers.IO) {
+                val service = FilmDiscoveryService()
+                val found = service.discover(sites, value)
+                service.persistFounds(found, value, FilmSourceStore(this@TmdbMovieDetailsActivity))
+            }
+            if (isFinishing || isDestroyed) return@launch
+            binding.tmdbDetailsDiscoverSources.isEnabled = true
+            applyDynamicSourceState(value)
+            val found = outcomes.count { it.status == WebDiscoveryStatus.FOUND }
+            val added = outcomes.count {
+                it.status == WebDiscoveryStatus.FOUND && it.message?.contains("eklendi") == true
+            }
+            val message = when {
+                found > 0 -> buildString {
+                    if (added > 0) append(added).append(" kaynak otomatik eklendi.")
+                    else append(found).append(" film sayfası bulundu; mevcut manuel kayıtlar korundu.")
+                    outcomes.filter { it.status != WebDiscoveryStatus.FOUND }.take(2).forEach {
+                        append(" · ").append(it.site.siteName).append(": ").append(it.status.name)
+                    }
+                }
+                outcomes.all { it.status == WebDiscoveryStatus.UNSUPPORTED } ->
+                    "DISCOVERY_UNSUPPORTED — kayıtlı siteler için doğrulanmış arama adaptörü yok."
+                outcomes.any { it.status == WebDiscoveryStatus.TIMEOUT } ->
+                    "Keşif zaman aşımına uğradı (15 sn)."
+                else -> outcomes.joinToString(" · ") { "${it.site.siteName}: ${it.status.name}" }
+            }
+            binding.tmdbDetailsPlayNote.text = message
+            binding.tmdbDetailsPlayNote.isVisible = true
+            Log.i("TmdbMovieDetails", "source discovery ${outcomes.joinToString { "${it.site.siteName}:${it.status.name}:${it.pageUrl ?: "-"}" }}")
+            if (outcomes.isNotEmpty()) {
+                androidx.appcompat.app.AlertDialog.Builder(this@TmdbMovieDetailsActivity)
+                    .setTitle("Kaynak Keşfi")
+                    .setMessage(outcomes.joinToString("\n\n") {
+                        "${it.site.siteName}\n${it.status.name}\n${it.pageUrl ?: it.message.orEmpty()}"
+                    })
+                    .setPositiveButton("Tamam", null)
+                    .show()
+            }
+        }
+    }
+
+    protected open suspend fun resolveDiscoveryHost(host: String): List<String> =
+        withContext(Dispatchers.IO) { InetAddress.getAllByName(host).mapNotNull { it.hostAddress } }
+
+    protected open fun readDiscoverySources(): List<WebDiscoverySource> =
+        SourceRegistryStore(this).read()
+            .asSequence()
+            .filter { it.enabled && it.source.provider == HomeProvider.WEB }
+            .take(WebDiscoveryCoordinator.MAX_SOURCES)
+            .map {
+                WebDiscoverySource(
+                    key = it.source.key,
+                    label = it.source.label,
+                    url = it.source.url,
+                    support = it.web ?: WebSourceSupport.adapterless(),
+                )
+            }
+            .toList()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityTmdbMovieDetailsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        configureResponsiveLayout()
+        summaryExpanded = savedInstanceState?.getBoolean(KEY_SUMMARY_EXPANDED, false) ?: false
+        binding.tmdbDetailsBack.setOnClickListener { finish() }
+        binding.tmdbDetailsRetry.setOnClickListener { load() }
+        binding.tmdbDetailsFavorite.setOnClickListener { toggleFavorite() }
+        binding.tmdbDetailsManageSources.isVisible = BuildConfig.DEBUG
+        binding.tmdbDetailsManageSources.setOnClickListener { manageFilmSources() }
+        binding.tmdbDetailsDiscoverSources.isVisible = true
+        binding.tmdbDetailsDiscoverSources.setOnClickListener { discoverFilmSources() }
+        binding.tmdbDetailsPlay.setOnClickListener {
+            if (handleDynamicPlay()) return@setOnClickListener
+            val directPage = movie?.let(::verifiedWebPage)
+            if (directPage != null) openDirectWebPlayback(directPage) else startResolvedPlayback()
+        }
+        binding.tmdbDetailsContinue.setOnClickListener {
+            pendingStartPositionMs = movieProgressMs
+            if (handleDynamicPlay(pendingStartPositionMs)) return@setOnClickListener
+            val directPage = movie?.let(::verifiedWebPage)
+            if (directPage != null) openDirectWebPlayback(directPage, pendingStartPositionMs)
+        }
+        binding.tmdbDetailsRestart.setOnClickListener {
+            pendingStartPositionMs = 0L
+            if (handleDynamicPlay(0L)) return@setOnClickListener
+            val directPage = movie?.let(::verifiedWebPage)
+            if (directPage != null) openDirectWebPlayback(directPage, 0)
+        }
+        binding.tmdbDiscoveryRetry.setOnClickListener {
+            movie?.let { startDiscovery(it) }
+        }
+        binding.tmdbDetailsSummaryToggle.setOnClickListener {
+            summaryExpanded = !summaryExpanded
+            applySummary()
+        }
+        binding.tmdbDetailsBack.requestFocus()
+        binding.tmdbDetailsBack.post {
+            if (!isFinishing && !isDestroyed) binding.tmdbDetailsBack.requestFocus()
+        }
+        load()
+    }
+
+    private fun configureResponsiveLayout() {
+        val configuration = resources.configuration
+        val wide = configuration.screenWidthDp >= 600
+        val density = resources.displayMetrics.density
+        val presentation = binding.tmdbDetailsPresentation
+        val poster = binding.tmdbDetailsPoster
+        if (wide) {
+            presentation.orientation = LinearLayout.HORIZONTAL
+            poster.layoutParams = LinearLayout.LayoutParams(
+                (200 * density).toInt(),
+                (300 * density).toInt(),
+            ).apply { marginEnd = (24 * density).toInt() }
+            binding.tmdbDetailsInfo.layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            )
+            binding.tmdbDetailsTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32f)
+        } else {
+            presentation.orientation = LinearLayout.VERTICAL
+            poster.layoutParams = LinearLayout.LayoutParams(
+                (112 * density).toInt(),
+                (168 * density).toInt(),
+            ).apply { bottomMargin = (16 * density).toInt() }
+            binding.tmdbDetailsInfo.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            binding.tmdbDetailsTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f)
+        }
+        val stackMetadata = !wide || configuration.fontScale > 1.2f
+        binding.tmdbDetailsMetadata.orientation =
+            if (stackMetadata) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (view in listOf(binding.tmdbDetailsRuntime, binding.tmdbDetailsRating)) {
+            val params = view.layoutParams as LinearLayout.LayoutParams
+            params.marginStart = if (stackMetadata) 0 else (16 * density).toInt()
+            params.topMargin = if (stackMetadata) (4 * density).toInt() else 0
+            view.layoutParams = params
+        }
+        val actions = binding.tmdbDetailsActions
+        if (wide) {
+            actions.orientation = LinearLayout.HORIZONTAL
+            binding.tmdbDetailsPlay.layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            ).apply { marginEnd = (8 * density).toInt() }
+            binding.tmdbDetailsFavorite.layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            )
+            (binding.tmdbDetailsFavorite.layoutParams as LinearLayout.LayoutParams).topMargin = 0
+            binding.tmdbDetailsManageSources.layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            ).apply { marginStart = (8 * density).toInt() }
+        } else {
+            actions.orientation = LinearLayout.VERTICAL
+            binding.tmdbDetailsPlay.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            binding.tmdbDetailsFavorite.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = (8 * density).toInt() }
+            binding.tmdbDetailsManageSources.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = (8 * density).toInt() }
+        }
+    }
+
+    private fun load() {
+        request?.cancel()
+        discoveryJob?.cancel()
+        discoveryGeneration++
+        discoverySources = emptyList()
+        discoveryResults.clear()
+        playbackCandidate = null
+        binding.tmdbDetailsPlay.isEnabled = false
+        binding.tmdbDetailsPlay.alpha = 0.45f
+        binding.tmdbDetailsPlayNote.setText(R.string.tmdb_play_unavailable_note)
+        binding.tmdbDetailsPlayNote.isVisible = true
+        binding.tmdbDiscoveryRows.removeAllViews()
+        binding.tmdbDiscoveryRetry.isVisible = false
+        binding.tmdbDiscoveryStatus.isVisible = false
+        val current = ++generation
+        movie = null
+        binding.tmdbDetailsBackdrop.isVisible = false
+        binding.tmdbDetailsContent.isVisible = false
+        binding.tmdbDetailsRetry.isVisible = false
+        binding.tmdbDetailsStatus.isVisible = false
+        binding.tmdbDetailsProgress.isVisible = true
+        binding.tmdbDetailsStatus.setText(R.string.tmdb_details_loading)
+        binding.tmdbDetailsStatus.isVisible = true
+
+        val id = movieId
+        if (id <= 0) {
+            showError(getString(R.string.tmdb_details_invalid_request))
+            return
+        }
+        request = lifecycleScope.launch {
+            try {
+                val loaded = loadMovie(id)
+                if (current != generation) return@launch
+                val isFavorite = loadFavorite(id)
+                if (current != generation) return@launch
+                movie = loaded
+                favorite = isFavorite
+                movieProgressMs = 0L
+                binding.tmdbDetailsProgress.isVisible = false
+                binding.tmdbDetailsStatus.isVisible = false
+                binding.tmdbDetailsContent.isVisible = true
+                render(loaded)
+                renderFavorite()
+                loadArtwork(loaded, current)
+                startDiscovery(loaded)
+                lifecycleScope.launch {
+                    val progress = runCatching { loadMovieProgress(id) }.getOrDefault(0L)
+                    if (current != generation || isFinishing || isDestroyed) return@launch
+                    movieProgressMs = progress.coerceAtLeast(0)
+                    renderMovieProgress()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: TmdbCatalogException) {
+                if (current == generation) showError(detailError(failure))
+            } catch (_: Exception) {
+                if (current == generation) showError(getString(R.string.tmdb_details_invalid_response))
+            }
+        }
+    }
+
+    private fun render(value: TmdbMovie) {
+        binding.tmdbDetailsTitle.text = value.title
+        if (value.originalTitle.isNotBlank() && value.originalTitle != value.title) {
+            binding.tmdbDetailsOriginal.text = getString(R.string.tmdb_original_title, value.originalTitle)
+            binding.tmdbDetailsOriginal.isVisible = true
+        } else {
+            binding.tmdbDetailsOriginal.isVisible = false
+        }
+        if (value.year.isNotBlank()) {
+            binding.tmdbDetailsYear.text = getString(R.string.tmdb_year, value.year)
+            binding.tmdbDetailsYear.isVisible = true
+        } else {
+            binding.tmdbDetailsYear.isVisible = false
+        }
+        val runtime = value.runtimeMinutes?.takeIf { it > 0 }
+        if (runtime != null) {
+            binding.tmdbDetailsRuntime.text = getString(
+                R.string.tmdb_runtime,
+                formatRuntime(runtime),
+            )
+            binding.tmdbDetailsRuntime.isVisible = true
+        } else {
+            binding.tmdbDetailsRuntime.isVisible = false
+        }
+        if (value.rating != null && value.voteCount > 0) {
+            binding.tmdbDetailsRating.text = getString(R.string.tmdb_rating, value.rating, value.voteCount)
+            binding.tmdbDetailsRating.isVisible = true
+        } else {
+            binding.tmdbDetailsRating.isVisible = false
+        }
+
+        binding.tmdbDetailsGenres.removeAllViews()
+        value.genres.take(8).forEach { name ->
+            binding.tmdbDetailsGenres.addView(Chip(this).apply {
+                text = name
+                isClickable = false
+                isFocusable = false
+                isCheckable = false
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
+                chipBackgroundColor = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(context, R.color.app_surface)
+                )
+                chipStrokeColor = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(context, R.color.app_text_secondary)
+                )
+                chipStrokeWidth = resources.displayMetrics.density
+                chipCornerRadius = 12f * resources.displayMetrics.density
+            })
+        }
+        binding.tmdbDetailsGenres.isVisible = value.genres.isNotEmpty()
+
+        val overview = value.overview.orEmpty()
+        binding.tmdbDetailsOverview.text = overview
+        binding.tmdbDetailsOverview.isVisible = overview.isNotBlank()
+        summaryOverflows = false
+        binding.tmdbDetailsSummaryToggle.isVisible = false
+        applySummary()
+        if (overview.isNotBlank()) measureSummaryOverflow()
+
+        if (value.directors.isNotEmpty()) {
+            binding.tmdbDetailsDirector.text = getString(R.string.tmdb_director, value.directors.joinToString(", "))
+            binding.tmdbDetailsDirector.isVisible = true
+        } else {
+            binding.tmdbDetailsDirector.isVisible = false
+        }
+        if (value.cast.isNotEmpty()) {
+            binding.tmdbDetailsCast.text = getString(R.string.tmdb_cast, value.cast.joinToString(", "))
+            binding.tmdbDetailsCast.isVisible = true
+        } else {
+            binding.tmdbDetailsCast.isVisible = false
+        }
+        binding.tmdbDetailsFavorite.isVisible = true
+        binding.tmdbDetailsFavorite.isEnabled = true
+        binding.tmdbDetailsPlay.isEnabled = false
+        binding.tmdbDetailsPlay.alpha = 0.45f
+        binding.tmdbDetailsPlayNote.isVisible = true
+    }
+
+    private fun formatRuntime(minutes: Int): String {
+        val hours = minutes / 60
+        val remainder = minutes % 60
+        return when {
+            hours > 0 && remainder > 0 -> getString(R.string.tmdb_runtime_hours_minutes, hours, remainder)
+            hours > 0 -> getString(R.string.tmdb_runtime_hours, hours)
+            else -> getString(R.string.tmdb_runtime_minutes, minutes)
+        }
+    }
+
+    private fun applySummary() {
+        binding.tmdbDetailsOverview.maxLines = if (summaryExpanded) Int.MAX_VALUE else SUMMARY_LINES
+        binding.tmdbDetailsOverview.ellipsize = if (summaryExpanded) null else TextUtils.TruncateAt.END
+        binding.tmdbDetailsSummaryToggle.setText(
+            if (summaryExpanded) R.string.archive_summary_collapse else R.string.archive_summary_expand
+        )
+        binding.tmdbDetailsSummaryToggle.isVisible = summaryOverflows
+    }
+
+    private fun measureSummaryOverflow() {
+        binding.tmdbDetailsOverview.post {
+            if (isFinishing || isDestroyed || movie == null) return@post
+            binding.tmdbDetailsOverview.maxLines = SUMMARY_LINES
+            val layout = binding.tmdbDetailsOverview.layout
+            val textLength = binding.tmdbDetailsOverview.text.length
+            summaryOverflows = textLength > SUMMARY_FALLBACK_CHARS || (layout != null &&
+                (layout.lineCount > SUMMARY_LINES || layout.getEllipsisCount(SUMMARY_LINES - 1) > 0))
+            applySummary()
+        }
+    }
+
+    private fun renderMovieProgress() {
+        val hasProgress = movieProgressMs >= 5_000
+        binding.tmdbDetailsContinue.isVisible = hasProgress
+        binding.tmdbDetailsRestart.isVisible = hasProgress
+        if (hasProgress) {
+            val actions = binding.tmdbDetailsActions
+            actions.orientation = LinearLayout.VERTICAL
+            listOf(
+                binding.tmdbDetailsPlay,
+                binding.tmdbDetailsContinue,
+                binding.tmdbDetailsRestart,
+                binding.tmdbDetailsFavorite,
+                binding.tmdbDetailsManageSources,
+            ).forEach { button ->
+                button.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
+            }
+            binding.tmdbDetailsPlayNote.text = getString(
+                R.string.tmdb_progress_available,
+                formatPosition(movieProgressMs),
+            )
+            binding.tmdbDetailsPlayNote.isVisible = true
+        }
+    }
+
+    private fun formatPosition(positionMs: Long): String {
+        val total = (positionMs / 1000).coerceAtLeast(0)
+        val hours = total / 3600
+        val minutes = (total % 3600) / 60
+        val seconds = total % 60
+        return if (hours > 0) "%d:%02d:%02d".format(java.util.Locale.ROOT, hours, minutes, seconds)
+        else "%d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
+    }
+
+    private fun renderFavorite() {
+        binding.tmdbDetailsFavorite.setText(
+            if (favorite) R.string.tmdb_favorite_remove else R.string.tmdb_favorite_add
+        )
+        binding.tmdbDetailsFavorite.contentDescription = getString(
+            if (favorite) R.string.tmdb_favorite_remove else R.string.tmdb_favorite_add
+        )
+        binding.tmdbDetailsFavorite.isEnabled = !savingFavorite && movie != null
+    }
+
+    private fun toggleFavorite() {
+        val loaded = movie ?: return
+        if (savingFavorite) return
+        savingFavorite = true
+        renderFavorite()
+        val desired = !favorite
+        lifecycleScope.launch {
+            try {
+                val result = saveFavorite(loaded.id, loaded.title, loaded.posterUrl, desired)
+                if (result.isSuccess) {
+                    favorite = desired
+                    binding.tmdbDetailsStatus.isVisible = false
+                } else {
+                    binding.tmdbDetailsStatus.setText(R.string.tmdb_details_http_error)
+                    binding.tmdbDetailsStatus.isVisible = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                binding.tmdbDetailsStatus.setText(R.string.tmdb_details_http_error)
+                binding.tmdbDetailsStatus.isVisible = true
+            } finally {
+                savingFavorite = false
+                renderFavorite()
+            }
+        }
+    }
+
+    private fun loadArtwork(value: TmdbMovie, current: Int) {
+        lifecycleScope.launch {
+            value.posterUrl?.let { url ->
+                val bitmap = runCatching { loadImage(url) }.getOrNull()
+                if (current == generation && bitmap != null) {
+                    binding.tmdbDetailsPoster.setImageBitmap(bitmap)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            value.backdropUrl?.let { url ->
+                val bitmap = runCatching { loadImage(url) }.getOrNull()
+                if (current == generation && bitmap != null) {
+                    binding.tmdbDetailsBackdrop.setImageBitmap(bitmap)
+                    binding.tmdbDetailsBackdrop.isVisible = true
+                }
+            }
+        }
+    }
+
+    private fun startDiscovery(movie: TmdbMovie) {
+        discoveryJob?.cancel()
+        val current = ++discoveryGeneration
+        discoveryResults.clear()
+        playbackCandidate = null
+        binding.tmdbDetailsPlay.isEnabled = false
+        binding.tmdbDetailsPlay.alpha = 0.45f
+        binding.tmdbDetailsPlayNote.setText(R.string.tmdb_play_unavailable_note)
+        binding.tmdbDetailsPlayNote.isVisible = true
+        binding.tmdbDiscoveryRows.removeAllViews()
+        binding.tmdbDiscoveryRetry.isVisible = false
+        val directPage = verifiedWebPage(movie)
+        if (BuildConfig.DEBUG) {
+            FilmSourceStore(this).seedLegacy(resources, System.currentTimeMillis())
+        }
+        if (applyDynamicSourceState(movie)) return
+        if (directPage != null) {
+            binding.tmdbDiscoveryStatus.isVisible = false
+            binding.tmdbDetailsPlay.isEnabled = true
+            binding.tmdbDetailsPlay.alpha = 1f
+            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_web_play_ready)
+            binding.tmdbDetailsPlayNote.isVisible = true
+            return
+        }
+        val sources = runCatching { readDiscoverySources() }.getOrDefault(emptyList())
+            .take(WebDiscoveryCoordinator.MAX_SOURCES)
+        discoverySources = sources
+        if (sources.isEmpty()) {
+            binding.tmdbDiscoveryStatus.setText(R.string.tmdb_source_discovery_empty)
+            binding.tmdbDiscoveryStatus.isVisible = true
+            return
+        }
+        binding.tmdbDiscoveryStatus.setText(R.string.tmdb_source_discovery_pending)
+        binding.tmdbDiscoveryStatus.isVisible = true
+        for (source in sources) addDiscoveryRow(source)
+        val request = DiscoveryRequest(
+            title = movie.title,
+            originalTitle = movie.originalTitle.takeIf { it.isNotBlank() && it != movie.title },
+            year = movie.year.takeIf { it.isNotBlank() },
+            imdbId = movie.imdbId,
+        )
+        val coordinator = WebDiscoveryCoordinator(
+            adapters = createDiscoveryAdapters(),
+            hostResolver = { resolveDiscoveryHost(it) },
+            onResult = { result ->
+                if (!isFinishing && !isDestroyed && current == discoveryGeneration) {
+                    discoveryResults[result.sourceKey] = result
+                    updateDiscoveryRow(result)
+                    updateDiscoverySummary(current)
+                    if (result.status == WebDiscoveryStatus.FOUND) refreshPlaybackAvailability(result)
+                }
+            },
+        )
+        discoveryJob = lifecycleScope.launch {
+            coordinator.discover(sources, request)
+            if (current == discoveryGeneration && !isFinishing && !isDestroyed) {
+                updateDiscoverySummary(current)
+            }
+        }
+    }
+
+    private fun refreshPlaybackAvailability(result: WebDiscoveryResult) {
+        val provider = runCatching { createPlaybackCandidateProvider() }.getOrNull() ?: return
+        val movieValue = movie ?: return
+        val candidate = runCatching {
+            provider.candidateFor(result.sourceKey, PlaybackSubject.Movie(movieValue.id), result)
+        }.getOrNull() ?: return
+        if (candidate.authorization != com.beswatch.app.data.playback.PlaybackAuthorization.GRANTED) return
+        if (candidate.capability != com.beswatch.app.data.playback.PlaybackCapability.DIRECT_HLS &&
+            candidate.capability != com.beswatch.app.data.playback.PlaybackCapability.DIRECT_MP4
+        ) return
+        if (PlaybackResolverRegistry.find(candidate.resolverId) == null) return
+        playbackCandidate = candidate
+        binding.tmdbDetailsPlay.isEnabled = true
+        binding.tmdbDetailsPlay.alpha = 1f
+        binding.tmdbDetailsPlayNote.setText(R.string.tmdb_playback_ready)
+        binding.tmdbDetailsPlayNote.isVisible = true
+    }
+
+    private fun startResolvedPlayback() {
+        val candidate = playbackCandidate ?: return
+        val movieValue = movie ?: return
+        val resolver = PlaybackResolverRegistry.find(candidate.resolverId) ?: return
+        val sessionId = PlaybackSessionStore.create(
+            candidates = listOf(candidate),
+            resolverId = resolver.id,
+            tmdbKey = "tmdb:movie:${movieValue.id}",
+            title = movieValue.title,
+            subject = PlaybackSubject.Movie(movieValue.id),
+        )
+        playbackResult.launch(
+            ArchivePlayerActivity.resolvedIntent(this, sessionId, movieValue.title),
+        )
+    }
+
+    private fun addDiscoveryRow(source: WebDiscoverySource) {
+        val row = TextView(this).apply {
+            text = "${source.label}\n${getString(R.string.tmdb_source_discovery_pending)}"
+            textSize = 14f
+            setPadding(0, 8, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
+            contentDescription = "${source.label}: ${getString(R.string.tmdb_source_discovery_pending)}"
+        }
+        row.tag = source.key
+        binding.tmdbDiscoveryRows.addView(row)
+    }
+
+    private fun updateDiscoveryRow(result: WebDiscoveryResult) {
+        val row = binding.tmdbDiscoveryRows.findViewWithTag<TextView>(result.sourceKey) ?: return
+        val status = when (result.status) {
+            WebDiscoveryStatus.FOUND -> R.string.tmdb_source_discovery_found
+            WebDiscoveryStatus.NOT_FOUND -> R.string.tmdb_source_discovery_not_found
+            WebDiscoveryStatus.UNSUPPORTED -> R.string.tmdb_source_discovery_unsupported
+            WebDiscoveryStatus.PERMISSION_DENIED -> R.string.tmdb_source_discovery_permission
+            WebDiscoveryStatus.ERROR -> R.string.tmdb_source_discovery_error
+            WebDiscoveryStatus.TIMEOUT -> R.string.tmdb_source_discovery_timeout
+        }
+        val statusText = getString(status)
+        row.text = "${result.sourceLabel}\n$statusText"
+        row.contentDescription = "${result.sourceLabel}: $statusText"
+        row.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (result.status == WebDiscoveryStatus.FOUND) R.color.app_text_primary else R.color.app_text_secondary,
+            )
+        )
+    }
+
+    private fun updateDiscoverySummary(current: Int) {
+        if (current != discoveryGeneration) return
+        val complete = discoveryResults.size == discoverySources.size
+        binding.tmdbDiscoveryStatus.isVisible = !complete
+        if (!complete) {
+            binding.tmdbDiscoveryStatus.setText(R.string.tmdb_source_discovery_pending)
+        }
+        binding.tmdbDiscoveryRetry.isVisible = complete
+    }
+
+    private fun showError(message: String) {
+        binding.tmdbDetailsBackdrop.isVisible = false
+        binding.tmdbDetailsProgress.isVisible = false
+        binding.tmdbDetailsContent.isVisible = false
+        binding.tmdbDetailsStatus.text = message
+        binding.tmdbDetailsStatus.isVisible = true
+        binding.tmdbDetailsRetry.isVisible = true
+        binding.tmdbDetailsFavorite.isVisible = false
+    }
+
+    private fun detailError(failure: TmdbCatalogException): String = when (failure) {
+        TmdbCatalogException.NotConfigured -> getString(R.string.tmdb_details_not_configured)
+        TmdbCatalogException.Network -> getString(R.string.tmdb_details_network_error)
+        TmdbCatalogException.Timeout -> getString(R.string.tmdb_details_timeout)
+        TmdbCatalogException.Authentication -> getString(R.string.tmdb_details_auth_error)
+        TmdbCatalogException.NotFound -> getString(R.string.tmdb_details_not_found)
+        is TmdbCatalogException.RateLimited -> getString(R.string.tmdb_details_rate_limited)
+        is TmdbCatalogException.Http -> getString(R.string.tmdb_details_http_error)
+        TmdbCatalogException.InvalidResponse -> getString(R.string.tmdb_details_invalid_response)
+        TmdbCatalogException.InvalidRequest -> getString(R.string.tmdb_details_invalid_request)
+    }
+
+    override fun onDestroy() {
+        discoveryJob?.cancel()
+        discoveryGeneration++
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_SUMMARY_EXPANDED, summaryExpanded)
+        super.onSaveInstanceState(outState)
+    }
+
+    companion object {
+        const val EXTRA_TMDB_ID = "tmdb.movie.id"
+        const val ACTION_WEB_PROTOTYPE = "com.beswatch.app.action.WEB_PROTOTYPE"
+        const val EXTRA_WEB_PROTOTYPE_TMDB_ID = "webview.tmdbId"
+        const val EXTRA_WEB_PROTOTYPE_SOURCE_ID = "webview.sourceId"
+        const val EXTRA_WEB_PROTOTYPE_PROVIDER_ID = "webview.providerId"
+        const val EXTRA_WEB_PROTOTYPE_URL = "webview.url"
+        const val EXTRA_WEB_PROTOTYPE_PLAYER_ONLY = "webview.playerOnly"
+        const val EXTRA_WEB_PROTOTYPE_START_MS = "webview.startPositionMs"
+        const val EXTRA_WEB_PROTOTYPE_TITLE = "webview.title"
+        const val EXTRA_WEB_PROTOTYPE_POSTER = "webview.poster"
+        private const val KEY_SUMMARY_EXPANDED = "tmdb.details.summaryExpanded"
+        private const val SUMMARY_LINES = 4
+        private const val SUMMARY_FALLBACK_CHARS = 120
+
+        fun intent(context: Context, movieId: Int): Intent =
+            Intent(context, TmdbMovieDetailsActivity::class.java).putExtra(EXTRA_TMDB_ID, movieId)
+    }
+}

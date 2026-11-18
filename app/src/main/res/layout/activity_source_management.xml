@@ -133,6 +133,23 @@
                 android:textColor="@color/source_management_text_primary"
                 android:textSize="@dimen/source_button_text_size"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/sourceRegistrySearch"
+                style="@style/CatalogCardButton"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/source_button_height"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/catalog_card_background"
+                android:gravity="center"
+                android:minHeight="@dimen/source_button_height"
+                android:minWidth="0dp"
+                android:paddingStart="@dimen/source_button_padding"
+                android:paddingEnd="@dimen/source_button_padding"
+                android:text="@string/source_search_title"
+                android:textAllCaps="false"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_button_text_size" />
         </LinearLayout>
 
         <HorizontalScrollView
@@ -151,6 +168,7 @@
 
                 <Button
                     android:id="@+id/sourceFilterAll"
+                android:nextFocusUp="@id/sourceRegistrySearch"
                     style="@style/CatalogCardButton"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/source_chip_height"
@@ -165,6 +183,7 @@
 
                 <Button
                     android:id="@+id/sourceFilterEnabled"
+                android:nextFocusUp="@id/sourceRegistrySearch"
                     style="@style/CatalogCardButton"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/source_chip_height"
@@ -180,6 +199,7 @@
 
                 <Button
                     android:id="@+id/sourceFilterDisabled"
+                android:nextFocusUp="@id/sourceRegistrySearch"
                     style="@style/CatalogCardButton"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/source_chip_height"

@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content" android:layout_height="48dp" android:orientation="horizontal">
     <ImageButton android:id="@+id/archiveResize" android:layout_width="48dp" android:layout_height="48dp"
-        android:padding="12dp" android:background="@drawable/catalog_card_background" android:tint="@color/app_text_primary"
+        android:padding="12dp" android:background="@drawable/catalog_card_background" app:tint="@color/app_text_primary"
         android:src="@drawable/exo_ic_fullscreen_enter" android:contentDescription="@string/archive_fill_screen_description"
         android:nextFocusUp="@id/exo_play_pause" android:nextFocusRight="@id/archiveTracks" />
     <ImageButton android:id="@+id/archiveTracks" android:layout_width="48dp" android:layout_height="48dp"
-        android:padding="12dp" android:background="@drawable/catalog_card_background" android:tint="@color/app_text_primary"
+        android:padding="12dp" android:background="@drawable/catalog_card_background" app:tint="@color/app_text_primary"
         android:src="@drawable/player_track_choices" android:contentDescription="@string/player_track_options"
         android:nextFocusUp="@id/exo_play_pause" android:nextFocusLeft="@id/archiveResize" />
 </LinearLayout>

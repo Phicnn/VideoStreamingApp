@@ -1,100 +1,75 @@
 # Current operational state
 
-Updated: 2026-11-11. Read this compact record first; history is in `docs/archive/`.
+Updated: 2026-11-18. Read this record first; history is in `docs/archive/`.
 
-## Checkpoint and latest task
+## Checkpoint
 
-- Continue now includes enabled Tilvids UUIDs and unique M3U `tvg-id` entries for seekable VOD.
-  Playback re-resolves the current address. Turkish-only Wyzie adds explicit M3U film/episode IDs to
-  Archive Details/Continue in debug. The local proxy retains secrets and upstream signed URLs.
-- The source Continue and M3U subtitle APK is installed/open on the API 30 TV emulator. Listem rail
-  entry retains focus/176dp, Home Tümünü gör enters content, and an interaction epoch guards async focus.
-- Repo checkpoint: subtitle panel UI/appearance, Kaynaklar responsive layouts + recreation restore and the
-  Home touch→D-pad fix are committed on local master. Historical Keşfet/Kaynaklar: `docs/archive/INDEX.md`.
+- **Stage 5B.10.1 — visible subtitles and Home series continue — implemented and uncommitted.**
+  No commit/push; Stage 8 not started.
+- Unit **838/838 PASS** (832 baseline + 6 new); Debug/Release/lint/AndroidTest compile pass.
+  Release remains unsigned; physical remote/TalkBack and QA/PO were not run.
 
-## Active restrictions
+## Visible subtitle
 
-- **Developer-only:** Analyst/Tester/QA and PO suspended. Earlier manual Keşfet review was root-only.
-- The latest debug APK is installed on TV. Device/live-provider checks and new APKs need user direction.
-  Phone/TalkBack deferred. Resume the local proxy with `node tools/wyzie-proxy/server.mjs` if needed.
-- No commit/push unless requested. Preserve user data and SDK/project configuration.
-- Credentials stay in ignored `local.properties`; never print/copy/commit values, generated BuildConfig,
-  request headers or credential-bearing URLs.
-- Existing wrapper offline/no-daemon/max-workers2, process-only JVM 2 GiB; affected checks only.
-  Host SDK/cache blockers get one evidence-based retry; no toolchain/dependency upgrades.
+- Diziyou's public player page exposes `trUrl`/`enUrl`; BESWatch validates the
+  `storage.diziyou.one/subtitles/...vtt` URLs, parses them locally and renders an overlay.
+- Loaded **455 Turkish + 467 English cues**. Native Altyazı cycles
+  **Türkçe → English → Kapalı** with D-pad.
+- Real provider cues were visible and logged, e.g.
+  `subtitle visible lang=tr cue=965916-969000 text=Hiç komik değil.` and
+  English `cue=990916-993750 text=And how come your ears`.
+- `track.mode=showing` alone is not used as evidence; screenshots show the cue text.
+- HTML5 `video.textTracks` is empty while video.js exposes remote tracks. Video.js rendering
+  is inconsistent, so BESWatch uses the provider's public VTT on a native overlay and disables
+  provider text tracks while selected to avoid duplicate lines.
+- Controlled local test: `WebVttParserTest` + `ControlledSubtitleActivity` with local VTT and a
+  local media timeline. TR/EN/off are visibly rendered. The local harness uses an audio timeline;
+  the attempted screen-record MP4 was invalid, so it is not a video-file test.
+- English VTT warning: provider files start with a UTF-8 BOM after `WEBVTT`; Chrome/video.js logs
+  a generic `Text Track parsing errors` warning for English. BESWatch's parser strips the BOM,
+  loads all 467 cues and renders them, so this is a provider/video.js warning, not an app failure.
+- Audio/quality menus remain provider-only and are **UNSUPPORTED**; no new player/decoder was added.
 
-## Implemented product / boundaries
+## Home series continue
 
-- Home: compact Continue → Keşfet → My List, actual artwork/fallbacks and watched-fraction bars.
-  Keşfet Tümünü gör is implemented with return focus; source shelves are not Home content.
-- Embedded Listem separates rail/content entry and guards deferred focus against later user movement.
-- VerifiedCatalogue is shared across Keşfet/Filmler/Diziler; fresh enabled playability evidence gates
-  rows and `Row.source` preserves provenance. No invented SERIES classification.
-- Keşfet reference hierarchy: compact FilmHub/search, verified notice/title, Tümü/Filmler/Diziler
-  selector, Tür seç, real-genre pills, İçerikler/kind·genre summary and grid. Filtreyi temizle was removed.
-  Type changes stay in Keşfet; each Tümü resets only its own type or genre filter. Section state retains filters/card;
-  search uses the existing common route. All-genres overflow is pinned; quick choices fit the viewport.
-- Keşfet/Filmler/Diziler use six TV 2:3 posters, equal gutters and left captions. Keşfet alone uses
-  short-TV chrome at height≤600dp and explicit18sp caption line height so a full first row fits with
-  More. Touch target defaults and other pages' sizing are preserved. No bottom keyboard-help legend.
-- Movie/Series genre pills retain red selection/white focus and right translucent modal panel;
-  selections/dialog focus survive recreation. Keşfet rail Right now restores the selected card in
-  targeted tests; current runtime recheck pending. Home/MyList/search adapter defaults unchanged.
-- Limits: 10 sources, 400 candidates/source, verification batches20/deadline8s; Archive20×20 rows,
-  Tilvids5 pages; evidence/memory stores512 records, disk128KiB. Paging/TTL/Retry remain bounded.
-- Optional TMDB movie lookup enriches catalogue/MyList covers/genre chips and Archive Details.
-  Unique dated title/year or one exact undated title; source art fallback. First batch8, background
-  genre completion; memory-only caches, no series-specific lookup/identity migration/new provider.
-  Cancellation propagates without caching a false missing match.
-- TV rail64/176dp, pinned Settings; source management remains separate. Archive Details retains
-  cinematic artwork/actions/expandable synopsis, progress/favourites and evidence-based source text.
-  Real two-source title example remains NOT RUN.
-- Kaynaklar keeps registry/cards/menu/add/details and TV focus; phone/wide layouts and recreation
-  (filter/scroll/focus/open dialog) are device-verified (360/640 dp, rotation); status never claims verified playback.
-- Player keeps controls/tracks; the subtitle panel (Kapalı/Otomatik/file, `Altyazı Ara`, size/background)
-  persists and applies live. TV device 11.11: live search/selection/label, size/background, fullscreen and
-  video-change PASS; phone panel, physical remote and TalkBack remain open.
+- Root cause: episode progress was present and `continuingEpisodes` returned rows, but the
+  two movie cards filled a two-across rail and the series card was off-screen. The Home title also
+  duplicated `S1E1`.
+- Fix: one card per series (last-opened **SeriesResumeStore** episode wins, highest episode is a
+  deterministic fallback), a three-across continue card width, and a clean `Lost Ollie · S1E2`
+  title. Stored title/poster are used if TMDb metadata is unavailable; no synthetic data.
+- Home OK now opens the exact episode with its verified position. Real logs:
+  E02 page `21102` resumed at `1184786 ms` in the final pass (earlier `205691 ms` pass),
+  while E01 resumed at `933416 ms`; E01/E02 keys remain isolated.
+- The Home card survives force-stop/relaunch and a TMDb/Wi-Fi outage using stored title/poster
+  (offline evidence: `phase5b10.1-home-offline.png`). The movie **Yıldızlararası · 23:17** card remains.
 
-## Latest evidence and limits
+## Preserved
 
-- Source Continue: proxy 6/6 and final affected Android classes 47/47. Initial nine classes 102/122;
-  one fixture corrected, the other 19 reproduced on `432dc76` (same methods/types). XML in
-  `.gradle/source-resume-evidence/`. Prior Wyzie evidence: `docs/archive/WYZIE_INITIAL-2026-11-11.md`.
-- Latest Developer checks **37/37 PASS**, zero failures/errors/skips,1m22s,first run: RailFocus11,
-  Sections12, Showcase14. Right tests retain the modeled native unhandled traversal; no device proof.
-  Evidence/command: `docs/archive/MYLIST_RAIL_FOCUS-2026-11-10.md`,
-  `.gradle/mylist-rail-focus-20261110/final-results/`. QA/PO suspended; no correction round.
-  Earlier Series30/30/install record remains in `docs/archive/SERIES_RAIL_FOCUS-2026-11-10.md`.
-- Earlier DeepSeek record:54/54 and108/108 with decor-focus correction; prior counts/commands: pre-Series snapshot and
-  `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`; not a fresh full-suite/QA/PO result.
-- Earlier Keşfet-only warm TV review used APK `29A95034…C6B2A37`: genre/panel/Details Back and sampled
-  scrolling worked. Rail return/mixed-input focus, old header/cards/genre overflow, artwork and duplicate
-  title findings: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. This predates the redesign.
-- TV APK `7844D2F3…26EFA63B` assembled in 24s, `install -r` succeeded, cold launch 1636ms.
-  Local proxy restarted with the updated episode route. Build log `.gradle/tv-source-resume-install-20261111-build.log`.
-  Earlier install/network evidence: `docs/archive/WYZIE_INITIAL-2026-11-11.md`.
-- Previous genre UI47 checks/two corrections: `docs/archive/GENRE_POSTER_UI-2026-11-10.md`.
-  Earlier three-class cleanup54/54: `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`.
-- Compact Home native bitmap/global geometry discrepancy needs real TV comparison; history is in
-  pre-redesign snapshots. DeepSeek's earlier clock/TLS incident is prior-session evidence only.
+- FullHD movie playback and 23:17 resume: prior PASS.
+- Diziyou real E01/E02 playback, Next Episode and per-episode progress.
+- Room v1, source data, favourites, `applicationId=com.yourname.app`.
+- M3U prior PASS; Archive NOT RUN; FilmDozu FAIL.
 
-## Pending / next owner
+## Verification
 
-- TV when requested: verify Tilvids/M3U Continue and Archive parity; subtitle phone panel/remote/TalkBack open.
-- TV recheck when allowed: Listem/Diziler Enter/Right (unit evidence), Kaynaklar deletion focus and
-  >3-source scroll, touch/TalkBack.
-- New Keşfet device comparison at actual213dpi: reference hierarchy, first full row, type/
-  genre/search, pinned overflow and card/rail/Details/recreation focus. No new runtime acceptance.
-- Mixed touch→D-pad Home focus fixed: Down from the touch-focused More arrow stays in the catalogue
-  (Listem row), not the rail; 59/59 affected checks PASS, device recheck pending. Artwork/title findings open.
-- More spinner/viewport were observed earlier; actual appended count, full-catalogue remote path,
-  cold/error/offline/Retry/TTL/exhaustion and physical remote remain NOT RUN.
-- Other pages' device checks, player regressions, live TMDB/media/multi-source, full-suite/lint and
-  physical hardware remain open in VALIDATION_BACKLOG. C7 acceptance is only its2026-11-05 artifact.
+- Unit **838/838 PASS**; Lint **0 errors, 316 warnings**.
+- Debug **11,347,969 B**, Release **8,655,832 B**, AndroidTest APK **14,060 B**.
+- TV final install PASS; Pixel 8a final install NOT RUN (emulator stopped); prior Pixel baseline PASS.
+- Physical remote/TalkBack NOT RUN.
+- Evidence: `phase5b10.1-home-series.png`, `phase5b10.1-home-last-episode.png`,
+  `phase5b10.1-provider-tr.png`, `phase5b10.1-provider-en.png`,
+  `phase5b10.1-provider-off.png`, `phase5b10.1-controlled-{tr,en,off}.png`,
+  `phase5b10.1-home-offline.png`.
 
-## Reading / maintenance
+## Remaining
 
-- `docs/VALIDATION_BACKLOG.md`: open work/evidence pointers, ≤200 lines.
-- `docs/PROJECT_STRUCTURE.md`: implemented architecture; V3 target design remains separate.
-- `docs/archive/INDEX.md`: dated evidence/snapshots; never overwrite Phase1/2 snapshots.
-- AGENTS.md/.codex/WORKFLOW.md apply; DeepSeek also uses `.dsh/agent-adapters.md`. Keep this record≤100 lines.
+- Controlled VTT harness uses a local audio/media timeline, not a local video file.
+- English provider VTT warning remains provider-side; visible rendering PASS.
+- Automatic next episode, real last-episode/season boundary, Archive smoke, release signing,
+  physical remote/TalkBack and QA/PO remain open.
+
+## Reading
+
+- Pre-5B.10.1 state: `docs/archive/CURRENT_STATE_PRE_5B10_1-2026-11-18.md`.
+- `docs/VALIDATION_BACKLOG.md`, `docs/PROJECT_STRUCTURE.md`, `docs/archive/INDEX.md`.

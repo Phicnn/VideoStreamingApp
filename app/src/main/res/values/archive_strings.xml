@@ -107,6 +107,8 @@
     <string name="archive_error_rate_limit">Kaynak istek sınırına ulaşıldı. Bir süre bekleyip yeniden deneyin.</string>
     <string name="archive_error_format">Video çözümlenemedi. Biçim veya cihaz desteği uygun olmayabilir.</string>
     <string name="archive_resolving">Güncel MP4 dosyası hazırlanıyor…</string>
+    <string name="archive_starting">Oynatma başlatılıyor…</string>
+    <string name="archive_playback_confirmed">Oynatma doğrulandı</string>
     <string name="archive_buffering">Video yükleniyor…</string>
     <string name="archive_ready">Video hazır</string>
     <string name="archive_playing">Oynatılıyor</string>
@@ -117,4 +119,7 @@
     <string name="archive_keep_aspect">Oranı koru</string>
     <string name="archive_fill_screen_notice">Ekranı doldurma, görüntünün kenarlarını kırpar.</string>
     <string name="archive_fill_screen_description">Ekranı doldur. Görüntünün kenarları kırpılır.</string>
+    <string name="archive_seek_back">%1$d saniye geri</string>
+    <string name="archive_seek_forward">%1$d saniye ileri</string>
+    <string name="archive_seek_unsupported">Bu oynatıcı ileri/geri sarmayı desteklemiyor.</string>
 </resources>

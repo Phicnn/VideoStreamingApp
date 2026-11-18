@@ -1,6 +1,6 @@
 # Open validation backlog
 
-Last updated: 2026-11-10. This file lists **only what is still open or not verified**.
+Last updated: 2026-11-17. This file lists **only what is still open or not verified**.
 Executed evidence, corrections and superseded scenarios live in `docs/archive/`; use
 `docs/archive/INDEX.md` to locate the relevant section instead of loading all history.
 
@@ -9,21 +9,24 @@ Status codes: **PASS** (observed with a discriminating check), **FAIL** (observe
 
 ## Current global state
 
-- Code HEAD `76afb52`; DeepSeek's compact Home/source settings, posters/genres, wider-window changes and the
-  Kaynaklar redesign + TV focus round are committed. Historical grid evidence:
-  `docs/archive/CATALOGUE_GRID-2026-11-09.md`; it does not validate the later poster/genre/window
-  changes. Three recorded failure areas are now closed: Developer **54/54 PASS**, one test correction
-  round, no production edits. Evidence: `docs/archive/REMAINING_TEST_CLEANUP-2026-11-10.md`.
-  Kaynaklar's open checks are in §11; full-suite/lint/device gaps remain open.
-- Tester/QA and PO are **suspended**; no independent rounds exist for the 2026-11-06 batches.
-- User authorized latest TV build/install/open on2026-11-09; completed with app left open.
-  Evidence `docs/archive/TV_INSTALL-2026-11-09.md`. This is not grid acceptance; further device
-  test matrices or separate live-provider/TMDB validation remain unauthorized unless requested.
-- The **C7 eight-check TV batch (2026-11-05) is ACCEPTED** with fixed APK `7F92BE7E…A7D`: details primary
-  focus, My List cold poster, catalogue header, five rail labels, sentence-case retry, My List
-  content/error status, player focus/first OK, source-row order. It is **not** open work.
-- Device acceptance of C7 predates the TMDB, player-popup and TV reference-layout changes; those newer
-  changes have their own open items below.
+- Code HEAD `826a6ed`; **Stage 5B.10.1 visible subtitles and Home series continue is implemented and uncommitted**. AppId remains `com.yourname.app`; evidence `docs/evidence/phase5b10.1-*`.
+- Full unit suite **838/838 PASS** (832 baseline + 6 new); Debug/Release/lint/AndroidTest compile PASS. Release APK is unsigned; QA/PO and physical-device gates were not run.
+- The C7 eight-check TV batch (2026-11-05) is accepted historical evidence, not open work;
+  Tester/QA and PO remain suspended, and newer batches are listed below.
+
+## 0B. Stage 5B.10.1 subtitle visibility + Home series continue — PASS/PARTIAL
+- **Subtitle:** provider public VTT loaded (tr=455, en=467 cues); native D-pad control; real TR cue `Hiç komik değil.` and EN cue `in that movie with the girl` visible; off clears. Controlled local VTT TR/EN/off visible in debug harness.
+- **Track diagnosis:** HTML5 `video.textTracks` empty; video.js remote tracks exist but rendering inconsistent. Native overlay uses the provider's real VTT and disables provider tracks while selected. English BOM triggers provider video.js parser warning; app parser handles it.
+- **Home series:** one card per series using SeriesResumeStore last-opened; 3-across rail; E02 card `Lost Ollie · S1E2` opens/resumes at 205691 ms; E01 card resumed at 933416 ms; movie 23:17 card preserved.
+- **Metadata fallback:** Home card uses stored title/poster; no TMDb call and no synthetic data.
+- **Still open:** controlled harness uses a local audio timeline, not a video file; automatic next/last episode/season boundary; audio/quality UNSUPPORTED; Archive NOT RUN; signing/TalkBack/QA.
+
+## 0. Stage 7E home, Listem and shared navigation — accepted historical evidence
+
+- Popular Diziler rail, unified LibraryList ordering across Archive/movie/series, shared-shell
+  Diziler navigation and single-wordmark behavior were verified on TV/Pixel with 771/771 tests.
+- Physical remote/TalkBack and independent QA/PO remain NOT RUN. Details are in
+  `docs/archive/CURRENT_STATE_PRE_5B2-2026-11-17.md` and `docs/evidence/phase7e-*`.
 
 ## 1. TV reference layout (His Girl Friday scenario) — NOT RUN on device
 
@@ -39,15 +42,18 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 - All seven sidebar routes plus Back, and Settings return focus — **NOT RUN**.
 - Phone/tablet touch variants of the new reference layout — **NOT RUN** (phone deferred by user).
 
-## 2. TMDB enrichment — BLOCKED (no live call authorized)
+## 2. TMDb — Stage 7B/7C controlled validation PASS; real provider pending
 
-- Live token validity/authentication with the user's credentials — **NOT RUN**.
-- Real title/year matching, ambiguity rejection and artwork download — **NOT RUN**.
-- Real no-match/error behaviour on a device (source data must stay authoritative) — **NOT RUN**.
-- Catalogue/My List posters and section genre chips now use optional TMDB movie lookup, with source
-  artwork fallback. Persistent TMDB cache and series-specific metadata are not implemented.
-- DeepSeek reports a 2026-11-10 emulator clock/TLS incident fixed by emulator restart; this is
-  prior-session evidence, not a fresh authentication/artwork validation by this cleanup.
+- Stage 7B real TMDb calls validated on TV and Pixel 8a: `/tv/popular`, real series detail,
+  season 0 Specials, season 1 episodes and series search (2026-11-16). Credentials were not printed.
+- Stage 7C typed movie/episode identity, exact season/episode discovery, typed provider/candidate,
+  resolved Media3 confirmation and post-confirmation progress are implemented.
+- Controlled debug HLS/MP4: TV HLS, fallback and 2 s resume PASS; Pixel 8a MP4 and a clean HLS retry
+  PASS. The debug clip is labelled **Kontrollü Test - EPISODE**, not a real episode video; it uses
+  an isolated progress sink and writes no user DB row.
+- Production Oynat remains disabled: no production provider/resolver and no authorized source.
+- Still open: real authorized provider E2E, real episode media, physical remote/TalkBack and direct
+  seek on physical hardware. Persistent TMDb cache remains memory-only.
 
 ## 3. Player — track/quality menu — NOT RUN on device
 
@@ -78,26 +84,12 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 
 ## 6. Home / catalogue surface
 
-- Listem rail-retention fix: Developer **37/37 PASS** (RailFocus11/Sections12/Showcase14), first run.
-  Empty/populated/loading/content-origin focus covered; APK/device recheck pending. Legacy external
-  Activity MyListHome expectations excluded: `docs/archive/MYLIST_RAIL_FOCUS-2026-11-10.md`.
-- Diziler empty-section rail focus fixed in code; Developer RailFocus4 + Sections12 + Showcase14 =
-  **30/30 PASS**. Fix APK installed/open; functional recheck pending. Right uses modeled native traversal.
-  Evidence: `docs/archive/SERIES_RAIL_FOCUS-2026-11-10.md`. QA/PO remain suspended.
 - Keşfet-only warm TV sample executed on APK `29A95034…C6B2A37`: genre focus-vs-selection, Down/Up,
   panel open/Back/reset, card Details/Back and sampled scrolling observed working. Evidence and exact
   limits: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. No independent QA/PO acceptance.
-- **Keşfet redesign implemented, runtime recheck pending:** in-page type/genre/search/summary;
-  Filtreyi temizle was removed; the two Tümü choices reset their own filters independently.
-  pinned genre overflow, six 2:3 cards and compact short-TV hierarchy. Scoped rail Right restores the
-  selected card in fixtures. Developer54/54 PASS, two corrections; exact scope/history:
-  `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`. New APK installed/open on Keşfet, without
-  functional acceptance: `docs/archive/TV_DISCOVER_REFERENCE_INSTALL-2026-11-10.md`.
-- **Mixed touch→D-pad fix, device recheck pending:** after tapping More, Down used to wrap to the Ana
-  Sayfa rail. `handleHomeDpad` now claims Down for a touch-focused non-navigation row action and lands on
-  the Listem row; `firstDownAfterTouchingMoreStaysInTheCatalogueRows` fails without the fix. Affected
-  Developer checks 59/59 PASS (Showcase 15, Sections 12, RailFocus 11, Discover 8, Genres 8,
-  SettingsNavigation 5); no device run authorized.
+- Keşfet redesign is implemented; runtime device recheck remains **NOT RUN**. Historical
+  evidence: `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`.
+- Mixed touch→D-pad Down-after-More fix is in code; device recheck remains **NOT RUN**.
 - **Still open content quality:** frame-like fallback art/long titles, repeated Sex Madness title.
   Determine identities/metadata cause before grouping or changing cover policy; no artwork/dedup fix.
 - **More partial:** spinner→idle and viewport preservation observed after tap; appended count and

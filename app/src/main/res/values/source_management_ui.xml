@@ -17,15 +17,20 @@
     <string name="source_management_state_disabled">Devre Dışı</string>
     <string name="source_management_status">● %1$s · %2$d içerik · Oynatma kontrol edilmedi</string>
     <string name="source_management_status_unanalyzed">● %1$s · analiz edilmedi · Oynatma kontrol edilmedi</string>
+    <string name="source_management_status_web">● %1$s · %2$s · Oynatma doğrulanmadı</string>
+    <string name="source_management_web_auto_supported">otomatik arama destekleniyor</string>
+    <string name="source_management_web_auto_unsupported">otomatik arama desteklenmiyor</string>
     <string name="source_management_error">Son analiz başarısız: %1$s</string>
     <string name="source_management_type_m3u">M3U Listesi</string>
     <string name="source_management_type_hls">HLS Akışı</string>
     <string name="source_management_type_archive">Internet Archive</string>
     <string name="source_management_type_tilvids">Tilvids</string>
+    <string name="source_management_type_web">Web Sitesi</string>
     <string name="source_management_badge_m3u">M3U</string>
     <string name="source_management_badge_hls">HLS</string>
     <string name="source_management_badge_archive">IA</string>
     <string name="source_management_badge_tilvids">TV</string>
+    <string name="source_management_badge_web">WEB</string>
 
     <string name="source_management_menu_title">%1$s · KAYNAK İŞLEMLERİ</string>
     <string name="source_management_menu_reanalyze">Yeniden Analiz Et</string>
@@ -47,6 +52,8 @@
     <string name="source_management_add_hls">HLS</string>
     <string name="source_management_add_archive">Internet Archive</string>
     <string name="source_management_add_selected">✓ %1$s</string>
+    <string name="source_management_add_web_ready">Web sitesi kaydedilecek. Otomatik arama desteklenmiyor; oynatma doğrulanmadı.</string>
+    <string name="source_management_web_no_analysis">Bu web kaynağı için otomatik katalog analizi yok. Oynatma doğrulanmadı.</string>
     <string name="source_management_add_type_mismatch">Adres seçilen kaynak türüyle eşleşmiyor. Otomatik Algıla ile yeniden deneyin.</string>
     <string name="source_management_add_close">Kaynak eklemeyi kapat</string>
 
@@ -64,6 +71,7 @@
     <string name="source_management_details_analysis_found">%1$d içerik bulundu</string>
     <string name="source_management_details_analysis_empty">Katalog girdisi bulunamadı</string>
     <string name="source_management_details_analysis_legacy">Henüz analiz edilmedi</string>
+    <string name="source_management_details_analysis_web">Otomatik arama doğrulanmadı</string>
     <string name="source_management_details_analysis_error">Son analiz başarısız</string>
     <string name="source_management_details_error_value">%1$s (%2$s)</string>
     <string name="source_management_details_close">Detayları kapat</string>
@@ -71,4 +79,5 @@
     <string name="source_management_details_description_m3u">M3U çalma listesinden gelen içerikler</string>
     <string name="source_management_details_description_hls">Tek akışlı HLS kaynağı</string>
     <string name="source_management_details_description_tilvids">Tilvids kanalından içerikler</string>
+    <string name="source_management_details_description_web">Web sitesi adresi; otomatik arama ve oynatma doğrulanmadı</string>
 </resources>

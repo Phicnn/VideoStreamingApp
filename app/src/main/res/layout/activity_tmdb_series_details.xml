@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#090B10">
+
+    <ImageView
+        android:id="@+id/tmdbSeriesBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/archive_details_shade"
+        android:importantForAccessibility="no" />
+
+    <ScrollView
+        android:id="@+id/tmdbSeriesScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/catalog_gutter">
+
+            <Button
+                android:id="@+id/tmdbSeriesBack"
+                style="@style/CatalogCardButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:background="@drawable/catalog_card_background"
+                android:text="@string/archive_back"
+                android:textColor="@color/app_text_primary" />
+
+            <LinearLayout
+                android:id="@+id/tmdbSeriesContent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/tmdbSeriesResumeCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/catalog_card_background"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tmdbSeriesResumeTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/app_text_primary"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tmdbSeriesResumeProgress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="@color/app_text_secondary"
+                        android:textSize="14sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tmdbSeriesResumeContinue"
+                        style="@style/ArchiveAction.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/tmdb_series_continue_episode"
+                        app:icon="@drawable/action_play"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconSize="20dp"
+                        app:iconTint="@color/app_text_primary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tmdbSeriesResumeRestart"
+                        style="@style/ArchiveAction.Favorite"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/tmdb_series_restart_episode" />
+
+                    <Button
+                        android:id="@+id/tmdbSeriesResumeEpisodes"
+                        style="@style/CatalogCardButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/catalog_card_background"
+                        android:text="@string/tmdb_series_show_episodes"
+                        android:textColor="@color/app_text_primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/tmdbSeriesPresentation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:gravity="top"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/tmdbSeriesPoster"
+                        android:layout_width="200dp"
+                        android:layout_height="300dp"
+                        android:layout_marginEnd="24dp"
+                        android:background="@drawable/catalog_card_background"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/catalog_tv_banner" />
+
+                    <LinearLayout
+                        android:id="@+id/tmdbSeriesInfo"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:accessibilityHeading="true"
+                            android:ellipsize="end"
+                            android:maxLines="3"
+                            android:textColor="@color/app_text_primary"
+                            android:textSize="32sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesOriginal"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="@dimen/catalog_body_size" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesMetadata"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="@dimen/catalog_body_size" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/tmdbSeriesGenres"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:visibility="gone"
+                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingVertical="4dp" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesOverview"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:ellipsize="end"
+                            android:lineSpacingExtra="3dp"
+                            android:maxLines="4"
+                            android:textColor="@color/app_text_primary"
+                            android:textSize="@dimen/catalog_body_size" />
+
+                        <Button
+                            android:id="@+id/tmdbSeriesSummaryToggle"
+                            style="@style/CatalogCardButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:minHeight="48dp"
+                            android:background="@drawable/catalog_card_background"
+                            android:text="@string/archive_summary_expand"
+                            android:textAllCaps="false"
+                            android:textColor="@color/app_text_primary"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesCreators"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="@dimen/catalog_body_size"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesCast"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="@dimen/catalog_body_size"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/tmdbSeriesFavorite"
+                            style="@style/ArchiveAction.Favorite"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:enabled="false"
+                            android:text="@string/tmdb_favorite_add"
+                            app:icon="@drawable/action_bookmark"
+                            app:iconGravity="textStart"
+                            app:iconPadding="8dp"
+                            app:iconSize="20dp"
+                            app:iconTint="@color/app_text_primary" />
+
+                        <TextView
+                            android:id="@+id/tmdbSeriesAttribution"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/tmdb_notice"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tmdbSeriesSeasonsHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:accessibilityHeading="true"
+                    android:text="@string/tmdb_series_seasons"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <HorizontalScrollView
+                    android:id="@+id/tmdbSeriesSeasonsScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fillViewport="false">
+
+                    <LinearLayout
+                        android:id="@+id/tmdbSeriesSeasonsList"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/tmdbSeriesSeasonStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/app_text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tmdbSeriesEpisodesHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:accessibilityHeading="true"
+                    android:text="@string/tmdb_series_episodes"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <ProgressBar
+                    android:id="@+id/tmdbSeriesEpisodeProgress"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginTop="8dp"
+                    android:indeterminateTint="@color/app_text_secondary"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tmdbSeriesEpisodeStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/app_text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/tmdbSeriesEpisodeRetry"
+                    style="@style/CatalogCardButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/catalog_card_background"
+                    android:text="@string/tmdb_details_retry"
+                    android:textColor="@color/app_text_primary"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/tmdbSeriesEpisodesList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/tmdbSeriesProgress"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:indeterminateTint="@color/app_text_secondary"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tmdbSeriesStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/app_text_secondary"
+                android:textSize="@dimen/catalog_body_size"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/tmdbSeriesRetry"
+                style="@style/CatalogCardButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/catalog_card_background"
+                android:text="@string/tmdb_details_retry"
+                android:textColor="@color/app_text_primary"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

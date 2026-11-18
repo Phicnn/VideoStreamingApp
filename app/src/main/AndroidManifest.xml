@@ -8,9 +8,10 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:banner="@drawable/catalog_tv_banner"
-        android:label="StreamApp"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.VideoStreamingApp"
         android:usesCleartextTraffic="true">
@@ -25,10 +26,20 @@
             </intent-filter>
         </activity>
         <activity android:name=".ui.catalog.SourceSearchActivity" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbMovieDetailsActivity" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbSearchActivity" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbListActivity" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbSeriesListActivity" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbSeriesDetailsActivity" android:exported="false" />
+        <activity
+            android:name=".ui.web.WebPlaybackActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
 
         <activity android:name=".ui.MainActivity" android:exported="true" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
         <activity android:name=".ui.SourceManagementActivity" android:exported="false" />
+        <activity android:name=".ui.UnifiedSourcesActivity" android:exported="false" />
         <activity android:name=".ui.SourceResultsActivity" android:exported="false" />
 
         <activity android:name=".ui.archive.ArchiveCatalogActivity" android:exported="false" />
@@ -39,7 +50,7 @@
         <activity
             android:name=".ui.VideoPlayerActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
-            android:exported="true"
+            android:exported="false"
             android:supportsPictureInPicture="true" />
 
     </application>

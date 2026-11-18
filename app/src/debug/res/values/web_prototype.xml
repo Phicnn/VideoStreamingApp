@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only explicitly reviewed TMDb id -> provider-page tuples belong here. No title-only match. -->
+    <integer-array name="web_page_tmdb_ids">
+        <item>157336</item>
+    </integer-array>
+    <string-array name="web_page_titles" translatable="false">
+        <item>Yıldızlararası</item>
+    </string-array>
+    <string-array name="web_page_years" translatable="false">
+        <item>2014</item>
+    </string-array>
+    <string-array name="web_page_urls" translatable="false">
+        <item>https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/</item>
+    </string-array>
+</resources>

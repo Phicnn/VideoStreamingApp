@@ -10,11 +10,13 @@ edilmez. Görev için yalnız ilgili bölümü okuyun.
 
 ## 1. Uygulama ve modül yapısı
 
-Tek Gradle modülü: `:app` (uygulama kimliği `com.yourname.app`, etiket `FilmHub`). Ayrı modül, Compose,
-Hilt veya çoklu flavor yok. View Binding + XML kullanılır; Kotlin 1.9.22, AGP 8.2.2, Gradle wrapper
-8.2.1, `compileSdk/targetSdk = 34`, `minSdk = 24`, Java/Kotlin hedefi 1.8.
+Tek Gradle modülü: `:app`. Görünen ürün adı **BESWatch**; Gradle `namespace` ve Kotlin kaynak paketi
+`com.beswatch.app`, ancak kurulu kimlik ve veri alanını korumak için `applicationId` bilinçli olarak
+`com.yourname.app` kalmıştır. Etiket `BESWatch`, launcher adaptive icon + 16:9 TV banner kullanır.
+Ayrı modül, Compose, Hilt veya çoklu flavor yok. View Binding + XML kullanılır; Kotlin 1.9.22,
+AGP 8.2.2, Gradle wrapper 8.2.1, `compileSdk/targetSdk = 34`, `minSdk = 24`, Java/Kotlin hedefi 1.8.
 
-Paketler (`app/src/main/java/com/yourname/app/`):
+Paketler (`app/src/main/java/com/beswatch/app/`):
 
 | Paket | Sorumluluk |
 | --- | --- |
@@ -22,6 +24,7 @@ Paketler (`app/src/main/java/com/yourname/app/`):
 | `data/playability` | Oynatılabilirlik doğrulaması, kanıt deposu, TTL, koordinatör |
 | `data/archive` | Archive kataloğu, detay/progress/snapshot depoları, M3U, Tilvids, görsel yükleyici |
 | `data/tmdb` | İsteğe bağlı TMDB zenginleştirme istemcisi ve deposu |
+| `data/library` | Archive + TMDb film/dizi favorilerinin tek Listem sıralaması |
 | `data/model` | Mevcut medya/sezon/bölüm modelleri |
 | `database` | Room veritabanı ve izleme geçmişi |
 | `player` | Media3 sarmalayıcı ve parça (ses/altyazı) denetimleri |
@@ -29,6 +32,19 @@ Paketler (`app/src/main/java/com/yourname/app/`):
 | `ui` | Kök ekranlar, kaynak yönetimi/sonuçları, oynatıcı, ayarlar, ortak adaptörler |
 | `ui/catalog` | Ana sayfa, bölümler, kaynak rafları, arama, doğrulanmış katalog |
 | `ui/archive` | Arşiv kataloğu, detay, listem, oynatıcı, kart görselleri, niyet sabitleri |
+
+### 1.1 BESWatch marka ve launcher yüzeyi
+
+- Manifest `android:label="@string/app_name"` → `BESWatch`; adaptive icon `mipmap-anydpi-v26/
+  ic_launcher.xml` + `ic_launcher_round.xml`, legacy yoğunluk PNG'leri ve monochrome B/Play maskesi.
+- TV `android:banner` → `drawable-nodpi/catalog_tv_banner.png` (640×360, 16:9, BESWatch wordmark).
+- Marka varlıkları `tools/generate_beswatch_assets.py` ile yalnız kullanıcı logosundan üretilir;
+  foreground saydamdır, açık dış arka plan taşımaz. Kaynak: `docs/evidence/beswatch-logo-source.png`.
+- Ana sayfa ve Kaynak Yönetimi görünür markası `BESWatch`; TV'de tek marka kuralı vardır: Home'da
+  ray kapalıyken içerik başlığı, ray açıkken tam ray wordmark'ı; Home dışında ikon rayında iki satırlı
+  `BES / Watch` sıkışık markası. Telefonda içerik başlığı korunur.
+- Eski `applicationId`, `filmhub-*` M3U protokol anahtarları ve `filmhub_tv_brand` gibi iç kaynak
+  adları geriye dönük uyumluluk için korunur; görünen marka değildir.
 
 ## 2. Katmanlar ve veri akışı
 
@@ -95,6 +111,9 @@ kalırsa satır/etiket düşer.
   Etkin kaynak listesi/revizyonu değişince ortak katalog yeniden yüklenir. Bölüm içi başlık araması
   kaldırılmıştır; TMDB tür çipleri yerel filtreler, ortak arama ayrı `SourceSearchActivity` hedefindedir.
   `HomePosterCard`, ana sayfanın kompakt afiş boyutlarını diğer grid'lerden ayrı tutar.
+  Home TMDB rafları bağımsızdır: Popüler Filmler, Trend/Keşfet ve **Popüler Diziler**. Dizi rafı
+  `TmdbTvRepository.popular(1)`, gerçek TMDb CDN posterleri, kendi loading/error/Retry durumu,
+  `TmdbSeriesDetailsActivity` kart yolu ve `TmdbSeriesListActivity` "Tümünü gör" yolunu kullanır.
 - `CatalogGenreControls`: gerçek türler için kararlı anahtarlı kısa çip satırı ve sağda modal tür paneli;
   seçili tür kırmızı, kumanda odağı beyaz çerçeveyle ayrılır. `CatalogSectionState.genreId` bölüm bazında
   seçimi saklar; panel Geri ile kapanır ve odağı açan düğmeye verir, duruşta kapatılır.
@@ -111,8 +130,11 @@ kalırsa satır/etiket düşer.
   değişince bozulmaz (aktif çipin genişliği ayrılır, en fazla altı çip).
   Tüm türler odağı açık dolgu/koyu yazı/beyaz çerçeveyle ayrıca belirtilir; yerel ve AppCompat
   arka plan tint'i bu durum seçicisini maskelemez. Normal türlerin kırmızı seçim stili değişmez.
-- `CatalogSection`: bölüm → `ContentKind` kapısı (Filmler = MOVIE, Diziler = SERIES, Keşfet = tümü).
-  Sağlayıcı SERIES üretmediği için Diziler dürüstçe boştur.
+- `CatalogSection`: ortak kabuk bölümleri. Filmler = MOVIE, Keşfet = tümü, **Diziler =
+  `TMDB_SERIES`** (TMDb popüler grid'i); `SERIES` yalnız kaynak kataloğu tür filtresi olarak kalır.
+  Diziler artık ayrı Activity başlatmaz; sol TV rayı/telefon alt navigasyonu aynı kabukta kalır.
+  TMDb kapalıyken Diziler hedefi kaynak `SERIES` yoluna düşer; kaynak dizi erişimi Keşfet tür
+  filtresinden sürer.
 - `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
   kaynak başına hash'li çip filtresi; tuş başına ağ isteği yok.
 
@@ -177,16 +199,167 @@ https://example.com/episode-2.mp4
   devam ederken adresi kaynaktan yeniden çözer. Ana sayfada son izlenen 10 kaynak kaydı mevcut Archive
   kayıtlarıyla aynı raftadır. M3U altyazı araması, devam kaydından bağımsızdır.
 
-## 7. TMDB zenginleştirme (isteğe bağlı)
+## 7. TMDB zenginleştirme ve dizi UI (isteğe bağlı)
 
 - `TmdbClient`/`TmdbRepository`/`TmdbMovie`: Bearer read-token tercih, API anahtarı alternatif;
   yapılandırma yoksa tamamen etkisiz.
+- **Stage 7B dizi katmanı:** `TmdbTvRepository` ayrı TV uçları, 64 girişli LRU/TTL önbelleği ve
+  tek-uçuş istekleri kullanır. Dizi detayı `credits` (sınırlı güncel kadro) kullanır; büyük
+  `aggregate_credits` yanıtı 1 MB sınırını aştığı için istenmez.
+- `TmdbSeriesListActivity` Popüler/Trend/Katalog listelerini, `TmdbSeriesDetailsActivity` sinematik
+  detayı, gerçek sezonları (Specials dahil), tembel sezon/bölüm yüklemesini ve favoriyi sunar.
+  Home'daki Diziler "Tümünü gör" bu listeyi açar; Ana Diziler hedefi ise ortak kabuktaki
+  `TMDB_SERIES` grid'idir.
+  Bölüm Oynat yalnız yetkili aday/resolver varsa açılır; aksi halde pasif ve odak dışıdır.
+- **Stage 7C:** `PlaybackSubject` film ile `SeriesEpisode` kimliğini ayırır; `DiscoveryRequest`
+  episode alanlarını ve `DiscoveryHit` açık `SERIES_EPISODE` + doğrulanmış sezon/bölüm taşır.
+  `WebDiscoveryCoordinator` başlık benzerliğiyle bölüm `FOUND` üretmez; film/bölüm çapraz eşleşmez.
+  Yetkili provider → resolver → mevcut `ArchivePlayerActivity` Media3 yolu korunur. Bölüm ilerlemesi
+  yalnız `PLAYBACK_CONFIRMED` sonrası `TmdbLibraryStore.saveEpisodeProgress` ile yazılır; debug test
+  harness'i izole `EpisodeProgressSink` kullanır ve kullanıcı DB'sine yazmaz.
+- **Stage 5B.2 prototype (debug-only):** `PrototypeMovieDetailsActivity` gerçek TMDb detayını,
+  read-only `FullHdFilmDiscoveryAdapter` autocomplete eşleştirmesini, fixture adayını, kontrollü
+  HLS resolver'ını ve Media3 onayını birleştirir. Canlı site Cloudflare 403 dönerse adapter bunu
+  bypass etmeden hata olarak raporlar; production adapter/provider kaydı boş kalır.
+  `PlaybackHostRegistry`, resolver'ın candidate + resolved host kümesini exact-host grant'larıyla
+  sınırlar; resolver yeni CDN host'u otomatik yetkilendiremez. Debug `PrototypePlaybackResolver`
+  yalnız `test-streams.mux.dev` için grant alır; normal `TmdbMovieDetailsActivity` hâlâ boş adapter ve
+  null provider kullanır.
+- **Stage 5B.3 prototype (debug-only):** `WebViewPrototypeActivity` gerçek film sayfasını görünür
+  standart WebView'de açar; JavaScript/DOM storage açıktır, medya kullanıcı jesti ister. URL intent
+  ekstraından gelir; top-level navigasyon yalnız HTTPS ve doğrulanmış film/player host'larıyla
+  sınırlıdır. `WebChromeClient` tam ekran video ve izin reddi sağlar; `addJavascriptInterface`,
+  dosya/Content erişimi, popup veya medya URL yakalama yoktur. `Teşhis` yalnız sayfa/iframe
+  origin'lerini ve video elemanı durumunu okur. Gerçek sayfada oynatıcı `rapidvid.org` cross-origin
+  iframe'inde çalışır; WebView kendi Chromium medya hattını kullanır ve Media3'e bağlanmaz.
+- **Stage 5B.4 prototype (debug-only):** `TmdbMovieDetailsActivity` içine iki protected hook eklendi:
+  `directWebPlaybackUrl(movieId)` ve `openDirectWebPlayback(url)`. Main kaynak varsayılanı
+  `web_prototype_movie_id=0` / boş URL olduğu için production Oynat kapalıdır. Debug resource overlay
+  yalnız TMDb **157336**'yı doğrulanmış sayfaya eşler; normal TMDb detayı bu config'i okuyup
+  package-scoped `WEB_PROTOTYPE` intent'i ile mevcut `WebViewPrototypeActivity`'yi açar. Diğer TMDb
+  kimlikleri normal keşif/provider yolunda kalır ve Oynat kapalıdır. WebView `onPause`/`onDestroy`
+  ile medyayı durdurur; Back WebView'ü kapatıp aynı TMDb detayına döner. Gerçek film Media3'e
+  bağlanmaz; production Play hâlâ kapalıdır.
+- **Stage 5B.4.1 player-only (debug-only):** `WebViewPrototypeActivity` varsayılan modda film
+  sayfasını **görünmez** yükler, yalnız parent DOM'daki sağlayıcı iframe `src`/`data-src` değerini
+  okur ve sağlayıcı embed'ini doğrudan tam ekran WebView'de açar. URL çubuğu, debug butonları,
+  durum satırı ve site header/menü/arama kutusu yoktur; teşhis yalnız `webview.debugTools=true`
+  ekstraıyla açılır. Sistem çubukları gizlenir; `onShowCustomView`/`onHideCustomView` uygulanır
+  ancak sağlayıcı bu emülatörde ayrı native custom-view olayı üretmedi. Back
+  `dispatchKeyEvent` ile yakalanıp Activity'yi kapatır; ses odağı bırakılır. Embed URL dinamik
+  parent iframe'den gelir, cross-origin iframe dokümanı okunmaz ve medya URL'si çıkarılmaz.
+- **Stage 5B.4.2 Media3 HLS probe (debug-only):** `HlsMedia3ProbeActivity` düz `ExoPlayer` +
+  `DefaultMediaSourceFactory` + `DefaultDataSource` kullanır; production pipeline'a bağlı değildir.
+  `HlsManifestProbe` master/medya playlist alanlarını ayrıştırır (STREAM-INF, MEDIA:AUDIO,
+  EXT-X-MAP, CODECS, RESOLUTION, KEY). Yerel ffmpeg ile üretilen AV1/AVC fMP4 `.jpg` fixture'ları
+  yalnız test HTTP sunucusundan servis edilir; kaynak ağacına gerçek/protected URL eklenmez.
+  TV'de AV1 track'i algılandı ancak cihazda `video/av01` decoder'ı yoktu; H.264 kontrolü ve
+  audio-only HLS Media3 ile oynadı. Bu sonuç gerçek film başarısı değildir.
+- **Stage 5B.4.3 decoder değerlendirmesi:** Aynı debug probe artık decoder adı, render edilen kare,
+  dropped frame, buffering ve audio underrun metriklerini loglar. TV'de AV1 yoksa kullanıcıya açık
+  hata verir. Pixel API35'te platform `c2.android.av1-dav1d.decoder` ile AV1 track açıldı; ancak
+  1080p yazılım decode ~6.4 fps, 50 dropped frame ve audio underrun üretti. Official
+  `Libdav1dVideoRenderer`/`media3-decoder-av1` Maven'de yayınlanmıyor; kaynak+NDK r27+Meson/Ninja/
+  nasm/CMake ile Linux/macOS derlemesi gerektiriyor. Bu nedenle extension entegre edilmedi ve
+  Media3 1.2.1→1.9.0 toplu yükseltmesi yapılmadı.
+- **Stage 5B.5 genel film→WEB eşleştirmesi (debug):** `WebPageCatalog`, aynı indeksli
+  `web_page_tmdb_ids/titles/years/urls` kaynaklarını `VerifiedWebPage` listesine dönüştürür; main
+  kaynaklar boş, debug overlay yalnız incelenmiş girdiyi taşır. Eşleşme tam TMDb id + yıl + normalize
+  başlık/orijinal başlık + HTTPS `.now` `/film/` URL'sini birlikte ister; yalnız başlık eşleşmesi kabul
+  edilmez. `TmdbMovieDetailsActivity` Oynat'ı yalnız bu eşleşmede açar ve WebView'a TMDb id + URL
+  gönderir. `WebViewPrototypeActivity` `exported=false` olup gelen id'yi katalogdan yeniden çözer ve
+  URL birebir eşleşmezse reddeder; keyfi URL/popup/dış hostlar güvenilmez. Yeni Room tablosu yoktur;
+  production katalog boş kaldığından production Play kapalıdır.
+- **Stage 5B.5.1 dinamik çoklu sağlayıcı (debug):** `FilmSourceStore`, `film_source_registry`
+  SharedPreferences dokümanında film başına birden fazla `FilmSource` tutar; kimlik
+  `tmdbId:providerId`'dir ve URL/başlık kimlik değildir. `WebProviderProfile` FullHD ve FilmDozu
+  için sayfa/oynatıcı hostlarını ayrı allowlist olarak tanımlar; yeni host otomatik güvenilmez.
+  `FilmSourcesActivity` ekleme, URL'yi sayfa metadata'sıyla doğrulama, düzenleme, silme ve ayrı
+  `FILM_MATCH_VERIFIED`, `PLAYBACK_USER_CONFIRMED`, `PLAYBACK_TECHNICALLY_CONFIRMED` durumlarını
+  yönetir; eski `playbackVerified` kaydı yalnız kullanıcı onayına taşınır, teknik gözlem iddia
+  edilmez. Player ve yönetici Activity'leri `exported=false`. `TmdbMovieDetailsActivity` debug'da
+  dinamik kaynakları yükler, birden fazla kaynakta seçim ekranı açar ve yalnız film eşleşmesi +
+  kullanıcı onayı olan kaynağı başlatır. FullHD RapidVid oynatması korunur. FilmDozu Vidmoly
+  embed'i HLS/MPEG-TS (`androidhls`) kullanır; TV WebView 139'un native HLS hattı olmadığından
+  “Unable to play media” verir. Room migration/table eklenmemiştir; production kaynak UI/Play kapalıdır.
+- **Stage 5B.5.3 SITE_SOURCE keşfi ve ortak oynatma stratejileri (debug):** `SiteSourceStore`
+  (`site_source_registry`) yalnız site ana URL'sini ve profil yeteneklerini saklar; bilinmeyen host
+  `UNSUPPORTED` olur ve otomatik güvenilmez. `FilmDiscoveryService`, mevcut
+  `WebDiscoveryCoordinator` sınırlarıyla (10 kaynak/4 eşzamanlı/host kilidi/15 sn)
+  `FullHdDiscoveryAdapter` (sağlayıcı autocomplete `dizilink`) ve `FilmDozuDiscoveryAdapter`
+  (`/ara?q=` kartları) üzerinden film sayfasını bulur; slug tahmin edilmez. Bulunan sayfa
+  `FILM_MATCH_VERIFIED` olarak `origin=DISCOVERED` kaydedilir; aynı provider için manuel kayıt
+  sessizce ezilmez. `PlaybackStrategies` WEBVIEW_EMBED/WEBVIEW_HTML5/MEDIA3_HLS/MEDIA3_MP4/
+  UNSUPPORTED seçeneklerini tanımlar; doğrudan yetkili medya URL'si olmadan Media3 seçilmez.
+  `SiteSourcesActivity` debug-only'dir; film detayındaki `Kaynaklarda Ara` production'da görünür,
+  ancak gerçek WebView oynatma debug harness'ındadır ve production Play kapalıdır.
+- **Stage 5B.6 tek Kaynaklar, içerik kategorileri ve teknik tür algılama:** `UnifiedSourcesActivity`
+  `SourceRegistryStore` (M3U/Archive) ile `SiteSourceStore` (WEB) kayıtlarını tek TV/telefon
+  ekranında gösterir; kullanıcı yalnız ad, URL ve `ContentCategory` (MOVIE/TV_SERIES/VIDEO)
+  seçer. `TechnicalSourceDetector` bilinen profil, archive canonical, uzantı ve gerektiğinde
+  M3U/HTML içerik sniff'i ile iç teknik türü belirler; doğrulayamazsa UNKNOWN döner. WEB kayıtları
+  SiteSourceStore'a, M3U/HLS/Archive legacy store'a `UNANALYZED` olarak yazılır; bilinmeyen legacy
+  kategoriler boş bırakılıp inceleme olarak gösterilir. `SiteSourceEligibility` keşiften önce
+  kategori filtresi uygular; 10/4/host/15 sn sınırları korunur. Eski `SourceManagementActivity`
+  yalnız legacy test harness'ıdır ve navigasyondan erişilemez.
+- **Stage 5B.6.1 Kaynaklar tamamlama:** `UnifiedSourcesActivity` M3U/HLS için
+  `SourceResultsActivity`, Archive için `ArchiveCatalogActivity` açar; M3U/Archive satırlarında
+  `SourceAnalyzer` ile gerçek katalog sayımı yapan **Analiz Et** bulunur ve sonuç yalnız ilgili
+  `SourceRegistryStore` satırına `analyzed()` ile yazılır. Analiz edilmemiş satırlar `count=null`
+  gösterir. `TechnicalSourceDetector` HLS gövdesini `#EXT-X-*` ile M3U listesinden ayırır; bilinmeyen
+  biçim UNKNOWN kalır. `displayName`/`siteName` alanlarında literal `"null"` reddedilir ve güvenli
+  fallback kullanılır. Ekran diyalogları koyu BESWatch temasında, aksiyon/filtre satırları yatay
+  kaydırmalı ve D-pad odak çerçevelidir.
+- **Stages 5B.7/5B.8 oynatıcı ve ilerleme:** `ArchivePlayerActivity` Media3 yüzeyinde merkez
+  Play/Pause, yüzeyde sol/sağ ±10 sn seek, aşağı ile kontrol odağı ve Back ile önce track/control
+  kapatma uygular. `TmdbLibraryStore` mevcut Room v1 `watch_history` satırında film ilerlemesini
+  (`tmdb:movie:<id>`) ve bölüm ilerlemesini (`tmdb:tv:<id>:sXXeYY`) ayrı tutar;
+  `TmdbMovieProgressSink`/`EpisodeProgressSink` oynatıcı sınırıdır. WebView debug oynatıcısı,
+  provider sayfasındaki gerçek `video` elemanından yalnız konum/süre okuyup resume/restart ve
+  ±10 sn seek uygular; iframe DOM'u, token/cookie çıkarımı yoktur. `EpisodeNavigation` gerçek
+  sezon/bölüm numaralarıyla önceki/sonraki gezinmeyi deterministik hesaplar. Home continue rafı
+  Archive/M3U yanında doğrulanmış TMDb film/bölüm ilerlemesini gösterir.
+- **Stage 5B.8.1 dizi devam/geçiş:** `SeriesResumeStore` son açılan sezon/bölüm kimliğini
+  SharedPreferences'te tutar; doğrulanmış konum yalnız Room v1 `tmdb:tv:<id>:sXXeYY` satırından
+  okunur. `TmdbSeriesDetailsActivity` resume kartında Continue/Restart/Episodes sunar ve ancak
+  eşleşen bölüm adayı bulunursa oynatır. `ArchivePlayerActivity` çözümlenmiş
+  `PlaybackSubject.SeriesEpisode` oturumunda Önceki/Sonraki/Bölüm Listesi/Baştan satırı ekler;
+  seçim sonucu dizi detayına döner, aynı sezon veya sonraki gerçek sezonun ilk bölümü seçilir.
+  Son bölümde uydurma bölüm üretilmez; gerçek WEB dizi sağlayıcısı olmadığından bu akış
+  kontrollü Media3 ve UI testleriyle sınırlıdır.
+- **Stage 5B.9 üretim Web oynatıcı/Diziyou:** `ui.web.WebPlaybackActivity` yalnız
+  `FilmSourceStore` içindeki doğrulanmış, kullanıcı onaylı kaynak veya review edilmiş legacy
+  sayfa kataloğuyla açılır; `exported=false`, sayfa/URL/host sağlayıcı profiline karşı yeniden
+  doğrulanır. Sağlayıcı iframe'inin yalnız genel `src`/`data-src` değeri okunur. Film ilerlemesi
+  aynı `TmdbLibraryStore` yoluyla yazılır. Sezon/bölüm Web sayfası için bellek-içi
+  `WebPlaybackPageStore` tokenı kullanılır; dış Intent'ten keyfi URL kabul edilmez.
+  `DiziyouDiscoveryAdapter` site aramasında başlık + sezon/bölüm numarasını birlikte doğrular;
+  Diziyou aynı hosttaki `/player/<id>.html` iframe'i `playerPathPrefix` ile ayrılır. Debug
+  probe/controlled harness sınıfları yalnız debug source set'inde kalır.
+- **Stage 5B.10.1 görünür altyazı ve Home dizi devamı:** `WebPlaybackActivity`
+  sağlayıcı sayfasından doğrulanmış `storage.diziyou.one/subtitles/...vtt` adreslerini okur,
+  `WebVttParser` ile cue'lara ayırır ve native bir `TextView` katmanında gösterir. Native
+  `Altyazı` düğmesi `Türkçe → English → Kapalı` döngüsü yapar; video.js track'leri seçim
+  sırasında kapatılır, böylece çift altyazı oluşmaz. Sadece `track.mode=showing` yeterli
+  sayılmaz. `SeriesContinuePicker` Home'da her dizi için son açılan bölümü (yoksa en yüksek
+  sezon/bölüm) seçer; Home kartı hedef sezon/bölüm/konumu dizi detayına taşır ve detay hedefi
+  otomatik açar. Kart genişliği üçlü raya göre hesaplanır. Debug kontrollü VTT activity'si
+  yalnız debug source set'indedir.
+- `TmdbSearchActivity` Filmler/Diziler/Tümü kapsamlarında bağımsız film ve TV istekleri/sayfaları
+  kullanır; varsayılan Filmler davranışı korunur.
+- Ana Diziler girişi ortak kabuk `CatalogSection.TMDB_SERIES` grid'idir; TMDb kapalıyken kaynak
+  `CatalogSection.SERIES` yolu korunur. Kaynak dizi yönetimi Kaynaklar/Keşfet üzerinden erişilebilir.
+- **Listem tek sıralama:** `LibraryList.merge(archive, movieFavorites, seriesFavorites)` yalnız
+  favorileri alır; başlık (küçük harf) + kimlik ile deterministik sıralar. Home önizlemesi bu listenin
+  ilk 10 kaydıdır; gömülü panel ve `ArchiveMyListActivity` aynı fonksiyonu kullanır. `archive:*`,
+  `tmdb:movie:<id>` ve `tmdb:tv:<id>` kayıtları birleşir; bölüm ilerleme satırları favori kartına
+  dönüşmez. Dizi favorisi `seasonIndex=-1`, `episodeIndex=-1` sentinelidir.
 - Archive detay eşleşmesi **normalize başlık + bilinen yıl** ile benzersiz olmalıdır; sonuç detay
   kimliği/başlık/yıl ile yeniden doğrulanır. `PosterEnricher`, katalog/Listem kapakları ve bölüm türleri
   için de film araması kullanır; yıl yoksa tek kesin başlık eşleşmesini kabul eder, yoksa kaynak görseli kalır.
   İlk zenginleştirme grubu 8 öğedir; bölüm türleri arka planda tamamlanır. Odaklanan afiş arka planı renklendirir.
-- `PosterEnricher` örneği eşleşmeleri/sonuçsuz aramaları bellekte tutar. Kalıcı TMDB önbelleği, diziye
-  özel TMDB eşleştirmesi ve kimlik göçü yoktur. Kaynak kimliği/oynatılabilirlik her zaman otoritedir.
+- `PosterEnricher` örneği eşleşmeleri/sonuçsuz aramaları bellekte tutar. Kalıcı TMDB önbelleği ve
+  kimlik göçü yoktur. Kaynak kimliği/oynatılabilirlik her zaman otoritedir.
 - Kimlik bilgileri yalnız yok sayılan `local.properties` içinde; loglanmaz.
 
 ## 8. Depolama ve önbellek
@@ -209,26 +382,28 @@ https://example.com/episode-2.mp4
 ## 10. Gezinme ve arayüz yapısı
 
 - Yedi hedef: Ana Sayfa · Keşfet · Filmler · Diziler · Listem · Kaynaklar · Ara; altta sabitlenmiş
-  Ayarlar dişlisi. TV rayı dinamiktir: içerikte64dp ikon şeridi, içerik sınırında SOL ile176dp marka/
-  etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. Ana sayfa içerik
-  odaklıdır (İzlemeye devam et · Keşfet · Listem satırı); kaynak
-  başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır. Dokunmayla odaklanan bir satır eylemi
+  Ayarlar dişlisi. TV rayı dinamiktir: içerikte 64dp ikon şeridi, içerik sınırında SOL ile 176dp marka/
+  etiketler; YUKARI/AŞAĞI içerikten rayı açmaz. İlk odak görünür içerikte kurulur. **Diziler** aynı
+  kabukta `TMDB_SERIES` bölümüdür; Filmler/Diziler/Keşfet geçişleri rayı ve geri dönüş odağını korur.
+  Ana sayfa içerik odaklıdır (İzlemeye devam et · Popüler Filmler · Popüler Diziler · Keşfet · Listem
+  satırı); kaynak başına raflar ve kaynak kartı ana sayfadan kaldırılmıştır. Dokunmayla odaklanan bir satır eylemi
   (ör. katalog More oku) için AŞAĞI, `handleHomeDpad` içinde sahiplenilir: bir sonraki satırın ilk
   kartına iner; navigasyon rayına sarmaz. `focusFirstCard` touch modunda `requestFocusFromTouch`
   kullanır; bu davranış `firstDownAfterTouchingMoreStaysInTheCatalogueRows` ile korunur.
-- Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli.
+- Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli;
+  TMDb etkinken başlığın altında **Diziler** kısayolu aynı `TMDB_SERIES` kabuk bölümünü açar.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
   aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar taban telefon düzeni +
   `layout-w600dp` tablet/TV düzeni ve `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
   yalnız ölçüler `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile değişir.
 - **Listem gömülü panel:** `catalogNavMyList` ve ana sayfadaki "Tümünü gör" ayrı ekran açmaz;
-  `CatalogHomeActivity` ray görünürken dört sütunlu `catalogMyListGrid` panelini `loadHomeFavorites`
+  `CatalogHomeActivity` ray görünürken dört sütunlu `catalogMyListGrid` panelini `LibraryList.merge`
   ve `ArchiveMyListAdapter` ile doldurur (TMDB-önce kapak, 196 dp 2:3 poster). Back paneli kapatır,
-  Ana Sayfa'yı yeniden çizer ve `myListOpen` menü vurgusunu sıfırlar. `ArchiveMyListActivity` sınıfı
-  kod tabanında durur ancak güncel gezinme onu çağırmaz.
+  Ana Sayfa'yı yeniden çizer ve `myListOpen` menü vurgusunu sıfırlar. `ArchiveMyListActivity` aynı
+  merge'i tam ekran Listem için kullanır; güncel gezinme onu çağırmaz.
 - Ekranlar: `CatalogHomeActivity` (raflar + bölümler + gömülü Listem), `SourceSearchActivity`,
-  `ArchiveCatalogActivity`, `ArchiveDetailsActivity`, `ArchiveMyListActivity` (eski, güncel akışta
-  kullanılmıyor), `SourceManagementActivity`, `SourceResultsActivity`, `MainActivity` (URL girişi),
+  `ArchiveCatalogActivity`, `ArchiveDetailsActivity`, `ArchiveMyListActivity` (ortak merge'li tam ekran
+  Listem; gezinme çağırmıyor), `SourceManagementActivity`, `SourceResultsActivity`, `MainActivity` (URL girişi),
   `SettingsActivity` (Hakkında + kaynak kredileri), oynatıcılar.
 - Detay → Ana Sayfa dönüşü tek seferlik `CLEAR_TOP|SINGLE_TOP` niyetiyle yapılır (yığın çoğalması yok).
 - Manifest: tüm ekranlar `exported=false`; yalnız başlatıcı niyetleri dışa açıktır.

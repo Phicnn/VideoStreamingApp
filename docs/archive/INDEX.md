@@ -6,6 +6,27 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| Operational state before Stage 5B.10.1 subtitle visibility/Home series card | 2026-11-18 | `CURRENT_STATE_PRE_5B10_1-2026-11-18.md` | whole file |
+| Operational state before Stage 5B.10 remote/next/subtitle | 2026-11-18 | `CURRENT_STATE_PRE_5B10-2026-11-18.md` | whole file |
+| Obsolete Diziboxizle evidence (provider replaced by Diziyou) | 2026-11-18 | `phase5b9-dizibox-evidence/` | directory |
+| Operational state before Diziyou provider change | 2026-11-18 | `CURRENT_STATE_PRE_DIZIYOU-2026-11-18.md` | whole file |
+| Operational state before Stage 5B.9 production Web player/Dizibox | 2026-11-18 | `CURRENT_STATE_PRE_5B9-2026-11-18.md` | whole file |
+| Operational state before Stage 5B.8.1 series navigation | 2026-11-18 | `CURRENT_STATE_PRE_5B81-2026-11-18.md` | whole file |
+| Operational state before Stage 5B.7/5B.8 controls/progress | 2026-11-18 | `CURRENT_STATE_PRE_5B78-2026-11-18.md` | whole file |
+| Operational state before Stage 5B.6.1 M3U/Archive completion | 2026-11-17 | `CURRENT_STATE_PRE_5B61-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.6 unified sources/categories | 2026-11-17 | `CURRENT_STATE_PRE_5B6-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.5.3 site discovery/player engine | 2026-11-17 | `CURRENT_STATE_PRE_5B53-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.5.2 FilmDozu diagnosis | 2026-11-17 | `CURRENT_STATE_PRE_5B52-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.5.1 multi-provider sources | 2026-11-17 | `CURRENT_STATE_PRE_5B51-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.5 general WebView integration | 2026-11-17 | `CURRENT_STATE_PRE_5B5-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.4.3 AV1 decoder/performance | 2026-11-17 | `CURRENT_STATE_PRE_5B43-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.4.2 HLS/Media3 probe | 2026-11-17 | `CURRENT_STATE_PRE_5B42-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.4.1 player-only UI | 2026-11-17 | `CURRENT_STATE_PRE_5B41-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.4 Interstellar WebView Play flow | 2026-11-17 | `CURRENT_STATE_PRE_5B4-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.3 WebView prototype | 2026-11-17 | `CURRENT_STATE_PRE_5B3-2026-11-17.md` | whole file |
+| Operational state before Stage 5B.2 WEB prototype | 2026-11-17 | `CURRENT_STATE_PRE_5B2-2026-11-17.md` | whole file |
+| Operational state before Stage 7E home/list/navigation consistency | 2026-11-16 | `CURRENT_STATE_PRE_7E-2026-11-16.md` | whole file |
+| Open validation before Stage 7E home/list/navigation consistency | 2026-11-16 | `VALIDATION_BACKLOG_PRE_7E-2026-11-16.md` | whole file |
 | Subtitle panel TV device session (search/select/render/size/background/fullscreen/video change) | 2026-11-11 | `SUBTITLE_UI_DEVICE-2026-11-11.md` | `Observed (PASS)`, `Not verified` |
 | Initial Wyzie integration, Turkish-only APK and TV network evidence | 2026-11-11 | `WYZIE_INITIAL-2026-11-11.md` | whole file |
 | Operational state before Wyzie subtitle integration | 2026-11-11 | `CURRENT_STATE-before-wyzie-subtitles-2026-11-11.md` | whole file |
@@ -84,3 +105,6 @@ archive named in the row above.
 2. For architecture, read the matching section of `docs/PROJECT_STRUCTURE.md`.
 3. For open validation items, read the matching component section of `docs/VALIDATION_BACKLOG.md`.
 4. Open an archive only when the task needs the history, and then read the named heading, not the file.
+| Operational state before Stage 7B series UI | 2026-11-16 | `CURRENT_STATE_PRE_7B-2026-11-16.md` | whole file |
+| Operational state before Stage 7C episode playback | 2026-11-16 | `CURRENT_STATE_PRE_7C-2026-11-16.md` | whole file |
+| Operational state before BESWatch branding | 2026-11-16 | `CURRENT_STATE_PRE_7D-2026-11-16.md` | whole file |

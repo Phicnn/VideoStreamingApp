@@ -1,6 +1,9 @@
 .gradle/
 .kotlin/
+.gradle-*/
 **/build/
+app/stage*-project-cache/
+docs/evidence/*.log
 .idea/
 *.iml
 local.properties

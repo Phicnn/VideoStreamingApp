@@ -21,4 +21,6 @@
     <color name="source_management_badge_archive_text">#C4A7FF</color>
     <color name="source_management_badge_tilvids">#1E2B28</color>
     <color name="source_management_badge_tilvids_text">#67D5A0</color>
+    <color name="source_management_badge_web">#2B2618</color>
+    <color name="source_management_badge_web_text">#F6C46F</color>
 </resources>

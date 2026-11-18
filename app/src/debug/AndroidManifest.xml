@@ -1,0 +1,60 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".debug.ControlledSubtitleActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:label="BESWatch controlled VTT (debug)" />
+        <activity
+            android:name=".debug.ControlledPlaybackActivity"
+            android:exported="true"
+            android:label="BESWatch controlled playback (debug)" />
+        <activity
+            android:name=".debug.PrototypeMovieDetailsActivity"
+            android:exported="true"
+            android:label="BESWatch WEB prototype (debug)" />
+        <activity
+            android:name=".debug.SiteSourcesActivity"
+            android:exported="false"
+            android:label="BESWatch WEB sites (debug)" />
+        <activity
+            android:name=".debug.FilmSourcesActivity"
+            android:exported="false"
+            android:label="BESWatch film sources (debug)">
+            <intent-filter>
+                <action android:name="com.beswatch.app.action.MANAGE_FILM_SOURCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.beswatch.app.action.SELECT_FILM_SOURCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".debug.WebViewPrototypeActivity"
+            android:exported="false"
+            android:label="BESWatch WebView prototype (debug)">
+            <intent-filter>
+                <action android:name="com.beswatch.app.action.WEB_PROTOTYPE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".debug.HlsMedia3ProbeActivity"
+            android:exported="true"
+            android:label="BESWatch HLS Media3 probe (debug)" />
+        <activity
+            android:name=".debug.WebFilmDetailsActivity"
+            android:exported="true"
+            android:label="BESWatch web film detail (debug)" />
+        <activity
+            android:name=".debug.DiziyouProbeActivity"
+            android:exported="true"
+            android:label="BESWatch Diziyou live probe (debug)" />
+        <activity
+            android:name=".debug.SeriesDetailProbeActivity"
+            android:exported="true"
+            android:label="BESWatch series detail probe (debug)" />
+    </application>
+</manifest>
+
