@@ -2,6 +2,7 @@ package com.beswatch.app.ui.tmdb
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.text.TextUtils
@@ -77,11 +78,16 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
     private var summaryOverflows = false
     private var movieProgressMs = 0L
     private var pendingStartPositionMs = 0L
+    private var playbackAvailable = false
+    private var movieRuntimeMinutes: Int? = null
     private var discoveryJob: Job? = null
     private var discoveryGeneration = 0
     private var discoverySources: List<WebDiscoverySource> = emptyList()
     private val discoveryResults = LinkedHashMap<String, WebDiscoveryResult>()
     private var playbackCandidate: PlaybackCandidate? = null
+    private val isTelevision: Boolean
+        get() = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
+            Configuration.UI_MODE_TYPE_TELEVISION
     private val playbackResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val confirmed = result.data?.getStringExtra(ArchivePlayerActivity.RESULT_PLAYBACK_STATE) ==
             PlaybackState.PLAYBACK_CONFIRMED.name
@@ -98,7 +104,11 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
     private val sourceSelectionResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = result.data?.getStringExtra(FilmSourceContract.RESULT_SOURCE_ID)
         val selected = id?.let { FilmSourceStore(this).findById(it) }
-        if (selected != null) openFilmSource(selected) else movie?.let { applyDynamicSourceState(it) }
+        if (selected != null) {
+            openFilmSource(selected, allowUnconfirmed = isTelevision)
+        } else {
+            movie?.let { applyDynamicSourceState(it) }
+        }
     }
 
     private val movieId: Int get() = intent.getIntExtra(EXTRA_TMDB_ID, 0)
@@ -143,24 +153,84 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
-    /** Normal production path: only exact, user-confirmed sources are playable. */
+    /** TV may try a discovered match without a separate manual confirmation; mobile keeps the gate. */
     private fun handleDynamicPlay(startPositionMs: Long = 0L): Boolean {
         val value = movie ?: return false
         pendingStartPositionMs = startPositionMs.coerceAtLeast(0)
         val sources = FilmSourceStore(this).forMovie(value.id)
         if (sources.isEmpty()) return false
-        val playable = sources.filter { it.filmMatchVerified && it.playbackUserConfirmed }
+        val playable = sources.filter(::playableSource)
         if (playable.isEmpty()) {
             binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_pending)
             binding.tmdbDetailsPlayNote.isVisible = true
             return true
         }
         if (playable.size > 1) {
-            showProductionSourcePicker(playable)
+            if (isTelevision) {
+                showTvSourcePicker(playable, pendingStartPositionMs)
+            } else {
+                showProductionSourcePicker(playable)
+            }
         } else {
-            openFilmSource(playable.single())
+            openFilmSource(
+                playable.single(),
+                allowUnconfirmed = isTelevision,
+                startPositionMs = pendingStartPositionMs,
+            )
         }
         return true
+    }
+
+    private fun playableSource(source: FilmSource): Boolean {
+        if (!source.filmMatchVerified) return false
+        if (isTelevision) return tvSourceUsable(source)
+        return source.playbackUserConfirmed
+    }
+
+    private fun tvSourceUsable(source: FilmSource): Boolean {
+        if (!source.filmMatchVerified) return false
+        val profile = WebProviders.byId(source.providerId) ?: return false
+        if (profile.sanitizePageUrl(source.pageUrl) == null) return false
+        return profile.playbackStrategies.any {
+            it == com.beswatch.app.data.web.PlaybackStrategy.WEBVIEW_EMBED
+        }
+    }
+
+    private fun tvSourcesFor(value: TmdbMovie): List<FilmSource> =
+        FilmSourceStore(this).forMovie(value.id)
+            .filter(::playableSource)
+            .sortedWith(
+                compareByDescending<FilmSource> { it.playbackUserConfirmed }
+                    .thenByDescending { it.playbackTechnicallyConfirmed }
+                    .thenBy { it.providerName },
+            )
+
+    private fun showTvSourcePicker(sources: List<FilmSource>, startPositionMs: Long) {
+        val value = movie ?: return
+        TvSourcePickerDialog(
+            context = this,
+            movieTitle = value.title,
+            movieYear = value.year,
+            sources = sources,
+            onWatch = { source ->
+                openFilmSource(
+                    source,
+                    allowUnconfirmed = true,
+                    startPositionMs = startPositionMs,
+                )
+            },
+            onRetry = { discoverFilmSources() },
+            onDismissAction = { restoreDiscoveryFocus() },
+        ).show()
+    }
+
+    private fun restoreDiscoveryFocus() {
+        if (isFinishing || isDestroyed) return
+        binding.tmdbDetailsDiscoverSources.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                binding.tmdbDetailsDiscoverSources.requestFocusFromTouch()
+            }
+        }, 180L)
     }
 
     private fun showProductionSourcePicker(sources: List<FilmSource>) {
@@ -174,36 +244,61 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
 
     private fun applyDynamicSourceState(value: TmdbMovie): Boolean {
         val sources = FilmSourceStore(this).forMovie(value.id)
-        if (sources.isEmpty()) return false
-        val playable = sources.count { it.filmMatchVerified && it.playbackUserConfirmed }
-        binding.tmdbDetailsPlay.isEnabled = playable > 0
-        binding.tmdbDetailsPlay.alpha = if (playable > 0) 1f else 0.45f
+        if (sources.isEmpty()) {
+            if (verifiedWebPage(value) == null) {
+                playbackAvailable = false
+                applyActionState()
+                binding.tmdbDetailsPlayNote.setText(R.string.tmdb_play_unavailable_note)
+                binding.tmdbDetailsPlayNote.isVisible = true
+            }
+            return false
+        }
+        val playable = sources.count(::playableSource)
+        playbackAvailable = playable > 0
+        applyActionState()
         binding.tmdbDetailsPlayNote.setText(
             if (playable == 0) {
                 R.string.tmdb_sources_pending
             } else if (playable > 1) {
                 R.string.tmdb_sources_multiple
             } else {
-                R.string.tmdb_web_play_ready
+                R.string.tmdb_movie_play_ready
             },
         )
         binding.tmdbDetailsPlayNote.isVisible = true
         return true
     }
 
-    private fun openFilmSource(source: FilmSource) {
-        if (!source.filmMatchVerified || !source.playbackUserConfirmed) return
-        val profile = WebProviders.byId(source.providerId) ?: return
-        val url = profile.sanitizePageUrl(source.pageUrl) ?: return
+    private fun openFilmSource(
+        source: FilmSource,
+        allowUnconfirmed: Boolean = false,
+        startPositionMs: Long = pendingStartPositionMs,
+    ) {
+        // Re-read the stored row so a deleted or edited source can never be launched from a stale card.
+        val stored = FilmSourceStore(this).findById(source.id) ?: return
+        if (stored.tmdbId != source.tmdbId ||
+            stored.providerId != source.providerId ||
+            stored.pageUrl != source.pageUrl ||
+            !stored.filmMatchVerified
+        ) {
+            return
+        }
+        if (!stored.playbackUserConfirmed && !(allowUnconfirmed && isTelevision)) return
+        if (!tvSourceUsable(stored)) return
+        val profile = WebProviders.byId(stored.providerId) ?: return
+        val url = profile.sanitizePageUrl(stored.pageUrl) ?: return
         val intent = Intent(this, WebPlaybackActivity::class.java)
-            .putExtra(WebPlaybackActivity.EXTRA_SOURCE_ID, source.id)
-            .putExtra(WebPlaybackActivity.EXTRA_PROVIDER_ID, source.providerId)
-            .putExtra(WebPlaybackActivity.EXTRA_TMDB_ID, source.tmdbId)
+            .putExtra(WebPlaybackActivity.EXTRA_SOURCE_ID, stored.id)
+            .putExtra(WebPlaybackActivity.EXTRA_PROVIDER_ID, stored.providerId)
+            .putExtra(WebPlaybackActivity.EXTRA_TMDB_ID, stored.tmdbId)
             .putExtra(WebPlaybackActivity.EXTRA_URL, url)
             .putExtra(WebPlaybackActivity.EXTRA_PLAYER_ONLY, true)
-            .putExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, pendingStartPositionMs.coerceAtLeast(0))
+            .putExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, startPositionMs.coerceAtLeast(0))
             .putExtra(WebPlaybackActivity.EXTRA_TITLE, movie?.title.orEmpty())
             .putExtra(WebPlaybackActivity.EXTRA_POSTER, movie?.posterUrl.orEmpty())
+        if (allowUnconfirmed) {
+            intent.putExtra(WebPlaybackActivity.EXTRA_ALLOW_UNCONFIRMED, true)
+        }
         startActivity(intent)
     }
 
@@ -235,22 +330,58 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         val value = movie ?: return
         val sites = SiteSourceStore(this).enabled()
         if (sites.isEmpty()) {
-            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_no_sites)
-            binding.tmdbDetailsPlayNote.isVisible = true
+            if (isTelevision) {
+                showTvNoSourceDialog(getString(R.string.ui071_source_no_sites))
+            } else {
+                binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_no_sites)
+                binding.tmdbDetailsPlayNote.isVisible = true
+            }
             return
         }
         binding.tmdbDetailsDiscoverSources.isEnabled = false
         binding.tmdbDetailsPlayNote.setText(R.string.tmdb_sources_discovering)
         binding.tmdbDetailsPlayNote.isVisible = true
         lifecycleScope.launch {
-            val outcomes = withContext(Dispatchers.IO) {
-                val service = FilmDiscoveryService()
-                val found = service.discover(sites, value)
-                service.persistFounds(found, value, FilmSourceStore(this@TmdbMovieDetailsActivity))
+            val discovery = withContext(Dispatchers.IO) {
+                runCatching {
+                    val service = FilmDiscoveryService()
+                    val found = service.discover(sites, value)
+                    service.persistFounds(found, value, FilmSourceStore(this@TmdbMovieDetailsActivity))
+                }
             }
             if (isFinishing || isDestroyed) return@launch
             binding.tmdbDetailsDiscoverSources.isEnabled = true
+            if (discovery.isFailure) {
+                val message = getString(R.string.ui071_source_search_failed)
+                binding.tmdbDetailsPlayNote.text = message
+                binding.tmdbDetailsPlayNote.isVisible = true
+                if (isTelevision) {
+                    showTvNoSourceDialog(message)
+                }
+                return@launch
+            }
+            val outcomes = discovery.getOrThrow()
             applyDynamicSourceState(value)
+            if (isTelevision) {
+                val candidates = tvSourcesFor(value)
+                if (candidates.isNotEmpty()) {
+                    binding.tmdbDetailsPlayNote.text = getString(
+                        R.string.ui071_source_count,
+                        candidates.size,
+                    )
+                    binding.tmdbDetailsPlayNote.isVisible = true
+                    showTvSourcePicker(
+                        candidates,
+                        startPositionMs = if (movieProgressMs >= 5_000) movieProgressMs else 0L,
+                    )
+                } else {
+                    val message = tvNoSourceMessage(outcomes)
+                    binding.tmdbDetailsPlayNote.text = message
+                    binding.tmdbDetailsPlayNote.isVisible = true
+                    showTvNoSourceDialog(message)
+                }
+                return@launch
+            }
             val found = outcomes.count { it.status == WebDiscoveryStatus.FOUND }
             val added = outcomes.count {
                 it.status == WebDiscoveryStatus.FOUND && it.message?.contains("eklendi") == true
@@ -284,6 +415,30 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         }
     }
 
+    private fun tvNoSourceMessage(outcomes: List<com.beswatch.app.data.discovery.FilmDiscoveryOutcome>): String =
+        when {
+            outcomes.isEmpty() -> getString(R.string.ui071_source_empty_message)
+            outcomes.all { it.status == WebDiscoveryStatus.UNSUPPORTED } ->
+                getString(R.string.ui071_source_no_supported_search)
+            outcomes.any { it.status == WebDiscoveryStatus.TIMEOUT } ->
+                getString(R.string.ui071_source_timeout)
+            else -> getString(R.string.ui071_source_empty_message)
+        }
+
+    private fun showTvNoSourceDialog(message: String) {
+        val value = movie ?: return
+        TvSourcePickerDialog(
+            context = this,
+            movieTitle = value.title,
+            movieYear = value.year,
+            sources = emptyList(),
+            onWatch = {},
+            onRetry = { discoverFilmSources() },
+            onDismissAction = { restoreDiscoveryFocus() },
+            emptyMessage = message,
+        ).show()
+    }
+
     protected open suspend fun resolveDiscoveryHost(host: String): List<String> =
         withContext(Dispatchers.IO) { InetAddress.getAllByName(host).mapNotNull { it.hostAddress } }
 
@@ -314,6 +469,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         binding.tmdbDetailsManageSources.isVisible = BuildConfig.DEBUG
         binding.tmdbDetailsManageSources.setOnClickListener { manageFilmSources() }
         binding.tmdbDetailsDiscoverSources.isVisible = true
+        binding.tmdbDetailsDiscoverSources.isFocusableInTouchMode = true
         binding.tmdbDetailsDiscoverSources.setOnClickListener { discoverFilmSources() }
         binding.tmdbDetailsPlay.setOnClickListener {
             if (handleDynamicPlay()) return@setOnClickListener
@@ -386,37 +542,50 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
             view.layoutParams = params
         }
         val actions = binding.tmdbDetailsActions
+        val secondary = binding.tmdbDetailsSecondaryRow
+        val sourceActions = binding.tmdbDetailsSourceRow
+        actions.orientation = LinearLayout.VERTICAL
         if (wide) {
-            actions.orientation = LinearLayout.HORIZONTAL
-            binding.tmdbDetailsPlay.layoutParams = LinearLayout.LayoutParams(
+            secondary.orientation = LinearLayout.HORIZONTAL
+            sourceActions.orientation = LinearLayout.HORIZONTAL
+            binding.tmdbDetailsRestart.layoutParams = LinearLayout.LayoutParams(
                 0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (46 * density).toInt(),
                 1f,
             ).apply { marginEnd = (8 * density).toInt() }
             binding.tmdbDetailsFavorite.layoutParams = LinearLayout.LayoutParams(
                 0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (46 * density).toInt(),
                 1f,
             )
-            (binding.tmdbDetailsFavorite.layoutParams as LinearLayout.LayoutParams).topMargin = 0
+            binding.tmdbDetailsDiscoverSources.layoutParams = LinearLayout.LayoutParams(
+                0,
+                (42 * density).toInt(),
+                1f,
+            ).apply { marginEnd = (8 * density).toInt() }
             binding.tmdbDetailsManageSources.layoutParams = LinearLayout.LayoutParams(
                 0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (42 * density).toInt(),
                 1f,
-            ).apply { marginStart = (8 * density).toInt() }
+            )
         } else {
-            actions.orientation = LinearLayout.VERTICAL
-            binding.tmdbDetailsPlay.layoutParams = LinearLayout.LayoutParams(
+            secondary.orientation = LinearLayout.VERTICAL
+            sourceActions.orientation = LinearLayout.VERTICAL
+            binding.tmdbDetailsRestart.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (46 * density).toInt(),
             )
             binding.tmdbDetailsFavorite.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (46 * density).toInt(),
             ).apply { topMargin = (8 * density).toInt() }
+            binding.tmdbDetailsDiscoverSources.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (42 * density).toInt(),
+            )
             binding.tmdbDetailsManageSources.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                (42 * density).toInt(),
             ).apply { topMargin = (8 * density).toInt() }
         }
     }
@@ -428,8 +597,10 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         discoverySources = emptyList()
         discoveryResults.clear()
         playbackCandidate = null
-        binding.tmdbDetailsPlay.isEnabled = false
-        binding.tmdbDetailsPlay.alpha = 0.45f
+        playbackAvailable = false
+        movieRuntimeMinutes = null
+        movieProgressMs = 0L
+        applyActionState()
         binding.tmdbDetailsPlayNote.setText(R.string.tmdb_play_unavailable_note)
         binding.tmdbDetailsPlayNote.isVisible = true
         binding.tmdbDiscoveryRows.removeAllViews()
@@ -459,10 +630,12 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
                 movie = loaded
                 favorite = isFavorite
                 movieProgressMs = 0L
+                movieRuntimeMinutes = loaded.runtimeMinutes
                 binding.tmdbDetailsProgress.isVisible = false
                 binding.tmdbDetailsStatus.isVisible = false
                 binding.tmdbDetailsContent.isVisible = true
                 render(loaded)
+                applyActionState()
                 renderFavorite()
                 loadArtwork(loaded, current)
                 startDiscovery(loaded)
@@ -555,9 +728,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         }
         binding.tmdbDetailsFavorite.isVisible = true
         binding.tmdbDetailsFavorite.isEnabled = true
-        binding.tmdbDetailsPlay.isEnabled = false
-        binding.tmdbDetailsPlay.alpha = 0.45f
-        binding.tmdbDetailsPlayNote.isVisible = true
+        applyActionState()
     }
 
     private fun formatRuntime(minutes: Int): String {
@@ -593,29 +764,47 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
 
     private fun renderMovieProgress() {
         val hasProgress = movieProgressMs >= 5_000
-        binding.tmdbDetailsContinue.isVisible = hasProgress
-        binding.tmdbDetailsRestart.isVisible = hasProgress
+        binding.tmdbDetailsProgressBlock.isVisible = hasProgress
         if (hasProgress) {
-            val actions = binding.tmdbDetailsActions
-            actions.orientation = LinearLayout.VERTICAL
-            listOf(
-                binding.tmdbDetailsPlay,
-                binding.tmdbDetailsContinue,
-                binding.tmdbDetailsRestart,
-                binding.tmdbDetailsFavorite,
-                binding.tmdbDetailsManageSources,
-            ).forEach { button ->
-                button.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
-            }
-            binding.tmdbDetailsPlayNote.text = getString(
-                R.string.tmdb_progress_available,
+            binding.tmdbDetailsProgressLabel.text = getString(
+                R.string.tmdb_movie_progress_label,
                 formatPosition(movieProgressMs),
             )
-            binding.tmdbDetailsPlayNote.isVisible = true
+            val durationMs = movieRuntimeMinutes
+                ?.takeIf { it > 0 }
+                ?.toLong()
+                ?.times(60_000L)
+            if (durationMs != null && durationMs > 0) {
+                binding.tmdbDetailsProgressBar.isVisible = true
+                binding.tmdbDetailsProgressBar.max = 1_000
+                binding.tmdbDetailsProgressBar.progress =
+                    ((movieProgressMs.toDouble() / durationMs) * 1_000)
+                        .toInt()
+                        .coerceIn(0, 1_000)
+            } else {
+                binding.tmdbDetailsProgressBar.isVisible = false
+            }
         }
+        applyActionState()
+    }
+
+    /**
+     * Keeps the three action slots consistent for every movie state:
+     * primary (Play or Continue), secondary (Restart/Favorite), then source actions.
+     */
+    private fun applyActionState() {
+        val hasProgress = movieProgressMs >= 5_000
+        val hasSource = playbackAvailable
+        binding.tmdbDetailsProgressBlock.isVisible = hasProgress
+        binding.tmdbDetailsPlay.isVisible = !hasProgress
+        binding.tmdbDetailsContinue.isVisible = hasProgress
+        binding.tmdbDetailsRestart.isVisible = hasProgress
+        binding.tmdbDetailsPlay.isEnabled = !hasProgress && hasSource
+        binding.tmdbDetailsContinue.isEnabled = hasProgress && hasSource
+        binding.tmdbDetailsRestart.isEnabled = hasProgress && hasSource
+        binding.tmdbDetailsPlay.alpha = if (hasSource) 1f else 0.45f
+        binding.tmdbDetailsContinue.alpha = if (hasSource) 1f else 0.45f
+        binding.tmdbDetailsRestart.alpha = if (hasSource) 1f else 0.45f
     }
 
     private fun formatPosition(positionMs: Long): String {
@@ -690,8 +879,8 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         val current = ++discoveryGeneration
         discoveryResults.clear()
         playbackCandidate = null
-        binding.tmdbDetailsPlay.isEnabled = false
-        binding.tmdbDetailsPlay.alpha = 0.45f
+        playbackAvailable = false
+        applyActionState()
         binding.tmdbDetailsPlayNote.setText(R.string.tmdb_play_unavailable_note)
         binding.tmdbDetailsPlayNote.isVisible = true
         binding.tmdbDiscoveryRows.removeAllViews()
@@ -703,9 +892,9 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         if (applyDynamicSourceState(movie)) return
         if (directPage != null) {
             binding.tmdbDiscoveryStatus.isVisible = false
-            binding.tmdbDetailsPlay.isEnabled = true
-            binding.tmdbDetailsPlay.alpha = 1f
-            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_web_play_ready)
+            playbackAvailable = true
+            applyActionState()
+            binding.tmdbDetailsPlayNote.setText(R.string.tmdb_movie_play_ready)
             binding.tmdbDetailsPlayNote.isVisible = true
             return
         }
@@ -758,8 +947,8 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         ) return
         if (PlaybackResolverRegistry.find(candidate.resolverId) == null) return
         playbackCandidate = candidate
-        binding.tmdbDetailsPlay.isEnabled = true
-        binding.tmdbDetailsPlay.alpha = 1f
+        playbackAvailable = true
+        applyActionState()
         binding.tmdbDetailsPlayNote.setText(R.string.tmdb_playback_ready)
         binding.tmdbDetailsPlayNote.isVisible = true
     }
@@ -868,7 +1057,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         const val EXTRA_WEB_PROTOTYPE_TITLE = "webview.title"
         const val EXTRA_WEB_PROTOTYPE_POSTER = "webview.poster"
         private const val KEY_SUMMARY_EXPANDED = "tmdb.details.summaryExpanded"
-        private const val SUMMARY_LINES = 4
+        private const val SUMMARY_LINES = 2
         private const val SUMMARY_FALLBACK_CHARS = 120
 
         fun intent(context: Context, movieId: Int): Intent =

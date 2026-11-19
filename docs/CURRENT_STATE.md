@@ -4,97 +4,93 @@ Updated: 2026-11-19. Read this record first; history is in `docs/archive/`.
 
 ## Checkpoint
 
-- **BESWatch UI 01–06 checkpoint** on `app/filmhub-new-architecture`, based on playback baseline `bbc55a7`. Use local Git HEAD for the UI commit. Stage 8 not started.
-- Playback baseline `bbc55a7`: **838/838 PASS**; Debug/Release/lint/AndroidTest compiled. Release remains unsigned. Tester/PO suspended; preserve the local `opencode.json` deletion. No further code, commit or push without user direction.
+- **UI 01–06 checkpoint:** completed at commit `6e860f9` on `app/filmhub-new-architecture`.
+- **UI 07 + UI 07.1 checkpoint:** completed in the local commit immediately following `6e860f9`.
+  Use local `git log -1 --oneline` for the exact hash. No push; Stage 8 not started.
+- Tester and PO remain suspended until the user re-enables them. Do not push or start another UI
+  stage without explicit direction.
+- `opencode.json` was unused and is removed from the project. Dependency check covered Gradle,
+  scripts, CI, application startup and active documentation; no active reference remains.
+  Historical mentions in `docs/archive/` are preserved as history. Do not restore the file.
 
-## UI 01 — Home and left navigation
+## UI 07 — Film detail
 
-- The wordmark stays at the top of the left rail on TV and wide layouts. Home with progress starts at İzlemeye devam et. The phone layout retains its header and bottom navigation.
-- The shared rail shows eight icon-only items at 64 dp and labels at 176 dp while focused. On the
-  five catalogue destinations, selecting a rail item retains focus and Right enters the content.
-- Final debug APK `AF971B1D…7E5104F` installed on the 1280×720, 213 dpi API 30 TV emulator. Home,
-  Keşfet, Filmler, Diziler and Listem passed D-pad rail transitions and selection checks. The Home
-  screenshot and view hierarchies are under `.gradle/beswatch-ui01-*`.
-- `:app:assembleDebug` and focused `:app:testDebugUnitTest` passed in the final run (87/87 across seven catalogue suites). Gradle log `.gradle/beswatch-ui01-final.log`.
+- Film detail was simplified while retaining poster, backdrop, title, original title, year, runtime,
+  TMDb rating/votes, genres, overview/“Daha fazla”, director and cast.
+- One primary action is shown: **Oynat**, or **Kaldığın Yerden Devam Et** when saved progress is at
+  least 5 seconds. **Baştan Başlat** and **Listeme Ekle** are secondary.
+- **Kaynaklarda Ara** and **Kaynakları Yönet** remain separate, D-pad-focusable buttons. The
+  redundant “Film Kaynakları” heading was removed; source discovery rows remain functional.
+- Existing playback, favourites, progress and resume infrastructure is unchanged.
+- The 720p TV, phone and focus evidence is under `docs/evidence/ui07-*.png`.
 
-## UI 02 — Home shelves and My List posters
+## UI 07.1 — Android TV source find and watch
 
-- Home section order is Continue, Keşfet, Filmler, Diziler, Listem. The four Tümünü Gör buttons
-  open the destinations already used by the sidebar. The standalone TMDb list components are retained.
-- Home and full My List use the same favorite poster path. Canonical TMDb movie/series IDs allow
-  metadata recovery. Archive favorites use their own artwork. Missing images use a neutral fallback.
-- Debug build and 94/94 focused tests passed across eight suites. Final APK `C41DB707…FCD8E01A`
-  installed on the 720p TV emulator. Build log and before/after screenshots: `.gradle/beswatch-ui02/`.
-- TV checks passed for Home order, all four Tümünü Gör routes, selection/Back and the Kurtuluş Projesi
-  poster on both lists. Continue cards verified on TV; playback recheck and physical remote remain open.
-- **UI 03 — TMDb browse filters:** Keşfet combines server-filtered movie and TV pages with separate cursors. Filmler/Diziler use their own genre lists. Debug and **112/112** targeted tests passed. The 720p TV emulator confirmed Action/Mystery, horizontal D-pad focus, typed details/Back and Mystery pagination against live TMDb. All four Home Tümünü Gör routes opened the correct destinations. Evidence: `.gradle/beswatch-ui03/`. Independent Tester/PO remain suspended.
-- **UI 03.1 — Keşfet layout:** Debug and **117/117** targeted tests passed. TV at 1280×720/213 dpi: 6 columns collapsed, 5 expanded. Same AVD at 1920×1080/240 dpi: 8/7, then restored. Pixel 8a at 1080×2400/420 dpi: 2 columns and touch swipe passed. 4K-width Robolectric case passed; 4K device test not run. Screenshots and log: `.gradle/beswatch-ui031/`.
-- **UI 03.2 — TMDb filter standard:** 40 dp chips, 14 sp medium, heading/rows/grid gaps 12/8/16 dp and 8 dp horizontal chip gap. Debug and **69/69** targeted tests passed. 720p at 213 dpi confirmed 16/11/21 px gaps, 53 px chips, shared left alignment, rail and D-pad scrolling. Screenshots and log: `.gradle/beswatch-ui032/`.
-- **UI 04 — TMDb attribution:** Settings → About holds the build version, original notice, official logo and HTTPS link. Movie/series duplicate views removed. Debug and **42/42** targeted tests passed. TV 720p verified details, D-pad and Back focus. The TV image resolved only a browser stub; Pixel 8a loaded the official site in Chrome. Screenshots and logs: `.gradle/beswatch-ui04/`.
-- **UI 05 — Ara:** compact field with conditional clear, Tümü/Filmler/Diziler, one measured-width poster grid with separate movie/TV paging. Debug and **73/73** targeted tests passed, including stale query and retry. 720p TV verified keyboard/Back, live mixed search, both details, preserved scope/query/focus, clear and no results. Pixel 8a verified touch/keyboard. 1080p/4K TV device tests not run. Evidence: `.gradle/beswatch-ui05/`.
-- **UI 06 — Kaynaklar:** compact full-width list, separate card/menu/catalogue actions, right details and multiselect editor. Debug and **88** distinct targeted tests passed. All five TV records remained; 720p verified filters/D-pad/catalogues/limited WEB reachability. Responsive follow-up: Debug and 32/32 targeted tests passed. Pixel 8a portrait/landscape verified touch filters, modal/right panel, add/edit with IME, and return to bottom nav. Wide viewport simulation passed in both orientations; dedicated tablet AVD not installed. Film-specific device smoke blocked by search connectivity. 1080p/4K device checks not run. Evidence: `.gradle/beswatch-ui06/validation.md`.
-
-## Visible subtitle
-
-- Diziyou's public player page exposes `trUrl`/`enUrl`; BESWatch validates the
-  `storage.diziyou.one/subtitles/...vtt` URLs, parses them locally and renders an overlay.
-- Loaded **455 Turkish + 467 English cues**. Native Altyazı cycles
-  **Türkçe → English → Kapalı** with D-pad.
-- Real provider cues were visible and logged, e.g.
-  `subtitle visible lang=tr cue=965916-969000 text=Hiç komik değil.` and
-  English `cue=990916-993750 text=And how come your ears`.
-- `track.mode=showing` alone is not used as evidence; screenshots show the cue text.
-- HTML5 `video.textTracks` is empty while video.js exposes remote tracks. Video.js rendering
-  is inconsistent, so BESWatch uses the provider's public VTT on a native overlay and disables
-  provider text tracks while selected to avoid duplicate lines.
-- Controlled local test: `WebVttParserTest` + `ControlledSubtitleActivity` with local VTT and a
-  local media timeline. TR/EN/off are visibly rendered. The local harness uses an audio timeline;
-  the attempted screen-record MP4 was invalid, so it is not a video-file test.
-- English VTT warning: provider files start with a UTF-8 BOM after `WEBVTT`; Chrome/video.js logs
-  a generic `Text Track parsing errors` warning for English. BESWatch's parser strips the BOM,
-  loads all 467 cues and renders them, so this is a provider/video.js warning, not an app failure.
-- Audio/quality menus remain provider-only and are **UNSUPPORTED**; no new player/decoder was added.
-
-## Home series continue
-
-- Root cause: episode progress was present and `continuingEpisodes` returned rows, but the
-  two movie cards filled a two-across rail and the series card was off-screen. The Home title also
-  duplicated `S1E1`.
-- Fix: one card per series (last-opened **SeriesResumeStore** episode wins, highest episode is a
-  deterministic fallback), a three-across continue card width, and a clean `Lost Ollie · S1E2`
-  title. Stored title/poster are used if TMDb metadata is unavailable; no synthetic data.
-- Home OK now opens the exact episode with its verified position. Real logs:
-  E02 page `21102` resumed at `1184786 ms` in the final pass (earlier `205691 ms` pass),
-  while E01 resumed at `933416 ms`; E01/E02 keys remain isolated.
-- The Home card survives force-stop/relaunch and a TMDb/Wi-Fi outage using stored title/poster
-  (offline evidence: `phase5b10.1-home-offline.png`). The movie **Yıldızlararası · 23:17** card remains.
+- TV flow: **Kaynaklarda Ara → Kaynak Seç → Bu Kaynaktan İzle → mevcut WebPlaybackActivity**.
+- New `TvSourcePickerDialog` is shown only when
+  `Configuration.UI_MODE_TYPE_TELEVISION` is active. Phone/tablet keep the existing source search
+  and technical AlertDialog; width alone never selects TV UI.
+- The dialog supports one source, multiple selectable source cards, and a no-source state with
+  **Yeniden Ara** / **Kapat**. It shows film name/year, source count, provider, short URL, `WEB`
+  type, film-match status and whether playback was tried. Technical status codes are not shown.
+- Initial focus is the primary action for one source, the first source card for multiple sources,
+  and **Yeniden Ara** when none are found. D-pad up/down/left/right, close and Back work; closing
+  restores focus to **Kaynaklarda Ara**. Underlying detail controls are blocked while the modal is
+  open.
+- A discovered page is persisted through the existing `FilmSourceStore` /
+  `FilmDiscoveryService.persistFounds()` path. Rows remain keyed by `tmdbId:providerId`; no Room
+  schema or migration was added.
+- TV may attempt a stored source when its film match is verified, the provider page URL is valid,
+  and the provider supports `WEBVIEW_EMBED`. `playbackUserConfirmed` is no longer a prerequisite
+  for the TV attempt. Mobile still requires user confirmation.
+- The existing `WebPlaybackActivity` opens the selected stored source. The TV-only
+  `EXTRA_ALLOW_UNCONFIRMED` path is ignored on non-TV UI modes. The source is re-read before launch,
+  so deleted or edited stale rows cannot be used.
+- **Oynatımı Test Et** and **Oynatımı Doğruladım** are no longer required steps in the normal TV
+  viewing flow. `FilmSourcesActivity` retains its advanced test/verify/edit/delete operations.
+- Discovery or playback does not set `playbackUserConfirmed` or `playbackTechnicallyConfirmed`.
+  Opening a provider page is not treated as proof that video playback succeeded.
+- Next visit: Play/Continue uses the stored candidate without re-discovery. Multiple stored sources
+  reopen the TV selector; confirmed sources are ordered first. A source is never selected by title
+  alone and another film’s URL is not reused.
+- Phone/tablet source search and film-detail layout are preserved. Pixel 8a verification showed the
+  existing white technical dialog, not `TvSourcePickerDialog`.
 
 ## Preserved
 
-- FullHD movie playback and 23:17 resume: prior PASS.
-- Diziyou real E01/E02 playback, Next Episode and per-episode progress.
-- Room v1, source data, favourites, `applicationId=com.yourname.app`.
-- M3U prior PASS; Archive NOT RUN; FilmDozu FAIL.
+- FullHD playback, Diziyou episode playback/next episode, subtitles, favourites, source registries
+  and movie/series progress keys.
+- Room v1 and `WatchHistoryEntity` schema; `applicationId=com.yourname.app`.
+- UI 01–06 layouts/navigation and the UI 07 film-detail layout. No new player, provider or database.
 
-## Playback baseline verification (`bbc55a7`)
+## Verification
 
-- Unit **838/838 PASS**; Lint **0 errors, 316 warnings**.
-- Debug **11,347,969 B**, Release **8,655,832 B**, AndroidTest APK **14,060 B**.
-- TV final install PASS; Pixel 8a final install NOT RUN (emulator stopped); prior Pixel baseline PASS.
-- Physical remote/TalkBack NOT RUN.
-- Evidence: `phase5b10.1-home-series.png`, `phase5b10.1-home-last-episode.png`,
-  `phase5b10.1-provider-tr.png`, `phase5b10.1-provider-en.png`,
-  `phase5b10.1-provider-off.png`, `phase5b10.1-controlled-{tr,en,off}.png`,
-  `phase5b10.1-home-offline.png`.
+- UI 07.1 focused tests: **16/16 PASS**.
+- Full unit suite: **871/871 PASS**.
+- Debug **PASS**; Release **PASS** (unsigned); AndroidTest compile **PASS**.
+- TV 720p emulator **PASS**; Pixel 8a **PASS**.
+- Lint **FAIL — 5 existing `UseAppTint` errors in UI 05/06 layouts**
+  (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`). There are 321 warnings; no
+  UI 07.1 source error. These pre-existing errors were not “fixed” for the checkpoint.
+- Evidence: `docs/evidence/ui07-*.png`, `docs/evidence/ui071-*.png`.
 
-## Remaining
+## Open tests (NOT RUN)
 
-- Controlled VTT harness uses a local audio/media timeline, not a local video file.
-- English provider VTT warning remains provider-side; visible rendering PASS.
-- Automatic next episode, real last-episode/season boundary, Archive smoke, release signing,
-  physical remote/TalkBack and QA/PO remain open.
+- Physical Android TV and remote-control test.
+- 1080p and 4K TV device verification.
+- Dedicated tablet AVD verification.
+- Real video/audio playback verification after UI 07.1 (page start is not playback proof).
+- Playback failure and “try another source” path.
+- Disabled/deleted source end-to-end scenario (stale-row guard is implemented but not manually run).
+- Diziyou and Next Episode live regression; Archive playback smoke.
+- Independent Tester and PO review.
+
+## Next
+
+- **UI 08 — Dizi Detay Ekranı**, only when the user requests it. No UI 08 work has started.
 
 ## Reading
 
-- Pre-5B.10.1 state: `docs/archive/CURRENT_STATE_PRE_5B10_1-2026-11-18.md`.
-- DeepSeek handoff: `docs/CODEX_HANDOFF.md` and `.dsh/agent-adapters.md`. See `docs/VALIDATION_BACKLOG.md` and `docs/PROJECT_STRUCTURE.md` as needed.
+- Historical state: `docs/archive/`.
+- Handoff: `docs/CODEX_HANDOFF.md` and `.dsh/agent-adapters.md`.
+- Backlog and architecture: `docs/VALIDATION_BACKLOG.md`, `docs/PROJECT_STRUCTURE.md`.

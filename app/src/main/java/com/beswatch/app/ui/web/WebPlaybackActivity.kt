@@ -174,10 +174,13 @@ open class WebPlaybackActivity : Activity() {
         val supplied = intent.getStringExtra(EXTRA_URL)
         val sourceId = intent.getStringExtra(EXTRA_SOURCE_ID)
         val source = sourceId?.let { FilmSourceStore(this).findById(it) }
+        val allowUnconfirmed = intent.getBooleanExtra(EXTRA_ALLOW_UNCONFIRMED, false) &&
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
         val expectedUrl: String?
         if (source != null) {
             if (source.tmdbId != tmdbId || !source.filmMatchVerified ||
-                !source.playbackUserConfirmed
+                (!source.playbackUserConfirmed && !allowUnconfirmed)
             ) {
                 showError(getString(R.string.web_player_unverified)); return
             }
@@ -730,6 +733,7 @@ open class WebPlaybackActivity : Activity() {
         const val EXTRA_TITLE = "webview.title"
         const val EXTRA_POSTER = "webview.poster"
         const val EXTRA_PAGE_TOKEN = "webview.pageToken"
+        const val EXTRA_ALLOW_UNCONFIRMED = "webview.allowUnconfirmed"
         const val RESULT_NAV = "web.playback.nav"
         const val NAV_NEXT = "next"
         const val TAG = "BESWatchWebPlayer"

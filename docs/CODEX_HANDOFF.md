@@ -5,10 +5,12 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 01–06 on top of playback baseline `bbc55a7`.
-Run `git log -1 --oneline` on the branch to identify the current UI checkpoint.
+Codex → DeepSeek Harness handoff after UI 07 and UI 07.1 on top of the UI 01–06 checkpoint.
+The UI 01–06 checkpoint is `6e860f9`; the UI 07 + UI 07.1 local checkpoint follows it. Run
+`git log -1 --oneline` on the branch to identify the current checkpoint.
 Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist.
-Independent Tester and PO remain suspended until the user re-enables them.
+Independent Tester and PO remain suspended until the user re-enables them. Do not push without
+explicit direction; Stage 8 has not started.
 
 ## 1. Architecture
 
@@ -47,6 +49,10 @@ Main layers:
 - Used for approved WEB provider pages (FullHD embed and Diziyou).
 - `WebPlaybackActivity` accepts only a validated page token/URL from `FilmSourceStore` or a reviewed
   provider profile. `exported=false`; arbitrary external URLs are rejected.
+- On Android TV only, a stored discovered source may be attempted without prior manual
+  confirmation when the film match, provider URL and `WEBVIEW_EMBED` support validate. The
+  `EXTRA_ALLOW_UNCONFIRMED` path is ignored outside television UI mode; mobile still requires
+  `playbackUserConfirmed`. This does not mark either confirmation flag as true.
 - The provider iframe `src`/`data-src` is read only from the parent DOM; cross-origin frames are not
   inspected for media URLs.
 - Play/Pause, ±10 s seek, Back and provider audio cleanup are supported.
@@ -62,8 +68,9 @@ Main layers:
 - Player host: `rapidvid.org`
 - Discovery: `fullhd-autocomplete`
 - Category: film.
-- Validated source is stored by `FilmSourceStore`; production Play is enabled only for confirmed
-  sources.
+- Validated source is stored by `FilmSourceStore`. Phone/tablet production Play remains enabled only
+  for user-confirmed sources. Android TV may attempt a discovered, film-matched source without the
+  manual confirmation gate (UI 07.1); confirmation flags are never synthesized.
 - FullHD real film playback and 23:17 resume are part of the reported baseline.
 
 ### Diziyou
@@ -229,26 +236,47 @@ truth; historical snapshots are in `docs/archive/`.
 - Archive playback smoke is open; M3U has prior PASS.
 - Audio-language/quality native controls are unsupported.
 - Release signing, physical remote/TalkBack and QA/PO are open.
+- UI 07.1 verification: focused **16/16 PASS**, full unit suite **871/871 PASS**, Debug/Release
+  **PASS** (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**.
+- Lint remains **FAIL**: 5 existing `UseAppTint` errors in UI 05/06 layouts
+  (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`) and 321 warnings. Do not report
+  these as fixed.
+- UI 07.1 NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
+  playback proof, playback-failure/alternate-source retry, disabled/deleted-source end-to-end,
+  Diziyou/Next Episode live regression, Archive playback smoke and independent Tester/PO.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
 ## 12. UI checkpoint and next scope
 
-- UI 01–02 shipped in this checkpoint: shared TV rail, Home shelves in Continue / Keşfet /
-  Filmler / Diziler / Listem order, shared Tümünü Gör routes, and common My List poster loading.
-- UI 03–03.2 shipped: server-side TMDb genre filters, independently paged movie/TV discovery,
-  responsive poster grid and consistent filter dimensions.
-- UI 04–05 shipped: TMDb attribution in Ayarlar → Hakkında, and shared Ara results with
-  Tümü / Filmler / Diziler and independent movie/TV cursors.
-- UI 06 shipped: unified source list, overflow actions, categories, responsive right panel or
-  modal, keyboard-safe add/edit and rotation restoring filter/editor draft. Stores are unchanged.
-- Latest focused Debug build and 32/32 tests passed. TV 720p and Pixel 8a portrait/landscape
-  passed the responsive checks. Wide viewport simulation passed in both orientations.
-  Dedicated tablet AVD, live playback regression, independent Tester and PO were not run for
-  the responsive follow-up. See `docs/CURRENT_STATE.md` and `docs/VALIDATION_BACKLOG.md`.
-  Screenshots and logs under `.gradle/beswatch-ui06/` are local artifacts.
-- Next UI candidate, when requested: remove redundant Kaynaklar labels from movie/series detail
-  while keeping Kaynak Bul and its existing source flow. Stage 8 has not started.
+- UI 01–06 shipped at checkpoint `6e860f9`: shared TV rail, Home shelves in Continue / Keşfet /
+  Filmler / Diziler / Listem order, server-side TMDb filters, attribution, shared search and the
+  unified source screen. Earlier focused evidence remains in the UI 01–06 records and local
+  `.gradle` artifacts.
+- **UI 07 shipped** in the current local checkpoint: simplified film detail, priority Continue
+  action, compact secondary/source actions, removed redundant “Film Kaynakları” heading, preserved
+  poster/backdrop/metadata, D-pad focus and phone responsive layout. Playback/favourites/progress
+  code was not rewritten.
+- **UI 07.1 shipped** in the same local checkpoint:
+  - TV-only `TvSourcePickerDialog`; selection flow
+    **Kaynaklarda Ara → Kaynak Seç → Bu Kaynaktan İzle → mevcut WebPlaybackActivity**.
+  - One/multiple/no-source states; source name, short URL, `WEB` type, film-match status and
+    “playback not tried” status; D-pad selection and focus restoration.
+  - Detection is `Configuration.UI_MODE_TYPE_TELEVISION`, not screen width. Phone/tablet retain the
+    existing technical search dialog and responsive film detail.
+  - `FilmSourceStore` stores the discovered candidate by `tmdbId:providerId`; no Room schema or
+    migration changed. Next visit can use Play/Continue without re-discovery.
+  - TV permits a validated film-matched source attempt without the manual confirmation gate;
+    `playbackUserConfirmed`/`playbackTechnicallyConfirmed` are not synthesized. Page opening is not
+    proof of successful video playback.
+  - Advanced `FilmSourcesActivity` test/verify/edit/delete operations remain available.
+- Verification for this checkpoint: UI 07.1 focused **16/16 PASS**, full unit suite **871/871 PASS**,
+  Debug/Release **PASS** (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a
+  **PASS**. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors; see §11.
+  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+- Open tests are listed in §11 and `docs/CURRENT_STATE.md`; do not convert them to PASS without a
+  real run.
+- **Next UI candidate: UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
 
 ## 13. Safe working rules
 
@@ -257,5 +285,6 @@ truth; historical snapshots are in `docs/archive/`.
 - Preserve FullHD, Diziyou, M3U, source registries, favourites and the unified source screen.
 - Do not commit build outputs, caches, `local.properties`, keystores, API keys or secrets.
 - Work on the existing branch. Commit or push only when explicitly requested.
-- Leave the local `opencode.json` deletion alone.
+- `opencode.json` was removed as unused; no active build/script/CI/startup dependency was found.
+  Do not restore it. Historical archive notes are not active configuration.
 - If a check is not actually run, report **NOT RUN**, not PASS.

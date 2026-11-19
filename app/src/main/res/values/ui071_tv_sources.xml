@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui071_source_eyebrow">KAYNAK ARAMA SONUCU</string>
+    <string name="ui071_source_title">İzlemek için kaynak seç</string>
+    <string name="ui071_source_empty_title">Kaynak bulunamadı</string>
+    <string name="ui071_source_count">%1$d kaynak bulundu</string>
+    <string name="ui071_source_subtitle">%1$s (%2$s) · %3$s</string>
+    <string name="ui071_source_subtitle_no_year">%1$s · %2$s</string>
+    <string name="ui071_source_subtitle_empty">%1$s (%2$s)</string>
+    <string name="ui071_source_subtitle_empty_no_year">%1$s</string>
+    <string name="ui071_source_found">Film sayfası bulundu. Oynatmayı doğrulamak için ayrıca işlem yapman gerekmiyor.</string>
+    <string name="ui071_source_not_tried">Film eşleşti · Oynatma henüz denenmedi</string>
+    <string name="ui071_source_used_before">Film eşleşti · Daha önce bu kaynak kullanıldı</string>
+    <string name="ui071_source_watch">Bu Kaynaktan İzle</string>
+    <string name="ui071_source_retry">Yeniden Ara</string>
+    <string name="ui071_source_close">Kapat</string>
+    <string name="ui071_source_empty_message">Bu film için kaynak bulunamadı.</string>
+    <string name="ui071_source_empty_hint">Kaynakları yeniden arayabilir veya bu pencereyi kapatabilirsin.</string>
+    <string name="ui071_source_no_sites">Kaynak yönetiminde etkin bir site bulunamadı.</string>
+    <string name="ui071_source_no_supported_search">Kayıtlı sitelerde desteklenen bir arama bulunamadı.</string>
+    <string name="ui071_source_timeout">Kaynak arama zaman aşımına uğradı.</string>
+    <string name="ui071_source_search_failed">Kaynak araması sırasında bağlantı kurulamadı.</string>
+    <string name="ui071_source_footnote">Oynatıcı doğrudan açılır; ayrı bir “Oynatımı Test Et” veya “Oynatımı Doğruladım” adımı yoktur.</string>
+    <string name="ui071_source_type_web">WEB</string>
+    <string name="ui071_source_type_other">KAYNAK</string>
+    <string name="ui071_source_close_description">Kaynak seçimini kapat</string>
+</resources>

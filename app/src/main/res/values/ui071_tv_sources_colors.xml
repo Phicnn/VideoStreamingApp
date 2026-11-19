@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ui071_dialog_surface">#FF1B1D23</color>
+    <color name="ui071_dialog_surface_alt">#FF24262D</color>
+    <color name="ui071_source_found">#FF7BD88F</color>
+    <color name="ui071_source_badge">#FF3A3020</color>
+    <color name="ui071_source_badge_text">#FFF2C94C</color>
+</resources>

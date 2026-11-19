@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tmdb_movie_back">‹ Geri</string>
+    <string name="tmdb_movie_kind">Film</string>
+    <string name="tmdb_movie_progress_label">Kaldığın yerden devam et · %1$s</string>
+    <string name="tmdb_movie_play_ready">Oynatma kaynağı hazır.</string>
+</resources>

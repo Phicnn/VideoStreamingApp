@@ -62,11 +62,11 @@ class TmdbMovieDetailsActivityTest {
         runtimeMinutes = 135,
     )
 
-    private fun screen(): Pair<org.robolectric.android.controller.ActivityController<Fixture>, Fixture> {
+    private fun screen(movieId: Int = 42): Pair<org.robolectric.android.controller.ActivityController<Fixture>, Fixture> {
         val controller = Robolectric.buildActivity(
             Fixture::class.java,
             Intent(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext, Fixture::class.java)
-                .putExtra(TmdbMovieDetailsActivity.EXTRA_TMDB_ID, 42),
+                .putExtra(TmdbMovieDetailsActivity.EXTRA_TMDB_ID, movieId),
         ).setup().visible()
         layout(controller.get())
         return controller to controller.get()
@@ -77,6 +77,7 @@ class TmdbMovieDetailsActivityTest {
         Fixture.favorite = false
         Fixture.failure = null
         Fixture.saves = 0
+        Fixture.progressMs = 0L
         Fixture.discoverySources = emptyList()
         Fixture.discoveryAdapter = null
         Fixture.candidateProvider = null
@@ -227,17 +228,135 @@ class TmdbMovieDetailsActivityTest {
         second.pause().stop().destroy()
     }
 
-    @Test fun wideLayoutKeepsLargePosterAndSideBySideActions() {
+    @Test fun wideLayoutKeepsLargePosterAndStackedActionRows() {
         val (controller, activity) = screen()
         assertEquals(
             LinearLayout.HORIZONTAL,
             activity.findViewById<LinearLayout>(R.id.tmdbDetailsPresentation).orientation
         )
         assertEquals(
-            LinearLayout.HORIZONTAL,
+            LinearLayout.VERTICAL,
             activity.findViewById<LinearLayout>(R.id.tmdbDetailsActions).orientation
         )
+        assertEquals(
+            LinearLayout.HORIZONTAL,
+            activity.findViewById<LinearLayout>(R.id.tmdbDetailsPrimaryRow).orientation
+        )
+        assertEquals(
+            LinearLayout.HORIZONTAL,
+            activity.findViewById<LinearLayout>(R.id.tmdbDetailsSecondaryRow).orientation
+        )
+        assertEquals(
+            LinearLayout.HORIZONTAL,
+            activity.findViewById<LinearLayout>(R.id.tmdbDetailsSourceRow).orientation
+        )
         assertTrue(activity.findViewById<View>(R.id.tmdbDetailsPoster).width >= 200)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun tvUnconfirmedDiscoveredSourceEnablesPlayWithoutManualConfirmation() {
+        val id = 4242
+        Fixture.movie = movie().copy(
+            id = id,
+            title = "Source Film",
+            originalTitle = "Source Film",
+            year = "2024",
+        )
+        val context = androidx.test.platform.app.InstrumentationRegistry
+            .getInstrumentation().targetContext
+        val source = com.beswatch.app.data.web.FilmSource(
+            tmdbId = id,
+            title = "Source Film",
+            year = "2024",
+            providerId = "fullhd",
+            providerName = "FullHD Filmizlesene",
+            pageUrl = "https://www.fullhdfilmizlesene.now/film/source-film/",
+            filmMatchVerified = true,
+            playbackUserConfirmed = false,
+            playbackTechnicallyConfirmed = false,
+            lastVerifiedAt = 1L,
+            origin = com.beswatch.app.data.web.FilmSourceOrigin.DISCOVERED,
+            discoveryMethod = "AUTOCOMPLETE",
+        )
+        assertTrue(
+            com.beswatch.app.data.web.FilmSourceStore(context)
+                .upsertDiscovered(source).isSuccess,
+        )
+
+        val (controller, activity) = screen(id)
+
+        assertTrue(activity.findViewById<Button>(R.id.tmdbDetailsPlay).isEnabled)
+        assertFalse(
+            com.beswatch.app.data.web.FilmSourceStore(context)
+                .findById(source.id)!!.playbackUserConfirmed,
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun phoneUnconfirmedDiscoveredSourceKeepsPlayDisabled() {
+        val id = 4243
+        Fixture.movie = movie().copy(
+            id = id,
+            title = "Phone Source Film",
+            originalTitle = "Phone Source Film",
+            year = "2024",
+        )
+        val context = androidx.test.platform.app.InstrumentationRegistry
+            .getInstrumentation().targetContext
+        val source = com.beswatch.app.data.web.FilmSource(
+            tmdbId = id,
+            title = "Phone Source Film",
+            year = "2024",
+            providerId = "fullhd",
+            providerName = "FullHD Filmizlesene",
+            pageUrl = "https://www.fullhdfilmizlesene.now/film/phone-source-film/",
+            filmMatchVerified = true,
+            playbackUserConfirmed = false,
+            playbackTechnicallyConfirmed = false,
+            lastVerifiedAt = 1L,
+            origin = com.beswatch.app.data.web.FilmSourceOrigin.DISCOVERED,
+            discoveryMethod = "AUTOCOMPLETE",
+        )
+        assertTrue(
+            com.beswatch.app.data.web.FilmSourceStore(context)
+                .upsertDiscovered(source).isSuccess,
+        )
+
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h640dp")
+        try {
+            val (controller, activity) = screen(id)
+            assertFalse(activity.findViewById<Button>(R.id.tmdbDetailsPlay).isEnabled)
+            controller.pause().stop().destroy()
+        } finally {
+            org.robolectric.RuntimeEnvironment.setQualifiers("w960dp-h540dp-television-mdpi")
+        }
+    }
+
+    @Test fun noProgressShowsOnePrimaryPlayActionAndNoFakeProgress() {
+        val (controller, activity) = screen()
+        assertTrue(activity.findViewById<View>(R.id.tmdbDetailsPlay).isShown)
+        assertFalse(activity.findViewById<View>(R.id.tmdbDetailsContinue).isShown)
+        assertFalse(activity.findViewById<View>(R.id.tmdbDetailsRestart).isShown)
+        assertFalse(activity.findViewById<View>(R.id.tmdbDetailsProgressBlock).isShown)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun progressShowsContinueAndRestartButHidesTheDuplicatePlayButton() {
+        Fixture.progressMs = 361_000L
+        val (controller, activity) = screen()
+        val play = activity.findViewById<View>(R.id.tmdbDetailsPlay)
+        val continueButton = activity.findViewById<View>(R.id.tmdbDetailsContinue)
+        val restart = activity.findViewById<View>(R.id.tmdbDetailsRestart)
+        assertFalse(play.isShown)
+        assertTrue(continueButton.isShown)
+        assertTrue(restart.isShown)
+        assertFalse(continueButton.isEnabled)
+        assertFalse(restart.isEnabled)
+        assertTrue(activity.findViewById<View>(R.id.tmdbDetailsProgressBlock).isShown)
+        assertTrue(
+            activity.findViewById<TextView>(R.id.tmdbDetailsProgressLabel)
+                .text.toString().contains("6:01")
+        )
         controller.pause().stop().destroy()
     }
 
@@ -290,7 +409,7 @@ class TmdbMovieDetailsActivityTest {
         assertEquals(Int.MAX_VALUE, activity.findViewById<TextView>(R.id.tmdbDetailsOverview).maxLines)
         assertEquals(activity.getString(R.string.archive_summary_collapse), toggle.text.toString())
         toggle.performClick(); shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(4, activity.findViewById<TextView>(R.id.tmdbDetailsOverview).maxLines)
+        assertEquals(2, activity.findViewById<TextView>(R.id.tmdbDetailsOverview).maxLines)
         controller.pause().stop().destroy()
     }
 
@@ -341,6 +460,7 @@ class TmdbMovieDetailsActivityTest {
     class Fixture : TmdbMovieDetailsActivity() {
         override suspend fun loadMovie(id: Int): TmdbMovie = failure?.let { throw it } ?: requireNotNull(movie)
         override suspend fun loadFavorite(id: Int): Boolean = favorite
+        override suspend fun loadMovieProgress(id: Int): Long = progressMs
         override suspend fun saveFavorite(id: Int, title: String, posterUrl: String?, favorite: Boolean): Result<Unit> {
             saves++
             Companion.favorite = favorite
@@ -357,6 +477,7 @@ class TmdbMovieDetailsActivityTest {
             var favorite = false
             var failure: TmdbCatalogException? = null
             var saves = 0
+            var progressMs = 0L
             var discoverySources: List<WebDiscoverySource> = emptyList()
             var discoveryAdapter: WebDiscoveryAdapter? = null
             var candidateProvider: PlaybackCandidateProvider? = null
