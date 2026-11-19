@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unified_sources_subtitle">Film, dizi ve video kaynaklarını tek yerden yönet.</string>
+    <string name="unified_sources_empty">Bu filtrede kaynak yok.</string>
+    <string name="unified_sources_edit_name">Kaynak adı</string>
+    <string name="unified_sources_edit_name_hint">Örn. Film ve Dizi Arşivim</string>
+    <string name="unified_sources_edit_url_hint">https://ornek-site.com</string>
+    <string name="unified_sources_edit_categories">İçerik kategorileri (birden fazla seçilebilir)</string>
+    <string name="unified_sources_edit_info">Kaynak türü otomatik algılanır. İçerik bulunması, oynatmanın doğrulandığı anlamına gelmez.</string>
+    <string name="unified_sources_edit_add">Kaynağı Ekle</string>
+    <string name="unified_sources_edit_close">Pencereyi kapat</string>
+    <dimen name="unified_sources_toolbar_height">42dp</dimen>
+    <dimen name="unified_sources_title_size">26sp</dimen>
+</resources>

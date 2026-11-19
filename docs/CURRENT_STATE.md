@@ -1,13 +1,38 @@
 # Current operational state
 
-Updated: 2026-11-18. Read this record first; history is in `docs/archive/`.
+Updated: 2026-11-19. Read this record first; history is in `docs/archive/`.
 
 ## Checkpoint
 
-- **Stage 5B.10.1 — visible subtitles and Home series continue — implemented and uncommitted.**
-  No commit/push; Stage 8 not started.
-- Unit **838/838 PASS** (832 baseline + 6 new); Debug/Release/lint/AndroidTest compile pass.
-  Release remains unsigned; physical remote/TalkBack and QA/PO were not run.
+- **BESWatch UI 01–06 checkpoint** on `app/filmhub-new-architecture`, based on playback baseline `bbc55a7`. Use local Git HEAD for the UI commit. Stage 8 not started.
+- Playback baseline `bbc55a7`: **838/838 PASS**; Debug/Release/lint/AndroidTest compiled. Release remains unsigned. Tester/PO suspended; preserve the local `opencode.json` deletion. No further code, commit or push without user direction.
+
+## UI 01 — Home and left navigation
+
+- The wordmark stays at the top of the left rail on TV and wide layouts. Home with progress starts at İzlemeye devam et. The phone layout retains its header and bottom navigation.
+- The shared rail shows eight icon-only items at 64 dp and labels at 176 dp while focused. On the
+  five catalogue destinations, selecting a rail item retains focus and Right enters the content.
+- Final debug APK `AF971B1D…7E5104F` installed on the 1280×720, 213 dpi API 30 TV emulator. Home,
+  Keşfet, Filmler, Diziler and Listem passed D-pad rail transitions and selection checks. The Home
+  screenshot and view hierarchies are under `.gradle/beswatch-ui01-*`.
+- `:app:assembleDebug` and focused `:app:testDebugUnitTest` passed in the final run (87/87 across seven catalogue suites). Gradle log `.gradle/beswatch-ui01-final.log`.
+
+## UI 02 — Home shelves and My List posters
+
+- Home section order is Continue, Keşfet, Filmler, Diziler, Listem. The four Tümünü Gör buttons
+  open the destinations already used by the sidebar. The standalone TMDb list components are retained.
+- Home and full My List use the same favorite poster path. Canonical TMDb movie/series IDs allow
+  metadata recovery. Archive favorites use their own artwork. Missing images use a neutral fallback.
+- Debug build and 94/94 focused tests passed across eight suites. Final APK `C41DB707…FCD8E01A`
+  installed on the 720p TV emulator. Build log and before/after screenshots: `.gradle/beswatch-ui02/`.
+- TV checks passed for Home order, all four Tümünü Gör routes, selection/Back and the Kurtuluş Projesi
+  poster on both lists. Continue cards verified on TV; playback recheck and physical remote remain open.
+- **UI 03 — TMDb browse filters:** Keşfet combines server-filtered movie and TV pages with separate cursors. Filmler/Diziler use their own genre lists. Debug and **112/112** targeted tests passed. The 720p TV emulator confirmed Action/Mystery, horizontal D-pad focus, typed details/Back and Mystery pagination against live TMDb. All four Home Tümünü Gör routes opened the correct destinations. Evidence: `.gradle/beswatch-ui03/`. Independent Tester/PO remain suspended.
+- **UI 03.1 — Keşfet layout:** Debug and **117/117** targeted tests passed. TV at 1280×720/213 dpi: 6 columns collapsed, 5 expanded. Same AVD at 1920×1080/240 dpi: 8/7, then restored. Pixel 8a at 1080×2400/420 dpi: 2 columns and touch swipe passed. 4K-width Robolectric case passed; 4K device test not run. Screenshots and log: `.gradle/beswatch-ui031/`.
+- **UI 03.2 — TMDb filter standard:** 40 dp chips, 14 sp medium, heading/rows/grid gaps 12/8/16 dp and 8 dp horizontal chip gap. Debug and **69/69** targeted tests passed. 720p at 213 dpi confirmed 16/11/21 px gaps, 53 px chips, shared left alignment, rail and D-pad scrolling. Screenshots and log: `.gradle/beswatch-ui032/`.
+- **UI 04 — TMDb attribution:** Settings → About holds the build version, original notice, official logo and HTTPS link. Movie/series duplicate views removed. Debug and **42/42** targeted tests passed. TV 720p verified details, D-pad and Back focus. The TV image resolved only a browser stub; Pixel 8a loaded the official site in Chrome. Screenshots and logs: `.gradle/beswatch-ui04/`.
+- **UI 05 — Ara:** compact field with conditional clear, Tümü/Filmler/Diziler, one measured-width poster grid with separate movie/TV paging. Debug and **73/73** targeted tests passed, including stale query and retry. 720p TV verified keyboard/Back, live mixed search, both details, preserved scope/query/focus, clear and no results. Pixel 8a verified touch/keyboard. 1080p/4K TV device tests not run. Evidence: `.gradle/beswatch-ui05/`.
+- **UI 06 — Kaynaklar:** compact full-width list, separate card/menu/catalogue actions, right details and multiselect editor. Debug and **88** distinct targeted tests passed. All five TV records remained; 720p verified filters/D-pad/catalogues/limited WEB reachability. Responsive follow-up: Debug and 32/32 targeted tests passed. Pixel 8a portrait/landscape verified touch filters, modal/right panel, add/edit with IME, and return to bottom nav. Wide viewport simulation passed in both orientations; dedicated tablet AVD not installed. Film-specific device smoke blocked by search connectivity. 1080p/4K device checks not run. Evidence: `.gradle/beswatch-ui06/validation.md`.
 
 ## Visible subtitle
 
@@ -51,7 +76,7 @@ Updated: 2026-11-18. Read this record first; history is in `docs/archive/`.
 - Room v1, source data, favourites, `applicationId=com.yourname.app`.
 - M3U prior PASS; Archive NOT RUN; FilmDozu FAIL.
 
-## Verification
+## Playback baseline verification (`bbc55a7`)
 
 - Unit **838/838 PASS**; Lint **0 errors, 316 warnings**.
 - Debug **11,347,969 B**, Release **8,655,832 B**, AndroidTest APK **14,060 B**.
@@ -72,4 +97,4 @@ Updated: 2026-11-18. Read this record first; history is in `docs/archive/`.
 ## Reading
 
 - Pre-5B.10.1 state: `docs/archive/CURRENT_STATE_PRE_5B10_1-2026-11-18.md`.
-- `docs/VALIDATION_BACKLOG.md`, `docs/PROJECT_STRUCTURE.md`, `docs/archive/INDEX.md`.
+- DeepSeek handoff: `docs/CODEX_HANDOFF.md` and `.dsh/agent-adapters.md`. See `docs/VALIDATION_BACKLOG.md` and `docs/PROJECT_STRUCTURE.md` as needed.

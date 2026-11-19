@@ -68,6 +68,22 @@ class SiteSourceStoreTest {
         )
     }
 
+    @Test fun changingSiteAddressIsAtomicEvenAtTheSavedSiteLimit() {
+        val prefs = context.getSharedPreferences("site_address_edit_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = SiteSourceStore(prefs)
+        val saved = (1..10).map { index ->
+            SiteSourceFactory.fromUrl("https://source$index.example").getOrThrow()
+        }
+        saved.forEach { store.upsert(it).getOrThrow() }
+        val replacement = SiteSourceFactory.fromUrl("https://replacement.example").getOrThrow()
+        assertTrue(store.upsert(replacement).isFailure)
+        assertTrue(store.upsert(replacement.copy(allowedHosts = emptySet()), replacingId = saved.first().sourceId).isFailure)
+        assertEquals(saved, store.read())
+        assertTrue(store.upsert(replacement, replacingId = saved.first().sourceId).isSuccess)
+        assertEquals(saved.drop(1) + replacement, SiteSourceStore(prefs).read())
+    }
+
     @Test fun strategiesRequireAProviderProfileAndDirectMediaForMedia3() {
         assertEquals(PlaybackStrategy.WEBVIEW_EMBED, PlaybackStrategies.choose(WebProviders.FULLHD))
         assertEquals(PlaybackStrategy.WEBVIEW_EMBED, PlaybackStrategies.choose(WebProviders.FILMDOZU))

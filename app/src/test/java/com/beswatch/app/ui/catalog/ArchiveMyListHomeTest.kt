@@ -1,15 +1,20 @@
 package com.beswatch.app.ui.catalog
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveEntry
+import com.beswatch.app.data.library.TmdbFavorite
+import com.beswatch.app.data.library.TmdbSeriesFavorite
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +32,59 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 class ArchiveMyListHomeTest {
+    @Test @Config(qualifiers = "w960dp-h540dp-television-mdpi")
+    fun bothMyListSurfacesLoadStoredMoviePosterAndRecoverSeriesById() {
+        val home = Robolectric.buildActivity(FavoritePosterFixture::class.java).setup().visible()
+        val activity = home.get()
+        layout(activity)
+        assertFavoriteImages(activity.findViewById(R.id.catalogFavoritesRail))
+
+        activity.findViewById<View>(R.id.catalogNavMyList).performClick()
+        layout(activity)
+        assertFavoriteImages(activity.findViewById(R.id.catalogMyListGrid))
+        assertTrue(activity.posterRequests.contains("https://image.tmdb.org/t/p/w500/movie.jpg"))
+        assertTrue(activity.posterRequests.contains("https://image.tmdb.org/t/p/w500/series.jpg"))
+        assertTrue(activity.metadataRequests.isNotEmpty())
+        assertTrue(activity.metadataRequests.all { it == (null to 52) || it == (63 to null) })
+        home.pause().stop().destroy()
+    }
+
+    private fun assertFavoriteImages(rail: RecyclerView) {
+        fun imageAt(position: Int) = requireNotNull(rail.findViewHolderForAdapterPosition(position))
+            .itemView.findViewById<ImageView>(R.id.myListImage)
+        assertTrue(imageAt(0).drawable is BitmapDrawable)
+        assertTrue(imageAt(1).drawable is BitmapDrawable)
+        assertFalse(imageAt(2).drawable is BitmapDrawable)
+        val fallbackCard = requireNotNull(rail.findViewHolderForAdapterPosition(2)).itemView
+        assertEquals("Z — A long title that remains available to accessibility", fallbackCard.contentDescription)
+    }
+
+    class FavoritePosterFixture : CatalogHomeActivity() {
+        override val tmdbHomeEnabled get() = true
+        val metadataRequests = mutableListOf<Pair<Int?, Int?>>()
+        val posterRequests = mutableListOf<String>()
+        override fun readHomeSources() = emptyList<com.beswatch.app.data.catalog.HomeSource>()
+        override fun createCatalogIndexStore(): com.beswatch.app.data.catalog.CatalogIndexStore? = null
+        override suspend fun loadContinueItems() = emptyList<ArchiveEntry>()
+        override suspend fun loadHomeFavorites() = emptyList<ArchiveEntry>()
+        override suspend fun loadHomeTmdbFavorites() = listOf(
+            TmdbFavorite(41, "A — Movie", "/movie.jpg"),
+            TmdbFavorite(63, "Z — A long title that remains available to accessibility", null),
+        )
+        override suspend fun loadHomeTmdbSeriesFavorites() = listOf(TmdbSeriesFavorite(52, "S — Series", null))
+        override suspend fun loadTmdbPopular() = com.beswatch.app.data.tmdb.TmdbCatalogPage(1, 1, 0, emptyList())
+        override suspend fun loadTmdbTrending() = loadTmdbPopular()
+        override suspend fun loadTmdbSeriesPopular() = com.beswatch.app.data.tmdb.TmdbSeriesPage(1, 1, 0, emptyList())
+        override suspend fun loadFavoritePosterMetadata(movieId: Int?, seriesId: Int?): String? {
+            metadataRequests += movieId to seriesId
+            return if (seriesId == 52) "/series.jpg" else null
+        }
+        override suspend fun loadFavoritePosterUrl(url: String): Bitmap {
+            posterRequests += url
+            return Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888)
+        }
+    }
+
     @Before fun reset() {
         LocalCatalogHomeFixture.sources = emptyList()
         LocalCatalogHomeFixture.contents = emptyList()

@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.graphics.Bitmap
 import androidx.recyclerview.widget.RecyclerView
+import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveEntry
 import com.beswatch.app.data.archive.ArchiveSource
 import com.beswatch.app.databinding.ItemArchiveMyListBinding
@@ -21,7 +22,8 @@ internal class ArchiveMyListAdapter(
     private val onOpen: (ArchiveEntry) -> Unit
 ) : RecyclerView.Adapter<ArchiveMyListAdapter.Holder>() {
     class Holder(val binding: ItemArchiveMyListBinding) : RecyclerView.ViewHolder(binding.root)
-    private val images = ArchiveCardImages<Holder>(scope, loadThumbnail, validThumbnailKey) { it.binding.myListImage }
+    private val images = ArchiveCardImages<Holder>(scope, loadThumbnail, validThumbnailKey,
+        R.drawable.my_list_poster_placeholder) { it.binding.myListImage }
     private var busy = false
 
     fun setImagesEnabled(enabled: Boolean) = images.setEnabled(enabled)

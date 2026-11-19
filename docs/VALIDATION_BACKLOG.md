@@ -13,6 +13,8 @@ Status codes: **PASS** (observed with a discriminating check), **FAIL** (observe
 - Full unit suite **838/838 PASS** (832 baseline + 6 new); Debug/Release/lint/AndroidTest compile PASS. Release APK is unsigned; QA/PO and physical-device gates were not run.
 - The C7 eight-check TV batch (2026-11-05) is accepted historical evidence, not open work;
   Tester/QA and PO remain suspended, and newer batches are listed below.
+- UI 03 TV catalogue filters: Debug, 112 targeted tests and 720p TV evidence in `.gradle/beswatch-ui03/`. Physical remote and phone device smoke remain NOT RUN. Empty state, Retry and phone touch have targeted automated coverage.
+- UI 03.1 Keşfet: physical remote and dedicated 1080p/4K TV profiles remain NOT RUN. Native 720p, 1080p size override on the same AVD and Pixel 8a passed. The phone run covers touch filtering and genre scrolling for this screen. Evidence: `.gradle/beswatch-ui031/`.
 
 ## 0B. Stage 5B.10.1 subtitle visibility + Home series continue — PASS/PARTIAL
 - **Subtitle:** provider public VTT loaded (tr=455, en=467 cues); native D-pad control; real TR cue `Hiç komik değil.` and EN cue `in that movie with the girl` visible; off clears. Controlled local VTT TR/EN/off visible in debug harness.
@@ -161,7 +163,7 @@ Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture
 - SettingsNavigation5 checks passed in the reference redesign's54-case run (see its archive).
   Still pending: player regression suites for the later DeepSeek batch, full-suite/lint coverage and
   current device comparison. Unit passes do not close device acceptance.
-## 11. Kaynaklar redesign — device partial, phone/tablet open (2026-11-10)
+## 11. Kaynaklar redesign — validation evidence
 
 Implemented and observed on the TV emulator (`emulator-5554`, 720p, adb-injected D-pad). Unit evidence:
 `:app:testDebugUnitTest` — SourceManagement 18, ArchiveSource 5, SettingsNavigation 5 = **28/28 PASS**
@@ -173,7 +175,10 @@ Implemented and observed on the TV emulator (`emulator-5554`, 720p, adb-injected
 - Add modal opens on the URL field and details panel from the menu; Back returns focus to the opener — **PASS**.
 - Phone (360 dp), wide (≥600 dp) layouts, and rotation keeping the filter/add-draft — **PASS** on device
   2026-11-11; menu/details/remove recreation remains unit-only.
-- **NOT RUN:** touch, device deletion focus, long-list scroll/edges, physical-remote timing, TalkBack.
+- UI 06 responsive follow-up (2026-11-19): Debug and 32/32 targeted tests passed. Pixel 8a touch and
+  portrait/landscape IME passed. 720p D-pad and 800×1067 dp simulated wide viewport passed.
+  Evidence: `.gradle/beswatch-ui06/validation.md`.
+- **NOT RUN:** dedicated tablet AVD (unavailable), device deletion focus, long-list scroll/edges, physical-remote timing, TalkBack.
 
 ## 12. Subtitle panel redesign (2026-11-11) — device partial
 

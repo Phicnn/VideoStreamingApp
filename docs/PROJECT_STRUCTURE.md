@@ -345,8 +345,14 @@ https://example.com/episode-2.mp4
   sezon/bölüm) seçer; Home kartı hedef sezon/bölüm/konumu dizi detayına taşır ve detay hedefi
   otomatik açar. Kart genişliği üçlü raya göre hesaplanır. Debug kontrollü VTT activity'si
   yalnız debug source set'indedir.
-- `TmdbSearchActivity` Filmler/Diziler/Tümü kapsamlarında bağımsız film ve TV istekleri/sayfaları
-  kullanır; varsayılan Filmler davranışı korunur.
+- `CatalogHomeActivity` ortak menü hedeflerini ana sayfadaki Tümünü Gör bağlantılarında da kullanır.
+  Keşfet, Filmler ve Diziler sunucu tarafı tür sorgularını ve bağımsız film/dizi sayfalarını kullanır.
+  `TmdbBrowseGenres` tür eşlemelerini sağlar. `tmdbPosterColumns` kullanılabilir genişlikten sütun sayısını hesaplar.
+- `TmdbSearchActivity` varsayılan Tümü kapsamıyla açılır. Filmler ve Diziler bağımsız istek ve
+  sayfalama kullanır, sonuçlar ortak poster grid'inde gösterilir.
+- `AboutActivity` Ayarlar üzerinden uygulama sürümünü ve TMDb atfını gösterir.
+- `UnifiedSourcesActivity` aynı kaynak depolarından tek liste oluşturur. Geniş ekran sağ detay
+  paneli, dar ekran modal kullanır. Ekleme/düzenleme formu dönüşte taslağı geri yükler.
 - Ana Diziler girişi ortak kabuk `CatalogSection.TMDB_SERIES` grid'idir; TMDb kapalıyken kaynak
   `CatalogSection.SERIES` yolu korunur. Kaynak dizi yönetimi Kaynaklar/Keşfet üzerinden erişilebilir.
 - **Listem tek sıralama:** `LibraryList.merge(archive, movieFavorites, seriesFavorites)` yalnız

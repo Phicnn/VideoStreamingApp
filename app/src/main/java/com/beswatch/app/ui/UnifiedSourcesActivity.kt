@@ -1,505 +1,773 @@
 package com.beswatch.app.ui
 
-import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveFailure
 import com.beswatch.app.data.catalog.ContentCategory
+import com.beswatch.app.data.catalog.DetectedSourceKind
 import com.beswatch.app.data.catalog.HomeProvider
+import com.beswatch.app.data.catalog.HomeSource
 import com.beswatch.app.data.catalog.HomeSources
 import com.beswatch.app.data.catalog.RegisteredSource
 import com.beswatch.app.data.catalog.SourceAnalyzer
 import com.beswatch.app.data.catalog.SourceRegistryStore
 import com.beswatch.app.data.catalog.TechnicalSourceDetector
-import com.beswatch.app.data.catalog.DetectedSourceKind
+import com.beswatch.app.data.catalog.WebSourcePolicy
+import com.beswatch.app.data.catalog.WebSourceSupport
+import com.beswatch.app.data.discovery.SiteDiscoveryAdapters
+import com.beswatch.app.data.discovery.WebDiscoveryAdapter
+import com.beswatch.app.data.discovery.WebDiscoverySource
+import com.beswatch.app.data.discovery.WebHealth
+import com.beswatch.app.data.web.FilmSourceStore
+import com.beswatch.app.data.web.SiteDiscoveryCapability
 import com.beswatch.app.data.web.SiteSource
 import com.beswatch.app.data.web.SiteSourceFactory
 import com.beswatch.app.data.web.SiteSourceStore
+import com.beswatch.app.data.web.WebProviders
+import com.beswatch.app.databinding.ActivityUnifiedSourcesBinding
+import com.beswatch.app.databinding.DialogSourceDetailsBinding
+import com.beswatch.app.databinding.DialogSourceMenuBinding
+import com.beswatch.app.databinding.DialogUnifiedSourceEditBinding
+import com.beswatch.app.databinding.ItemSourceRegistryBinding
 import com.beswatch.app.ui.archive.ArchiveCatalogActivity
-import kotlinx.coroutines.runBlocking
+import com.beswatch.app.ui.catalog.applyTmdbBrowseFilterStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URI
 
-/**
- * Single production-facing Kaynaklar screen. Legacy M3U/Archive rows and WEB SITE_SOURCE rows are
- * merged for presentation while their storage remains separate. No technical type is requested
- * from the user; it is detected from the URL/content before saving.
- */
-class UnifiedSourcesActivity : Activity() {
-    private lateinit var legacyStore: SourceRegistryStore
-    private lateinit var siteStore: SiteSourceStore
-    private lateinit var content: LinearLayout
-    private lateinit var statusView: TextView
-    private var filter = SourceFilter.ALL
+/** One presentation for the existing WEB and catalogue registries. */
+open class UnifiedSourcesActivity : AppCompatActivity() {
+    private enum class Filter(val title: Int) {
+        ALL(R.string.unified_copy_all), MOVIE(R.string.unified_copy_movies),
+        SERIES(R.string.unified_copy_series), VIDEO(R.string.unified_copy_videos),
+        ENABLED(R.string.unified_copy_enabled), DISABLED(R.string.unified_copy_disabled),
+    }
 
-    private enum class SourceFilter { ALL, MOVIE, SERIES, VIDEO, ENABLED, DISABLED }
+    private data class Row(
+        val source: HomeSource,
+        val name: String,
+        val enabled: Boolean,
+        val categories: Set<ContentCategory>,
+        val discovery: String,
+        val playback: String,
+        val legacy: RegisteredSource? = null,
+        val site: SiteSource? = null,
+    ) {
+        val key: String get() = source.key
+        val supportsContent: Boolean get() = legacy != null && source.provider != HomeProvider.WEB
+        val supportsAnalysis: Boolean get() = source.provider == HomeProvider.M3U ||
+            source.provider == HomeProvider.ARCHIVE || source.provider == HomeProvider.TILVIDS
+    }
+
+    private data class FocusTarget(val key: String, val action: Int, val index: Int)
+    private data class EditorState(
+        val panel: DialogUnifiedSourceEditBinding,
+        val categories: Set<ContentCategory>,
+        val rowKey: String?,
+        val origin: FocusTarget?,
+    )
+    private lateinit var binding: ActivityUnifiedSourcesBinding
+    private lateinit var adapter: RowsAdapter
+    private val legacyStore by lazy { SourceRegistryStore(this) }
+    private val siteStore by lazy { SiteSourceStore(this) }
+    private val filmStore by lazy { FilmSourceStore(this) }
+    private var filter = Filter.ALL
+    private var dialog: Dialog? = null
+    private var check: Job? = null
+    private var editorJob: Job? = null
+    private var editorState: EditorState? = null
+    private var focusEpoch = 0
+
+    protected open suspend fun detectSource(url: String): DetectedSourceKind =
+        withContext(Dispatchers.IO) { TechnicalSourceDetector.detect(url) }
+
+    protected open suspend fun analyzeSource(source: HomeSource): Int =
+        withContext(Dispatchers.IO) { SourceAnalyzer().analyze(source) }
+
+    protected open suspend fun checkSite(adapter: WebDiscoveryAdapter, source: WebDiscoverySource): WebHealth =
+        withContext(Dispatchers.IO) { adapter.health(source) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        legacyStore = SourceRegistryStore(this)
-        siteStore = SiteSourceStore(this)
-        setContentView(buildRoot())
-        render()
-        intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }?.let { showAddDialog(null, it) }
-    }
-
-    private fun buildRoot(): ScrollView {
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(10, 10, 10)) }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 40)
-        }
-        scroll.addView(content)
-        return scroll
-    }
-
-    private fun render() {
-        content.removeAllViews()
-        content.addView(text("Kaynaklar", 28f, Color.WHITE, true))
-        content.addView(text("Film, dizi ve video kaynaklarını buradan yönet.", 15f, Color.LTGRAY))
-        content.addView(space(10))
-        content.addView(button("+ Kaynak Ekle") { showAddDialog(null) })
-        content.addView(space(10))
-        content.addView(filterRow())
-        statusView = text("", 13f, Color.LTGRAY)
-        content.addView(statusView)
-        content.addView(space(8))
-
-        val legacy = runCatching { legacyStore.read() }.getOrDefault(emptyList())
-        val sites = runCatching { siteStore.read() }.getOrDefault(emptyList())
-        val visibleLegacy = legacy.filter { matches(it.enabled, it.categories) }
-        val visibleSites = sites.filter { matches(it.enabled, it.contentCategories) }
-        if (visibleLegacy.isEmpty() && visibleSites.isEmpty()) {
-            content.addView(text("Bu filtrede kaynak yok.", 16f, Color.LTGRAY))
-            statusView.text = "Kaynaklar: ${legacy.size} yerel + ${sites.size} WEB"
-            return
-        }
-        statusView.text = "Kaynaklar: ${legacy.size} yerel + ${sites.size} WEB · ${visibleLegacy.size + visibleSites.size} gösteriliyor"
-        sites.filter { it in visibleSites }.forEach { content.addView(siteCard(it)) }
-        legacy.filter { it in visibleLegacy }.forEach { content.addView(legacyCard(it)) }
-    }
-
-    private fun matches(enabled: Boolean, categories: Set<ContentCategory>): Boolean = when (filter) {
-        SourceFilter.ALL -> true
-        SourceFilter.MOVIE -> ContentCategory.MOVIE in categories
-        SourceFilter.SERIES -> ContentCategory.TV_SERIES in categories
-        SourceFilter.VIDEO -> ContentCategory.VIDEO in categories
-        SourceFilter.ENABLED -> enabled
-        SourceFilter.DISABLED -> !enabled
-    }
-
-    private fun filterRow(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.START
-        }
-        listOf(
-            SourceFilter.ALL to "Tümü",
-            SourceFilter.MOVIE to "Filmler",
-            SourceFilter.SERIES to "Diziler",
-            SourceFilter.VIDEO to "Videolar",
-            SourceFilter.ENABLED to "Etkin",
-            SourceFilter.DISABLED to "Devre Dışı",
-        ).forEach { (kind, label) ->
-            row.addView(Button(this).apply {
-                text = label
-                isFocusable = true
-                isSelected = filter == kind
-                background = focusableBackground(filter == kind)
-                setTextColor(Color.WHITE)
+        binding = ActivityUnifiedSourcesBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        filter = savedInstanceState?.getString(KEY_FILTER)?.let { name -> Filter.entries.firstOrNull { it.name == name } }
+            ?: Filter.ALL
+        adapter = RowsAdapter()
+        binding.unifiedList.layoutManager = LinearLayoutManager(this)
+        binding.unifiedList.adapter = adapter
+        binding.unifiedBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        binding.unifiedAdd.setOnClickListener { openEditor(null, null) }
+        Filter.entries.forEach { kind ->
+            binding.unifiedFilters.addView(chip(kind.title).apply {
                 setOnClickListener {
-                    filter = kind
-                    render()
+                    if (filter != kind) {
+                        filter = kind
+                        render()
+                        binding.unifiedList.scrollToPosition(0)
+                    }
                 }
             })
         }
-        return android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
+        binding.unifiedFilterBar.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) arrangeFilterBar(right - left)
+        }
+        render()
+        if (!binding.root.isInTouchMode) {
+            binding.unifiedFilters.getChildAt(filter.ordinal).requestFocus()
+        }
+        val draft = savedInstanceState?.getBundle(KEY_EDITOR)
+        if (draft != null) {
+            val rowKey = draft.getString("rowKey")
+            val row = adapter.rows.firstOrNull { it.key == rowKey }
+            val origin = draft.getString("originKey")?.let {
+                FocusTarget(it, draft.getInt("originAction"), draft.getInt("originIndex"))
+            }
+            if (rowKey == null || row != null) openEditor(row, origin, draft = draft)
+        } else if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }?.let { openEditor(null, null, it) }
         }
     }
 
-    private fun siteCard(site: SiteSource): LinearLayout {
-        val card = card()
-        card.addView(text(safeName(site.siteName, site.baseUrl), 20f, Color.WHITE, true))
-        card.addView(urlText(site.baseUrl))
-        card.addView(text(categoryText(site.contentCategories), 13f, Color.rgb(240, 180, 80)))
-        card.addView(text(
-            "Durum: ${if (site.enabled) "Etkin" else "Pasif"}   |   " +
-                "Keşif: ${site.discoveryCapability.name}   |   " +
-                "Oynatma: ${site.playerCapabilities.joinToString { it.name }}",
-            13f,
-            Color.LTGRAY,
-        ))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("Düzenle") { showAddDialog(site) })
-        actions.addView(button(if (site.enabled) "Pasifleştir" else "Etkinleştir") {
-            siteStore.setEnabled(site.sourceId, !site.enabled).onSuccess { render() }
-        })
-        actions.addView(button("Sil") {
-            showDark(
-                AlertDialog.Builder(this)
-                    .setMessage("${safeName(site.siteName, site.baseUrl)} sitesi silinsin mi?\n\nFilm Kaynakları'ndaki keşfedilmiş film sayfaları silinmez.")
-                    .setPositiveButton("Sil") { _, _ ->
-                        siteStore.delete(site.sourceId).onSuccess { render() }
-                    }
-                    .setNegativeButton("Vazgeç", null),
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(KEY_FILTER, filter.name)
+        editorState?.let { editor ->
+            outState.putBundle(KEY_EDITOR, Bundle().apply {
+                putString("rowKey", editor.rowKey)
+                putString("name", editor.panel.unifiedEditName.text.toString())
+                putString("url", editor.panel.unifiedEditUrl.text.toString())
+                putStringArrayList("categories", ArrayList(editor.categories.map { it.name }))
+                editor.origin?.let {
+                    putString("originKey", it.key)
+                    putInt("originAction", it.action)
+                    putInt("originIndex", it.index)
+                }
+            })
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun arrangeFilterBar(width: Int) {
+        val bar = binding.unifiedFilterBar
+        val narrow = width in 1 until dp(520)
+        val orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (bar.orientation == orientation) return
+        bar.orientation = orientation
+        binding.unifiedFiltersScroll.layoutParams =
+            (binding.unifiedFiltersScroll.layoutParams as LinearLayout.LayoutParams).apply {
+                this.width = if (narrow) ViewGroup.LayoutParams.MATCH_PARENT else 0
+                weight = if (narrow) 0f else 1f
+            }
+        binding.unifiedCount.layoutParams = (binding.unifiedCount.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = if (narrow) 0 else dp(8)
+            topMargin = if (narrow) dp(4) else 0
+            gravity = if (narrow) Gravity.END else Gravity.CENTER_VERTICAL
+        }
+    }
+
+    private fun render() {
+        val confirmed = filmStore.read().filter {
+            it.filmMatchVerified && (it.playbackTechnicallyConfirmed || it.playbackUserConfirmed)
+        }.groupingBy { it.providerId }.eachCount()
+        val sites = siteStore.read().map { site ->
+            val providerCount = confirmed[site.providerId] ?: 0
+            Row(
+                HomeSource(site.sourceId, site.baseUrl, HomeProvider.WEB),
+                name(site.siteName, addressHost(site.baseUrl)), site.enabled, site.contentCategories,
+                discovery(site.discoveryCapability != SiteDiscoveryCapability.UNSUPPORTED),
+                if (providerCount > 0) getString(R.string.unified_copy_playback_content_verified, providerCount)
+                else getString(R.string.unified_copy_playback_not_verified),
+                site = site,
             )
-        })
-        actions.addView(button("Bağlantıyı Kontrol Et") {
-            statusView.text = "Bağlantı kontrolü: ${site.baseUrl}"
-        })
-        card.addView(actionScroll(actions))
-        return card
+        }
+        val legacy = runCatching { legacyStore.read() }.getOrElse {
+            status(R.string.registry_read_error)
+            emptyList()
+        }.map { registered ->
+            val source = registered.source
+            val catalogue = when {
+                source.provider == HomeProvider.WEB -> discovery(registered.web?.canAutoSearch == true)
+                SourceCardText.kind(registered) != null -> getString(R.string.unified_copy_analysis_failed)
+                registered.count != null -> getString(R.string.unified_copy_analyzed)
+                else -> getString(R.string.unified_copy_unanalyzed)
+            }
+            Row(source, name(registered.displayName, SourceCardText.title(this, source)),
+                registered.enabled, registered.categories, catalogue,
+                getString(R.string.unified_copy_playback_not_verified), legacy = registered)
+        }
+
+        val all = sites + legacy
+        val shown = all.filter(::matches)
+        adapter.submit(shown)
+        binding.unifiedEmpty.isVisible = shown.isEmpty()
+        binding.unifiedCount.text = getString(R.string.unified_copy_count, shown.size, all.size)
+        Filter.entries.forEachIndexed { index, kind ->
+            binding.unifiedFilters.getChildAt(index).isSelected = filter == kind
+        }
     }
 
-    private fun legacyCard(row: RegisteredSource): LinearLayout {
-        val card = card()
-        val name = safeName(row.displayName, fallbackLegacyName(row.source.provider))
-        card.addView(text(name, 20f, Color.WHITE, true))
-        card.addView(urlText(row.source.url))
-        if (row.categories.isEmpty()) {
-            card.addView(text("Kategori seçilmedi — inceleme gerekli", 13f, Color.rgb(240, 180, 80)))
-        } else {
-            card.addView(text(categoryText(row.categories), 13f, Color.rgb(240, 180, 80)))
-        }
-        val state = if (row.enabled) "Etkin" else "Pasif"
-        val count = row.count?.let { " · $it içerik" } ?: " · analiz edilmedi"
-        card.addView(text("Durum: $state$count · Oynatma ayrıca doğrulanır", 13f, Color.LTGRAY))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("Düzenle") { editLegacy(row) })
-        actions.addView(button(if (row.enabled) "Pasifleştir" else "Etkinleştir") {
-            legacyStore.setEnabled(row.source.key, !row.enabled).onSuccess { render() }
-        })
-        actions.addView(button("Sil") {
-            showDark(
-                AlertDialog.Builder(this)
-                    .setMessage("${safeName(row.displayName, fallbackLegacyName(row.source.provider))} silinsin mi?")
-                    .setPositiveButton("Sil") { _, _ ->
-                        legacyStore.remove(row.source.key).onSuccess { render() }
-                    }
-                    .setNegativeButton("Vazgeç", null),
-            )
-        })
-        contentIntent(row)?.let { intent ->
-            actions.addView(button("İçeriği Gör") { startActivity(intent) })
-        }
-        if (row.source.provider in setOf(HomeProvider.ARCHIVE, HomeProvider.M3U, HomeProvider.TILVIDS)) {
-            actions.addView(button("Analiz Et") { analyzeLegacy(row) })
-        }
-        card.addView(actionScroll(actions))
-        return card
+    private fun matches(row: Row): Boolean = when (filter) {
+        Filter.ALL -> true
+        Filter.MOVIE -> ContentCategory.MOVIE in row.categories
+        Filter.SERIES -> ContentCategory.TV_SERIES in row.categories
+        Filter.VIDEO -> ContentCategory.VIDEO in row.categories
+        Filter.ENABLED -> row.enabled
+        Filter.DISABLED -> !row.enabled
     }
 
-    private fun contentIntent(row: RegisteredSource): Intent? = when (row.source.provider) {
+    private inner class RowsAdapter : RecyclerView.Adapter<RowsAdapter.Holder>() {
+        var rows = emptyList<Row>()
+            private set
+
+        fun submit(next: List<Row>) {
+            if (rows == next) return
+            rows = next
+            notifyDataSetChanged()
+        }
+
+        inner class Holder(val card: ItemSourceRegistryBinding) : RecyclerView.ViewHolder(card.root) {
+            init {
+                card.root.isFocusable = true
+                card.root.setOnFocusChangeListener { _, focused -> card.root.isSelected = focused }
+                val config = resources.configuration
+                val shortTv = (config.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION &&
+                    config.screenHeightDp <= 600
+                val vertical = dp(if (shortTv) 6 else 8)
+                card.root.minimumHeight = dp(if (shortTv) 60 else 64)
+                card.root.setPaddingRelative(card.root.paddingStart, vertical, card.root.paddingEnd, vertical)
+                if (shortTv) {
+                    card.sourceTitle.textSize = 16f
+                    card.sourceHost.textSize = 12f
+                    card.sourceStatus.textSize = 12f
+                    listOf(card.sourceTitle, card.sourceHost, card.sourceStatus).forEach { it.includeFontPadding = false }
+                }
+                card.sourceStatus.layoutParams = (card.sourceStatus.layoutParams as LinearLayout.LayoutParams).apply {
+                    topMargin = dp(2)
+                }
+                card.sourceStatus.ellipsize = TextUtils.TruncateAt.END
+                card.sourceError.isVisible = false
+            }
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            Holder(ItemSourceRegistryBinding.inflate(layoutInflater, parent, false))
+
+        override fun getItemCount(): Int = rows.size
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val row = rows[position]
+            val card = holder.card
+            val contentCount = row.legacy?.count?.let { getString(R.string.unified_copy_count_content, it) }
+            val summary = listOfNotNull(state(row), categories(row.categories), contentCount, row.discovery, row.playback).joinToString(" · ")
+            card.root.tag = row.key
+            card.root.isSelected = card.root.hasFocus()
+            card.root.contentDescription = "${row.name} · $summary"
+            card.sourceBadge.text = SourceCardText.badge(this@UnifiedSourcesActivity, row.source)
+            card.sourceBadge.setBackgroundResource(SourceCardText.badgeBackground(row.source))
+            card.sourceBadge.setTextColor(getColor(SourceCardText.badgeColor(row.source)))
+            card.sourceTitle.text = row.name
+            card.sourceHost.text = addressHost(row.source.url)
+            card.sourceStatus.text = summary
+            card.sourceOpen.isVisible = row.supportsContent
+            card.root.setOnClickListener { openDetails(row, holder.target(R.id.sourceCard)) }
+            card.sourceMore.setOnClickListener { openMenu(row, card.sourceMore, holder.target(R.id.sourceMore)) }
+            card.sourceOpen.setOnClickListener { openContent(row) }
+        }
+
+        private fun Holder.target(action: Int) =
+            FocusTarget(card.root.tag as String, action, bindingAdapterPosition.coerceAtLeast(0))
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN || dialog != null) return super.dispatchKeyEvent(event)
+        if (event.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return super.dispatchKeyEvent(event)
+        focusEpoch++
+        val list = binding.unifiedList
+        val item = list.findFocus()?.let(list::findContainingItemView)
+        if (item != null) {
+            val focus = list.findFocus()
+            val position = list.getChildAdapterPosition(item)
+            if (position !in adapter.rows.indices) return super.dispatchKeyEvent(event)
+            val actions = listOfNotNull(item, item.findViewById<View>(R.id.sourceOpen).takeIf { it.isShown },
+                item.findViewById<View>(R.id.sourceMore))
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1
+                    actions.getOrNull(actions.indexOf(focus) + step)?.requestFocus()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    val step = if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
+                    val target = adapter.rows.getOrNull(position + step)
+                    if (target != null) {
+                        restoreFocus(FocusTarget(target.key, focus?.id ?: R.id.sourceCard, position + step))
+                    } else if (step < 0) binding.unifiedFilters.getChildAt(filter.ordinal).requestFocus()
+                    return true
+                }
+            }
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && binding.unifiedFilters.hasFocus()) {
+            val position = (list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition().coerceAtLeast(0)
+            adapter.rows.getOrNull(position)?.let {
+                restoreFocus(FocusTarget(it.key, R.id.sourceCard, position))
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun restoreFocus(target: FocusTarget?) {
+        if (binding.root.isInTouchMode || dialog != null || isFinishing || isDestroyed) return
+        if (target == null) {
+            binding.unifiedAdd.requestFocus()
+            return
+        }
+        val index = adapter.rows.indexOfFirst { it.key == target.key }.takeIf { it >= 0 }
+            ?: target.index.coerceAtMost(adapter.rows.lastIndex)
+        if (index < 0) {
+            binding.unifiedFilters.getChildAt(filter.ordinal).requestFocus()
+            return
+        }
+        val list = binding.unifiedList
+        val epoch = focusEpoch
+        fun attempt() {
+            if (epoch != focusEpoch || dialog != null || isFinishing || isDestroyed) return
+            val item = list.findViewHolderForAdapterPosition(index)?.itemView ?: return
+            val action = item.findViewById<View>(target.action)?.takeIf { it.isShown } ?: item
+            action.requestFocus()
+        }
+        if (!list.hasPendingAdapterUpdates() && list.findViewHolderForAdapterPosition(index) != null) attempt()
+        else {
+            list.scrollToPosition(index)
+            list.doOnNextLayout { attempt() }
+        }
+    }
+
+    private fun openMenu(row: Row, anchor: View, origin: FocusTarget) {
+        val panel = DialogSourceMenuBinding.inflate(layoutInflater)
+        panel.sourceMenuTitle.text = getString(R.string.unified_copy_menu)
+        panel.sourceMenuToggle.setText(if (row.enabled) R.string.unified_copy_disable else R.string.unified_copy_enable)
+        panel.sourceMenuRemove.setText(R.string.unified_copy_remove)
+        panel.sourceMenuRemove.setTextColor(getColor(R.color.source_management_badge_m3u_text))
+        val adapter = webAdapter(row)
+        panel.sourceMenuReanalyze.isVisible = row.supportsAnalysis || adapter != null
+        if (adapter != null) panel.sourceMenuReanalyze.setText(R.string.unified_copy_check)
+        val edit = Button(this).apply {
+            setText(R.string.unified_copy_edit)
+            setTextColor(getColor(R.color.source_management_text_primary))
+            setBackgroundResource(R.drawable.source_menu_row_background)
+            setPaddingRelative(dp(14), 0, dp(14), 0)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            isAllCaps = false
+            minimumHeight = resources.getDimensionPixelSize(R.dimen.source_menu_row_height)
+            textSize = 15f
+        }
+        panel.root.addView(edit, panel.root.indexOfChild(panel.sourceMenuToggle), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = resources.getDimensionPixelSize(R.dimen.source_menu_gap)
+        })
+        val wrapper = ScrollView(this).apply { addView(panel.root) }
+        val menu = newDialog(wrapper)
+        panel.sourceMenuReanalyze.setOnClickListener {
+            menu.dismiss()
+            if (adapter != null) checkConnection(row, adapter) else analyze(row, origin)
+        }
+        panel.sourceMenuDetails.setOnClickListener {
+            closeForNext(menu)
+            openDetails(row, origin.copy(action = R.id.sourceCard))
+        }
+        edit.setOnClickListener {
+            closeForNext(menu)
+            openEditor(row, origin)
+        }
+        panel.sourceMenuToggle.setOnClickListener {
+            closeForNext(menu)
+            val result = row.site?.let { siteStore.setEnabled(it.sourceId, !row.enabled) }
+                ?: legacyStore.setEnabled(row.key, !row.enabled)
+            status(if (result.isSuccess) R.string.registry_saved else R.string.registry_write_error)
+            render()
+            restoreFocus(origin)
+        }
+        panel.sourceMenuRemove.setOnClickListener {
+            closeForNext(menu)
+            confirmRemove(row, origin)
+        }
+        showDialog(menu, origin, panel.sourceMenuReanalyze.takeIf { it.visibility == View.VISIBLE } ?: panel.sourceMenuDetails) {
+            val maxWidth = resources.getDimensionPixelSize(R.dimen.source_menu_width)
+            val width = minOf(maxWidth, (viewportWidth() - dp(24)).coerceAtLeast(1))
+            val heightLimit = (binding.root.height.takeIf { it > 0 }
+                ?: dp(resources.configuration.screenHeightDp)).minus(dp(24)).coerceAtLeast(1)
+            wrapper.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightLimit, View.MeasureSpec.AT_MOST))
+            val height = wrapper.measuredHeight.coerceIn(1, heightLimit)
+            val rootY = IntArray(2).also(binding.root::getLocationOnScreen)[1]
+            val anchorY = IntArray(2).also(anchor::getLocationOnScreen)[1] - rootY
+            val top = (if (anchorY + anchor.height + height <= binding.root.height) anchorY + anchor.height
+                else anchorY - height).coerceIn(dp(8), (binding.root.height - height - dp(8)).coerceAtLeast(dp(8)))
+            window?.setGravity(Gravity.TOP or Gravity.END)
+            window?.let { menuWindow ->
+                menuWindow.attributes = menuWindow.attributes.apply {
+                    x = dp(16)
+                    y = top
+                }
+            }
+            window?.setLayout(width, height)
+        }
+    }
+
+    private fun openDetails(row: Row, origin: FocusTarget) {
+        val panel = DialogSourceDetailsBinding.inflate(layoutInflater)
+        panel.sourceDetailsTitle.text = row.name
+        panel.sourceDetailsDescription.text = categories(row.categories)
+        panel.sourceDetailsState.text = state(row)
+        panel.sourceDetailsState.setBackgroundResource(if (row.enabled) R.drawable.source_badge_tilvids else R.drawable.source_badge_disabled)
+        panel.sourceDetailsState.setTextColor(getColor(if (row.enabled) R.color.source_management_enabled else R.color.source_management_text_tertiary))
+        panel.sourceDetailsTypeValue.text = SourceCardText.title(this, row.source)
+        val scheme = runCatching { URI(row.source.url).scheme }.getOrNull()
+        panel.sourceDetailsAddressValue.text =
+            scheme?.let { "$it://" }.orEmpty() + SourceCardText.detailsAddress(row.source)
+        panel.sourceDetailsCountValue.text = row.legacy?.let { SourceCardText.countValue(this, it) } ?: "—"
+        panel.sourceDetailsAnalysisValue.text = row.discovery
+        panel.sourceDetailsPlaybackValue.text = row.playback
+        val error = row.legacy?.let { SourceCardText.error(this, it) }
+        panel.sourceDetailsErrorRow.isVisible = error != null
+        panel.sourceDetailsErrorValue.text = error
+        panel.sourceDetailsNote.setText(R.string.unified_copy_playback_note)
+        panel.sourceDetailsOpen.isVisible = row.supportsContent
+        panel.sourceDetailsRefresh.isVisible = row.supportsAnalysis
+        val details = newDialog(panel.root)
+        panel.sourceDetailsClose.setOnClickListener { details.dismiss() }
+        panel.sourceDetailsOpen.setOnClickListener { details.dismiss(); openContent(row) }
+        panel.sourceDetailsRefresh.setOnClickListener { details.dismiss(); analyze(row, origin) }
+        showDialog(details, origin, panel.sourceDetailsClose) {
+            val width = viewportWidth()
+            val narrow = width < dp(520)
+            window?.setGravity(if (narrow) Gravity.FILL else Gravity.END)
+            window?.setLayout(if (narrow) -1 else minOf(width - dp(24),
+                resources.getDimensionPixelSize(R.dimen.source_details_width)), -1)
+        }
+    }
+
+    private fun contentIntent(row: Row): Intent? = when (row.source.provider) {
         HomeProvider.ARCHIVE -> ArchiveCatalogActivity.intent(this)
         HomeProvider.M3U, HomeProvider.HLS, HomeProvider.TILVIDS -> SourceResultsActivity.intent(this, row.source.url)
         HomeProvider.WEB -> null
     }
 
-    private fun analyzeLegacy(row: RegisteredSource) {
-        val name = safeName(row.displayName, fallbackLegacyName(row.source.provider))
-        statusView.text = "$name analiz ediliyor…"
-        Thread {
-            val result = runCatching { runBlocking { SourceAnalyzer().analyze(row.source) } }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                result.fold(
-                    onSuccess = { count ->
-                        legacyStore.analyzed(row.source.key, row.source.revision, count).fold(
-                            onSuccess = {
-                                statusView.text = "$name · $count içerik"
-                                render()
-                            },
-                            onFailure = { statusView.text = "Analiz kaydedilemedi: ${it.message}" },
-                        )
-                    },
-                    onFailure = { error ->
-                        val kind = (error as? ArchiveFailure)?.kind?.name ?: "NETWORK"
-                        legacyStore.analyzed(row.source.key, row.source.revision, null, kind)
-                        statusView.text = "$name analiz edilemedi · $kind"
+    private fun openContent(row: Row) {
+        contentIntent(row)?.let(::startActivity)
+    }
+
+    private fun webAdapter(row: Row): WebDiscoveryAdapter? {
+        if (row.source.provider != HomeProvider.WEB || !WebSourcePolicy.automaticHostAllowed(row.source.url)) return null
+        val host = addressHost(row.source.url)
+        val provider = row.site?.let { WebProviders.byId(it.providerId) }
+            ?: WebProviders.all.firstOrNull { profile -> profile.pageHosts.any { it.equals(host, true) } }
+        return SiteDiscoveryAdapters.all.firstOrNull { it.id == provider?.discoveryAdapterId }
+    }
+
+    private fun checkConnection(row: Row, adapter: WebDiscoveryAdapter) {
+        if (check?.isActive == true) return
+        val target = WebDiscoverySource(row.key, row.name, row.source.url, WebSourceSupport(adapterId = adapter.id))
+        if (adapter.allowedHosts(target).none { it.equals(addressHost(row.source.url), ignoreCase = true) }) return
+        status(R.string.unified_copy_check_running)
+        check = lifecycleScope.launch {
+            val result = try {
+                checkSite(adapter, target)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                WebHealth.UNREACHABLE
+            }
+            status(when (result) {
+                WebHealth.REACHABLE -> R.string.unified_copy_check_reachable
+                WebHealth.BLOCKED -> R.string.unified_copy_check_blocked
+                WebHealth.UNREACHABLE -> R.string.unified_copy_check_unreachable
+            })
+        }
+    }
+
+    private fun analyze(row: Row, origin: FocusTarget) {
+        if (!row.supportsAnalysis || check?.isActive == true) return
+        status(R.string.registry_analyzing)
+        check = lifecycleScope.launch {
+            val result = try {
+                legacyStore.analyzed(row.key, row.source.revision, analyzeSource(row.source))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                legacyStore.analyzed(row.key, row.source.revision, null, (failure as? ArchiveFailure)?.kind?.name ?: "NETWORK")
+                Result.failure(failure)
+            }
+            val previous = focusedTarget()
+            status(if (result.isSuccess) R.string.registry_saved else R.string.registry_analysis_error)
+            render()
+            if (previous != null) restoreFocus(previous)
+            else if (binding.root.findFocus() == null) restoreFocus(origin)
+        }
+    }
+
+    private fun focusedTarget(): FocusTarget? {
+        val list = binding.unifiedList
+        val focus = list.findFocus() ?: return null
+        val card = list.findContainingItemView(focus) ?: return null
+        val key = card.tag as? String ?: return null
+        return FocusTarget(key, focus.id, list.getChildAdapterPosition(card).coerceAtLeast(0))
+    }
+
+    private fun confirmRemove(row: Row, origin: FocusTarget) {
+        val confirmation = AlertDialog.Builder(this)
+            .setTitle(R.string.unified_copy_remove)
+            .setMessage(getString(R.string.unified_copy_remove_message, row.name))
+            .setNegativeButton(R.string.unified_copy_cancel, null)
+            .setPositiveButton(R.string.unified_copy_remove, null)
+            .create()
+        showDialog(confirmation, origin, null) {
+            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
+            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                setTextColor(getColor(R.color.source_management_badge_m3u_text))
+                setOnClickListener {
+                    val result = row.site?.let { siteStore.delete(it.sourceId) } ?: legacyStore.remove(row.key)
+                    if (result.isSuccess) {
+                        closeForNext(confirmation)
+                        status(R.string.registry_saved)
                         render()
-                    },
-                )
+                        restoreFocus(origin)
+                    } else confirmation.setMessage(getString(R.string.registry_write_error))
+                }
             }
-        }.start()
+        }
     }
 
-    private fun editLegacy(row: RegisteredSource) {
-        val name = EditText(this).apply {
-            setText(cleanName(row.displayName))
-            hint = "Kaynak adı"
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            backgroundTintList = ColorStateList.valueOf(ACCENT)
-        }
-        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val selected = row.categories.toMutableSet()
+    private fun openEditor(existing: Row?, origin: FocusTarget?, initialUrl: String? = null, draft: Bundle? = null) {
+        if (dialog != null || isFinishing || isDestroyed) return
+        val panel = DialogUnifiedSourceEditBinding.inflate(layoutInflater)
+        panel.unifiedEditTitle.setText(if (existing == null) R.string.unified_copy_add_title else R.string.unified_copy_edit_title)
+        panel.unifiedEditConfirm.setText(if (existing == null) R.string.unified_copy_add_confirm else R.string.unified_copy_save)
+        panel.unifiedEditName.setText(draft?.getString("name") ?: existing?.name.orEmpty())
+        panel.unifiedEditUrl.setText(draft?.getString("url") ?: existing?.source?.url ?: initialUrl.orEmpty())
+        panel.unifiedEditUrl.isEnabled = existing?.legacy == null
+        val storedCategories = draft?.getStringArrayList("categories")
+        val chosen = (if (storedCategories == null) existing?.categories.orEmpty()
+            else ContentCategory.entries.filter { it.name in storedCategories }).toMutableSet()
         ContentCategory.entries.forEach { category ->
-            categoryRow.addView(Button(this).apply {
-                text = label(category)
-                isSelected = category in selected
-                background = focusableBackground(category in selected)
-                setTextColor(Color.WHITE)
+            panel.unifiedEditCategories.addView(chip(categoryLabel(category)).apply {
+                isSelected = category in chosen
                 setOnClickListener {
-                    if (category in selected) selected.remove(category) else selected.add(category)
-                    isSelected = category in selected
-                    background = focusableBackground(category in selected)
+                    if (!chosen.add(category)) chosen.remove(category)
+                    isSelected = category in chosen
                 }
             })
         }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 0)
-            addView(name)
-            addView(text("İçerik kategorileri", 13f, Color.LTGRAY))
-            addView(categoryRow)
+        val editor = newDialog(panel.root)
+        editor.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+        editorState = EditorState(panel, chosen, existing?.key, origin)
+        panel.unifiedEditCancel.setOnClickListener { editor.dismiss() }
+        panel.unifiedEditClose.setOnClickListener { editor.dismiss() }
+        panel.unifiedEditUrl.setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+            hideEditorKeyboard(panel)
+            true
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Kaynağı Düzenle")
-            .setView(form)
-            .setPositiveButton("Kaydet") { _, _ ->
-                legacyStore.setPresentation(row.source.key, name.text.toString(), selected).onSuccess { render() }
+        panel.unifiedEditConfirm.setOnClickListener {
+            hideEditorKeyboard(panel)
+            panel.unifiedEditStatus.isVisible = true
+            val name = panel.unifiedEditName.text.toString().trim()
+            val rawUrl = panel.unifiedEditUrl.text.toString().trim()
+            val categorySnapshot = chosen.toSet()
+            val validation = when {
+                name.isEmpty() || name.length > 120 -> R.string.unified_copy_name_required
+                existing?.legacy == null && WebSourcePolicy.validHttpsUrl(rawUrl) == null -> R.string.unified_copy_url_required
+                categorySnapshot.isEmpty() -> R.string.unified_copy_categories_required
+                else -> null
             }
-            .setNegativeButton("Vazgeç", null)
-            .create()
-        dialog.setOnShowListener { styleDialog(dialog) }
-        dialog.show()
-    }
-
-    private fun showAddDialog(existing: SiteSource?, initialUrl: String? = null) {
-        val name = EditText(this).apply {
-            hint = "Kaynak adı"
-            setSingleLine(true)
-            setText(cleanName(existing?.siteName))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            backgroundTintList = ColorStateList.valueOf(ACCENT)
-        }
-        val url = EditText(this).apply {
-            hint = "https://site.example"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            setText(existing?.baseUrl ?: initialUrl.orEmpty())
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            backgroundTintList = ColorStateList.valueOf(ACCENT)
-        }
-        val categories = existing?.contentCategories?.toMutableSet() ?: mutableSetOf()
-        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        ContentCategory.entries.forEach { category ->
-            categoryRow.addView(Button(this).apply {
-                text = label(category)
-                setTextColor(Color.WHITE)
-                background = focusableBackground(category in categories)
-                setOnClickListener {
-                    if (category in categories) categories.remove(category) else categories.add(category)
-                    background = focusableBackground(category in categories)
+            if (validation != null) {
+                panel.unifiedEditStatus.setText(validation)
+                return@setOnClickListener
+            }
+            if (existing?.legacy != null) {
+                val result = legacyStore.setPresentation(existing.key, name, categorySnapshot)
+                if (result.isSuccess) completeEdit(editor, origin) else panel.unifiedEditStatus.setText(R.string.registry_write_error)
+                return@setOnClickListener
+            }
+            panel.unifiedEditStatus.setText(R.string.unified_copy_detecting)
+            panel.unifiedEditProgress.isVisible = true
+            panel.unifiedEditConfirm.isEnabled = false
+            editorJob = lifecycleScope.launch {
+                val kind = try {
+                    detectSource(rawUrl)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    DetectedSourceKind.UNKNOWN
                 }
-            })
-        }
-        val status = text("", 13f, Color.LTGRAY)
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 0)
-            addView(name)
-            addView(url)
-            addView(text("İçerik kategorileri (en az birini seçin)", 13f, Color.LTGRAY))
-            addView(categoryRow)
-            addView(status)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Kaynak Ekle" else "Siteyi Düzenle")
-            .setView(form)
-            .setPositiveButton("Kaydet", null)
-            .setNegativeButton("Vazgeç", null)
-            .create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val sourceName = name.text.toString().trim()
-                val rawUrl = url.text.toString().trim()
-                if (sourceName.isEmpty() || rawUrl.isEmpty()) {
-                    status.text = "Kaynak adı ve adresi zorunlu."
-                    return@setOnClickListener
+                if (!editor.isShowing || dialog !== editor) return@launch
+                val error = saveDetected(existing?.site, kind, rawUrl, name, categorySnapshot)
+                if (error == null) completeEdit(editor, origin)
+                else {
+                    panel.unifiedEditStatus.setText(error)
+                    panel.unifiedEditProgress.isVisible = false
+                    panel.unifiedEditConfirm.isEnabled = true
                 }
-                if (categories.isEmpty()) {
-                    status.text = "En az bir içerik kategorisi seçin."
-                    return@setOnClickListener
-                }
-                status.text = "Kaynak biçimi doğrulanıyor…"
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                Thread {
-                    val kind = TechnicalSourceDetector.detect(rawUrl)
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        when (kind) {
-                            DetectedSourceKind.WEB -> {
-                                SiteSourceFactory.fromUrl(rawUrl).fold(
-                                    onSuccess = { parsed ->
-                                        if (existing != null && existing.sourceId != parsed.sourceId) {
-                                            siteStore.delete(existing.sourceId)
-                                        }
-                                        siteStore.upsert(
-                                            parsed.copy(siteName = sourceName, contentCategories = categories),
-                                        ).onSuccess {
-                                            dialog.dismiss()
-                                            render()
-                                        }.onFailure {
-                                            status.text = "Kaydedilemedi: ${it.message}"
-                                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                        }
-                                    },
-                                    onFailure = {
-                                        status.text = it.message ?: "Site adresi geçersiz."
-                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                    },
-                                )
-                            }
-                            DetectedSourceKind.M3U, DetectedSourceKind.HLS, DetectedSourceKind.ARCHIVE -> {
-                                val source = HomeSources.fromUrl(rawUrl)
-                                if (source == null) {
-                                    status.text = "Kaynak biçimi doğrulanamadı."
-                                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                    return@runOnUiThread
-                                }
-                                legacyStore.confirmUnanalyzed(source, sourceName, categories).fold(
-                                    onSuccess = {
-                                        dialog.dismiss()
-                                        render()
-                                    },
-                                    onFailure = {
-                                        status.text = "Kaydedilemedi: ${it.message}"
-                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                                    },
-                                )
-                            }
-                            DetectedSourceKind.UNKNOWN -> {
-                                status.text = "Kaynak biçimi doğrulanamadı. M3U/Archive/HTML erişimini kontrol edin."
-                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                            }
-                        }
+            }
+        }
+        showDialog(editor, origin, panel.unifiedEditName, onClose = {
+            editorState = null
+            editorJob?.cancel()
+            editorJob = null
+        }) {
+            window?.setGravity(Gravity.CENTER)
+            val width = minOf((viewportWidth() - dp(24)).coerceAtLeast(1),
+                resources.getDimensionPixelSize(R.dimen.source_dialog_width))
+            if (width >= dp(360)) {
+                listOf(panel.unifiedEditCancel, panel.unifiedEditConfirm).forEach { button ->
+                    button.layoutParams = (button.layoutParams as LinearLayout.LayoutParams).apply {
+                        this.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                        weight = 0f
                     }
-                }.start()
+                }
             }
-        }
-        dialog.show()
-    }
-
-    private fun card(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.rgb(28, 28, 28))
-        setPadding(18, 14, 18, 14)
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = 12 }
-    }
-
-    private fun text(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 4, 0, 4)
-        }
-
-    private fun urlText(value: String): TextView = text(value, 13f, Color.LTGRAY).apply {
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-    }
-
-    private fun actionScroll(actions: LinearLayout): HorizontalScrollView =
-        HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(actions)
-        }
-
-    private fun safeName(raw: String?, fallback: String): String = cleanName(raw) ?: fallback
-
-    private fun cleanName(raw: String?): String? = raw?.trim()?.takeIf {
-        it.isNotEmpty() && !it.equals("null", true)
-    }
-
-    private fun fallbackLegacyName(provider: HomeProvider): String = when (provider) {
-        HomeProvider.ARCHIVE -> "Internet Archive"
-        HomeProvider.M3U -> "M3U Listesi"
-        HomeProvider.HLS -> "HLS Kaynağı"
-        HomeProvider.TILVIDS -> "Tilvids"
-        HomeProvider.WEB -> "Web Kaynağı"
-    }
-
-    private fun space(dp: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, (dp * resources.displayMetrics.density).toInt()) }
-
-    private fun button(label: String, action: () -> Unit): Button = Button(this).apply {
-        text = label
-        isFocusable = true
-        setTextColor(Color.WHITE)
-        background = focusableBackground(false)
-        setOnClickListener { action() }
-    }
-
-    private fun focusableBackground(selected: Boolean): StateListDrawable {
-        fun shape(color: Int, stroke: Int = 0) = GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = 8f * resources.displayMetrics.density
-            if (stroke > 0) setStroke(stroke, ACCENT)
-        }
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(if (selected) ACCENT else Color.rgb(70, 70, 70), 3))
-            addState(intArrayOf(android.R.attr.state_selected), shape(ACCENT))
-            addState(intArrayOf(), shape(if (selected) ACCENT else Color.rgb(52, 52, 52)))
+            window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
     }
 
-    private fun styleDialog(dialog: AlertDialog) {
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.rgb(24, 24, 24)))
-        dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(Color.WHITE)
-        dialog.findViewById<TextView>(resources.getIdentifier("alertTitle", "id", "android"))
-            ?.setTextColor(Color.WHITE)
-        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(Color.LTGRAY)
-        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { which ->
-            dialog.getButton(which)?.setTextColor(ACCENT)
+    private fun hideEditorKeyboard(panel: DialogUnifiedSourceEditBinding) {
+        getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(panel.root.windowToken, 0)
+    }
+
+    private fun saveDetected(existing: SiteSource?, kind: DetectedSourceKind, url: String, name: String,
+        categories: Set<ContentCategory>): Int? {
+        if (existing != null && kind != DetectedSourceKind.WEB) return R.string.unified_copy_type_change
+        val saved = when (kind) {
+            DetectedSourceKind.WEB -> SiteSourceFactory.fromUrl(url).mapCatching { parsed ->
+                val same = existing?.takeIf { it.sourceId == parsed.sourceId } ?: parsed
+                siteStore.upsert(same.copy(siteName = name, contentCategories = categories,
+                    enabled = existing?.enabled ?: same.enabled), replacingId = existing?.sourceId).getOrThrow()
+            }
+            DetectedSourceKind.M3U, DetectedSourceKind.HLS, DetectedSourceKind.ARCHIVE -> {
+                val source = HomeSources.fromUrl(url)?.takeIf { it.provider != HomeProvider.WEB }
+                    ?: return R.string.unified_copy_unknown
+                legacyStore.confirmUnanalyzed(source, name, categories)
+            }
+            DetectedSourceKind.UNKNOWN -> return R.string.unified_copy_unknown
+        }
+        return if (saved.isSuccess) null else R.string.registry_write_error
+    }
+
+    private fun completeEdit(editor: Dialog, origin: FocusTarget?) {
+        closeForNext(editor)
+        editorState = null
+        editorJob = null
+        status(R.string.registry_saved)
+        render()
+        restoreFocus(origin)
+    }
+
+    private fun newDialog(content: View): Dialog = Dialog(this).apply {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+        setContentView(content)
+        window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window?.setDimAmount(0.54f)
+        setCanceledOnTouchOutside(true)
+    }
+
+    private fun showDialog(window: Dialog, origin: FocusTarget?, initial: View?,
+        onClose: () -> Unit = {}, configure: Dialog.() -> Unit) {
+        if (dialog != null || isFinishing || isDestroyed) return
+        dialog = window
+        window.setOnDismissListener {
+            if (dialog === window) dialog = null
+            onClose()
+            restoreFocus(origin)
+        }
+        window.show()
+        window.configure()
+        if (!binding.root.isInTouchMode) initial?.requestFocus()
+    }
+
+    private fun closeForNext(window: Dialog) {
+        window.setOnDismissListener(null)
+        dialog = null
+        window.dismiss()
+    }
+
+    override fun onDestroy() {
+        dialog?.setOnDismissListener(null)
+        dialog?.dismiss()
+        super.onDestroy()
+    }
+
+    private fun chip(label: Int): Button = Button(this).apply {
+        setText(label)
+        applyTmdbBrowseFilterStyle()
+        layoutParams = LinearLayout.LayoutParams(-2, resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_height)).apply {
+            marginEnd = resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_gap)
         }
     }
 
-    private fun showDark(builder: AlertDialog.Builder): AlertDialog {
-        val dialog = builder.create()
-        dialog.setOnShowListener { styleDialog(dialog) }
-        dialog.show()
-        return dialog
+    private fun status(textRes: Int) = binding.unifiedStatus.setText(textRes)
+
+    private fun state(row: Row) = getString(if (row.enabled) R.string.unified_copy_enabled else R.string.unified_copy_disabled)
+
+    private fun discovery(supported: Boolean) =
+        getString(if (supported) R.string.unified_copy_discovery else R.string.unified_copy_no_discovery)
+
+    private fun categories(values: Set<ContentCategory>): String =
+        ContentCategory.entries.filter { it in values }.joinToString(" · ") { getString(categoryLabel(it)) }
+            .ifBlank { getString(R.string.unified_copy_missing_category) }
+
+    private fun categoryLabel(category: ContentCategory): Int = when (category) {
+        ContentCategory.MOVIE -> R.string.unified_copy_movie
+        ContentCategory.TV_SERIES -> R.string.unified_copy_series_category
+        ContentCategory.VIDEO -> R.string.unified_copy_video
     }
 
-    private fun label(category: ContentCategory): String = when (category) {
-        ContentCategory.MOVIE -> "Film"
-        ContentCategory.TV_SERIES -> "Dizi"
-        ContentCategory.VIDEO -> "Video"
-    }
+    private fun addressHost(url: String) = runCatching { URI(url).host }.getOrNull() ?: "—"
 
-    private fun categoryText(categories: Set<ContentCategory>): String =
-        if (categories.isEmpty()) "Kategori seçilmedi" else categories.joinToString(" · ") { label(it) }
+    private fun name(raw: String?, fallback: String) =
+        raw?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) } ?: fallback
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun viewportWidth(): Int = binding.root.width.takeIf { it > 0 }
+        ?: dp(resources.configuration.screenWidthDp).takeIf { it > 0 }
+        ?: resources.displayMetrics.widthPixels
 
     companion object {
-        private const val ACCENT = -0x1AF6EC // 0xFFE50914
+        private const val KEY_FILTER = "unified.sources.filter"
+        private const val KEY_EDITOR = "unified.sources.editor"
         const val EXTRA_URL = "source.registry.url"
-        fun intent(context: android.content.Context, prefillUrl: String? = null): Intent =
+        fun intent(context: Context, prefillUrl: String? = null): Intent =
             Intent(context, UnifiedSourcesActivity::class.java).putExtra(EXTRA_URL, prefillUrl)
     }
 }

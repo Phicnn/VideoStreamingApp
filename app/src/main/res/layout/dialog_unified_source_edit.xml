@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/source_dialog_background"
+    android:orientation="vertical"
+    android:padding="@dimen/source_dialog_padding">
+
+    <ScrollView
+        android:id="@+id/unifiedEditScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="false"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/unifiedEditTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityHeading="true"
+                    android:text="@string/source_management_add_title"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_title_size"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/unifiedEditClose"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/source_action_background"
+                    android:contentDescription="@string/unified_sources_edit_close"
+                    android:nextFocusDown="@id/unifiedEditName"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/source_close"
+                    android:tint="@color/source_management_text_primary" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:labelFor="@id/unifiedEditName"
+                android:text="@string/unified_sources_edit_name"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_dialog_body_size"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/unifiedEditName"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/source_field_height"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/source_input_background"
+                android:hint="@string/unified_sources_edit_name_hint"
+                android:imeOptions="actionNext|flagNoExtractUi"
+                android:inputType="textCapSentences"
+                android:maxLines="1"
+                android:nextFocusDown="@id/unifiedEditUrl"
+                android:nextFocusForward="@id/unifiedEditUrl"
+                android:nextFocusUp="@id/unifiedEditClose"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:textColor="@color/source_management_text_primary"
+                android:textColorHint="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_field_text_size" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:labelFor="@id/unifiedEditUrl"
+                android:text="@string/source_management_add_url_label"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_dialog_body_size"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/unifiedEditUrl"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/source_field_height"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/source_input_background"
+                android:hint="@string/unified_sources_edit_url_hint"
+                android:imeOptions="actionDone|flagNoExtractUi"
+                android:inputType="textUri"
+                android:maxLines="1"
+                android:nextFocusUp="@id/unifiedEditName"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:textColor="@color/source_management_text_primary"
+                android:textColorHint="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_field_text_size" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/unified_sources_edit_categories"
+                android:textColor="@color/source_management_text_primary"
+                android:textSize="@dimen/source_dialog_body_size"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:focusable="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/unifiedEditCategories"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/source_input_background"
+                android:padding="10dp"
+                android:text="@string/unified_sources_edit_info"
+                android:textColor="@color/source_management_text_secondary"
+                android:textSize="@dimen/source_small_size" />
+
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ProgressBar
+            android:id="@+id/unifiedEditProgress"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
+            android:indeterminateTint="@color/source_management_accent"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/unifiedEditStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/source_management_warning"
+            android:textSize="@dimen/source_small_size"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/unifiedEditActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/unifiedEditCancel"
+            style="@style/CatalogCardButton"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/source_button_height"
+            android:background="@drawable/source_action_background"
+            android:minWidth="0dp"
+            android:nextFocusRight="@id/unifiedEditConfirm"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/source_management_add_cancel"
+            android:textAllCaps="false"
+            android:textColor="@color/source_management_text_primary"
+            android:textSize="@dimen/source_button_text_size" />
+
+        <Button
+            android:id="@+id/unifiedEditConfirm"
+            style="@style/CatalogCardButton"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/source_button_height"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/archive_apply_background"
+            android:minWidth="0dp"
+            android:nextFocusLeft="@id/unifiedEditCancel"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/unified_sources_edit_add"
+            android:textAllCaps="false"
+            android:textColor="@color/source_management_text_primary"
+            android:textSize="@dimen/source_button_text_size"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

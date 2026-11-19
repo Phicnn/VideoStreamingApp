@@ -6,6 +6,7 @@ time it was written** — it is not a current claim.
 
 | Topic | Date | Archive file | Heading |
 | --- | --- | --- | --- |
+| DeepSeek-to-Codex handoff before UI 01–06 | 2026-11-18 | `CODEX_HANDOFF_PRE_UI-2026-11-18.md` | whole file |
 | Operational state before Stage 5B.10.1 subtitle visibility/Home series card | 2026-11-18 | `CURRENT_STATE_PRE_5B10_1-2026-11-18.md` | whole file |
 | Operational state before Stage 5B.10 remote/next/subtitle | 2026-11-18 | `CURRENT_STATE_PRE_5B10-2026-11-18.md` | whole file |
 | Obsolete Diziboxizle evidence (provider replaced by Diziyou) | 2026-11-18 | `phase5b9-dizibox-evidence/` | directory |

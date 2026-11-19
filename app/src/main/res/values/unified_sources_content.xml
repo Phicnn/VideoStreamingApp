@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unified_copy_all">Tümü</string>
+    <string name="unified_copy_movies">Filmler</string>
+    <string name="unified_copy_series">Diziler</string>
+    <string name="unified_copy_videos">Videolar</string>
+    <string name="unified_copy_enabled">Etkin</string>
+    <string name="unified_copy_disabled">Devre Dışı</string>
+    <string name="unified_copy_count">%1$d / %2$d kaynak gösteriliyor</string>
+    <string name="unified_copy_missing_category">Kategori seçilmedi</string>
+    <string name="unified_copy_movie">Film</string>
+    <string name="unified_copy_series_category">Dizi</string>
+    <string name="unified_copy_video">Video</string>
+    <string name="unified_copy_count_content">%1$d içerik</string>
+    <string name="unified_copy_discovery">Otomatik keşif destekleniyor</string>
+    <string name="unified_copy_no_discovery">Otomatik keşif desteklenmiyor</string>
+    <string name="unified_copy_unanalyzed">Katalog analiz edilmedi</string>
+    <string name="unified_copy_analyzed">Katalog analiz edildi</string>
+    <string name="unified_copy_analysis_failed">Son katalog analizi başarısız</string>
+    <string name="unified_copy_playback_not_verified">Oynatma doğrulanmadı</string>
+    <string name="unified_copy_playback_content_verified">%1$d film için oynatma doğrulandı</string>
+    <string name="unified_copy_playback_note">Kaynağın etkin olması veya içerik bulunması oynatmanın doğrulandığı anlamına gelmez.</string>
+    <string name="unified_copy_menu">Kaynak İşlemleri</string>
+    <string name="unified_copy_edit">Düzenle</string>
+    <string name="unified_copy_edit_title">Kaynağı Düzenle</string>
+    <string name="unified_copy_add_title">Kaynak Ekle</string>
+    <string name="unified_copy_add_confirm">Kaynağı Ekle</string>
+    <string name="unified_copy_save">Kaydet</string>
+    <string name="unified_copy_cancel">İptal</string>
+    <string name="unified_copy_remove">Sil</string>
+    <string name="unified_copy_remove_message">%1$s silinsin mi? İzleme ilerlemesi ve keşfedilen film kaynakları korunur.</string>
+    <string name="unified_copy_disable">Pasifleştir</string>
+    <string name="unified_copy_enable">Etkinleştir</string>
+    <string name="unified_copy_check">Bağlantıyı Kontrol Et</string>
+    <string name="unified_copy_check_running">Bağlantı kontrol ediliyor…</string>
+    <string name="unified_copy_check_reachable">Site yanıt verdi. Oynatma test edilmedi.</string>
+    <string name="unified_copy_check_blocked">Site erişimi engellendi. Oynatma test edilmedi.</string>
+    <string name="unified_copy_check_unreachable">Siteye ulaşılamadı. Oynatma test edilmedi.</string>
+    <string name="unified_copy_name_required">Kaynak adını girin (en fazla 120 karakter).</string>
+    <string name="unified_copy_url_required">Geçerli bir HTTPS kaynak adresi girin.</string>
+    <string name="unified_copy_categories_required">En az bir içerik kategorisi seçin.</string>
+    <string name="unified_copy_detecting">Kaynak biçimi doğrulanıyor…</string>
+    <string name="unified_copy_unknown">Kaynak biçimi doğrulanamadı. Adresi ve içeriğe erişimi kontrol edin.</string>
+    <string name="unified_copy_type_change">Bu adres web sitesi olarak doğrulanamadı. Farklı türde bir kaynak için Kaynak Ekle’yi kullanın.</string>
+    <string name="unified_copy_empty">Bu filtrede kaynak yok.</string>
+</resources>

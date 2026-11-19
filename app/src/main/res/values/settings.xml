@@ -1,4 +1,6 @@
 <resources>
     <string name="settings_title">Ayarlar</string>
     <string name="settings_about">Hakkında</string>
+    <string name="settings_version">Sürüm %1$s</string>
+    <string name="settings_no_browser">Bağlantıyı açabilecek bir tarayıcı bulunamadı.</string>
 </resources>

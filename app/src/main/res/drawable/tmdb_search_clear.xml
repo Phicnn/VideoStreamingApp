@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <inset android:inset="3dp">
+            <shape>
+                <solid android:color="#302744" />
+                <corners android:radius="9dp" />
+                <stroke android:width="2dp" android:color="@android:color/white" />
+            </shape>
+        </inset>
+    </item>
+    <item android:state_pressed="true">
+        <inset android:inset="3dp">
+            <shape>
+                <solid android:color="#40304F" />
+                <corners android:radius="9dp" />
+            </shape>
+        </inset>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

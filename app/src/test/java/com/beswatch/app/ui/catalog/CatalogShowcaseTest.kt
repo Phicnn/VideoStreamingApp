@@ -92,7 +92,7 @@ class CatalogShowcaseTest {
         }
         val bar = continueRail.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<android.widget.ProgressBar>(R.id.continueProgress)
         assertEquals(View.VISIBLE, bar.visibility); assertEquals(400, bar.progress)
-        val brand = activity.findViewById<TextView>(R.id.catalogBrand)
+        val brand = activity.findViewById<TextView>(R.id.catalogRailBrand)
         val brandLocation = IntArray(2); brand.getLocationOnScreen(brandLocation)
         val brandVisible = Rect(); brand.getGlobalVisibleRect(brandVisible)
         println("HOME_GEOMETRY initial brand=${brandLocation.toList()} h=${brand.height} visible=$brandVisible decorScroll=${activity.window.decorView.scrollY} viewport=$viewport lastRow=${bounds.last()}")
@@ -170,7 +170,7 @@ class CatalogShowcaseTest {
         val home = screen(); val activity = home.get()
         val nav = activity.findViewById<LinearLayout>(R.id.catalogNavigation)
         assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
-        assertEquals(if (television) 7 else 5, nav.childCount)
+        assertEquals(if (rail) 7 else 5, nav.childCount)
         for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources, R.id.catalogNavSearch)) {
             val button = activity.findViewById<Button>(id)
             if (rail) {
@@ -414,6 +414,8 @@ class ShowcaseFixture : LocalCatalogHomeFixture() {
         return if (pending == null) { if (syntheticPosters) syntheticPoster(identifier) else Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888) }
         else try { pending.await() } finally { imageCancels++ }
     }
+    override suspend fun loadFavoriteThumbnail(identifier: String, storedPoster: String?): Bitmap? =
+        loadContinueThumbnail(identifier)
     companion object {
         var syntheticPosters = false
         private fun syntheticPoster(id: String): Bitmap {

@@ -2,10 +2,11 @@
     <string name="tmdb_rating">TMDB %1$.1f/10 · %2$d oy</string>
     <string name="tmdb_cast">Oyuncular: %1$s</string>
     <string name="tmdb_director">Yönetmen: %1$s</string>
-    <string name="tmdb_credits_heading">Veri kaynakları</string>
+    <string name="tmdb_credits_heading">Veri Kaynakları</string>
     <string name="tmdb_logo_description">TMDB</string>
-    <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
-    <string name="tmdb_website">https://www.themoviedb.org</string>
+    <string name="tmdb_provider_name" translatable="false">The Movie Database (TMDB)</string>
+    <string name="tmdb_notice" translatable="false">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="tmdb_website" translatable="false">https://www.themoviedb.org</string>
     <string name="tmdb_original_title">Özgün başlık: %1$s</string>
     <string name="tmdb_year">Yayın yılı: %1$s</string>
     <string name="tmdb_runtime">Süre: %1$s</string>
@@ -30,15 +31,20 @@
     <string name="tmdb_details_invalid_response">Film bilgileri okunamadı.</string>
     <string name="tmdb_details_invalid_request">Geçersiz film isteği.</string>
     <string name="tmdb_details_retry">Yeniden dene</string>
-    <string name="tmdb_search_title">TMDb Ara</string>
-    <string name="tmdb_search_hint">Film veya dizi adı</string>
+    <string name="tmdb_search_title">Ara</string>
+    <string name="tmdb_search_hint">Film veya dizi ara…</string>
     <string name="tmdb_search_clear">Temizle</string>
+    <string name="tmdb_search_prompt_title">Ne izlemek istersin?</string>
+    <string name="tmdb_search_prompt_description">Film veya dizi adı yazarak aramaya başla.</string>
     <string name="tmdb_search_minimum">Aramak için en az 2 karakter girin.</string>
     <string name="tmdb_search_loading">Filmler aranıyor…</string>
     <string name="tmdb_search_empty">Film bulunamadı. Farklı bir ad deneyin.</string>
+    <string name="tmdb_search_no_results">Sonuç bulunamadı</string>
     <string name="tmdb_search_error">Arama tamamlanamadı.</string>
-    <string name="tmdb_search_retry">Yeniden dene</string>
+    <string name="tmdb_search_retry">Yeniden Dene</string>
     <string name="tmdb_search_more">Daha fazla</string>
+    <string name="tmdb_search_more_movies">Daha fazla film</string>
+    <string name="tmdb_search_more_series">Daha fazla dizi</string>
     <string name="tmdb_search_loading_more">Daha fazla film yükleniyor…</string>
     <string name="tmdb_popular_title">Popüler Filmler</string>
     <string name="tmdb_home_retry">Yeniden dene</string>

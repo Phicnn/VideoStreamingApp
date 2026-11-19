@@ -37,9 +37,15 @@ internal class CatalogGenreControls(
     private var pendingDialogFocus: String? = null
     private var pinnedOverflow = false
     private var compact = false
-    private val rowHeight: Int get() = if (pinnedOverflow &&
-        activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION &&
-        activity.resources.configuration.screenHeightDp <= 600) 28 else 48
+    private var horizontal = false
+    private var renderedHorizontal = false
+    private val television: Boolean get() = activity.resources.configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    private val rowHeightPx: Int get() = when {
+        horizontal -> activity.resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_height)
+        pinnedOverflow && television && activity.resources.configuration.screenHeightDp <= 600 -> dp(28)
+        else -> dp(48)
+    }
     val isOpen: Boolean get() = dialog?.isShowing == true
     val dialogFocus: String? get() = dialog?.currentFocus?.tag as? String
 
@@ -56,16 +62,30 @@ internal class CatalogGenreControls(
         }
     }
 
-    fun render(available: List<Choice>, selection: Int?, visible: Boolean, compact: Boolean, pinned: Boolean = false) {
+    fun render(
+        available: List<Choice>,
+        selection: Int?,
+        visible: Boolean,
+        compact: Boolean,
+        pinned: Boolean = false,
+        horizontal: Boolean = false,
+    ) {
+        val resetScroll = horizontal && choices != available && selection == null
         choices = available
         selectedId = selection
         this.compact = compact
+        this.horizontal = horizontal
         pinnedOverflow = pinned
         scroll.visibility = if (visible) View.VISIBLE else View.GONE
         overflow.visibility = if (visible && pinned) View.VISIBLE else View.GONE
-        overflow.layoutParams = overflow.layoutParams.apply { height = dp(rowHeight) }
+        overflow.layoutParams = overflow.layoutParams.apply { height = rowHeightPx }
         if (!visible) return
+        if (renderedHorizontal != horizontal) {
+            chips.removeAllViews()
+            renderedHorizontal = horizontal
+        }
         renderRow()
+        if (resetScroll) scroll.scrollTo(0, 0)
         dialogOptions?.let { updateButtons(it, available, drawer = true) }
         pendingDialogFocus?.let { key ->
             dialog?.window?.decorView?.findViewWithTag<View>(key)?.let {
@@ -75,6 +95,10 @@ internal class CatalogGenreControls(
     }
 
     private fun renderRow() {
+        if (horizontal) {
+            updateButtons(chips, choices, drawer = false)
+            return
+        }
         val oldFocus = focusKey()
         val genres = choices.filter { it.id != null && it.id != -1 }
         val quick = genres.take(if (compact) 4 else 8).toMutableList()
@@ -118,9 +142,18 @@ internal class CatalogGenreControls(
     fun focus(key: String): Boolean = if (key == MORE && pinnedOverflow) overflow.requestFocus()
         else chips.findViewWithTag<View>(key)?.requestFocus() == true
 
+    fun moveHorizontal(right: Boolean): Boolean {
+        if (!horizontal) return false
+        val focused = chips.findFocus() ?: return false
+        val next = chips.indexOfChild(focused) + if (right) 1 else -1
+        if (next < 0) return false
+        if (next >= chips.childCount) return true
+        return chips.getChildAt(next).requestFocus()
+    }
+
     private fun updateButtons(container: LinearLayout, values: List<Choice>, drawer: Boolean) {
         val oldFocus = container.findFocus()?.tag as? String
-        val desired = values.map { it.key } + if (drawer || pinnedOverflow) emptyList() else listOf(MORE)
+        val desired = values.map { it.key } + if (drawer || pinnedOverflow || horizontal) emptyList() else listOf(MORE)
         // Reuse each view: asynchronous metadata updates must not replace the focused control.
         for (index in container.childCount - 1 downTo 0) {
             if (container.getChildAt(index).tag !in desired) container.removeViewAt(index)
@@ -141,6 +174,7 @@ internal class CatalogGenreControls(
                 setBackgroundResource(if (drawer) R.drawable.catalog_genre_option else R.drawable.catalog_genre_pill)
                 if (key == MORE) styleOverflow(this)
                 gravity = if (drawer) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+                if (!drawer && horizontal) applyTmdbBrowseFilterStyle()
                 setOnClickListener {
                     if (key == MORE) show() else {
                         selected(choice?.id)
@@ -157,17 +191,24 @@ internal class CatalogGenreControls(
                 container.removeView(button)
                 container.addView(button, index, LinearLayout.LayoutParams(
                     if (drawer) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(if (drawer) 48 else rowHeight),
+                    if (drawer) dp(48) else rowHeightPx,
                 ).apply { if (!drawer) marginEnd = dp(10) else bottomMargin = dp(4) })
             }
             button.isSelected = choice != null && choice.id == selectedId
-            button.layoutParams = button.layoutParams.apply { height = dp(if (drawer) 48 else rowHeight) }
+            button.layoutParams = (button.layoutParams as LinearLayout.LayoutParams).apply {
+                height = if (drawer) dp(48) else rowHeightPx
+                if (!drawer) marginEnd = if (horizontal) {
+                    activity.resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_gap)
+                } else dp(10)
+            }
+            if (drawer || !horizontal) {
                 button.textSize = when {
                     drawer -> 16f
                     pinnedOverflow && activity.resources.configuration.screenHeightDp <= 600 -> 13f
                     pinnedOverflow -> 14f
                     else -> 16f
                 }
+            }
             button.text = if (choice == null) activity.getString(R.string.catalog_genres_open)
                 else choice.label + if (drawer && button.isSelected) "  ✓" else ""
             button.contentDescription = choice?.label ?: activity.getString(R.string.catalog_genres)
@@ -247,4 +288,22 @@ internal class CatalogGenreControls(
         const val PREFIX = "genre:"
         const val MORE = "genre:more"
     }
+}
+
+internal fun Button.applyTmdbBrowseFilterStyle() {
+    setTextAppearance(R.style.TmdbBrowseFilterText)
+    isAllCaps = false
+    maxLines = 1
+    gravity = Gravity.CENTER
+    letterSpacing = 0f
+    minWidth = 0
+    minimumWidth = 0
+    minHeight = 0
+    minimumHeight = 0
+    stateListAnimator = null
+    backgroundTintList = null
+    (this as? androidx.core.view.TintableBackgroundView)?.setSupportBackgroundTintList(null)
+    setBackgroundResource(R.drawable.catalog_discover_segment)
+    val padding = resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_padding)
+    setPaddingRelative(padding, 0, padding, 0)
 }

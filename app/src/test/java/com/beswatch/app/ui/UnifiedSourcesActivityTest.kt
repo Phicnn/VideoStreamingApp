@@ -1,0 +1,352 @@
+package com.beswatch.app.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
+import android.graphics.Rect
+import android.content.Intent
+import android.os.Looper
+import android.text.TextUtils
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.descendants
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.platform.app.InstrumentationRegistry
+import com.beswatch.app.R
+import com.beswatch.app.data.archive.ArchiveSource
+import com.beswatch.app.data.catalog.ContentCategory
+import com.beswatch.app.data.catalog.DetectedSourceKind
+import com.beswatch.app.data.catalog.HomeProvider
+import com.beswatch.app.data.catalog.HomeSource
+import com.beswatch.app.data.catalog.HomeSources
+import com.beswatch.app.data.catalog.SourceRegistryStore
+import com.beswatch.app.data.catalog.TechnicalSourceDetector
+import com.beswatch.app.data.discovery.WebDiscoveryAdapter
+import com.beswatch.app.data.discovery.WebDiscoverySource
+import com.beswatch.app.data.discovery.WebHealth
+import com.beswatch.app.data.web.SiteSourceFactory
+import com.beswatch.app.data.web.SiteSourceStore
+import com.beswatch.app.ui.archive.ArchiveCatalogActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-television-mdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+class UnifiedSourcesActivityTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @Before fun reset() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        listOf("archive_source", "source_registry", "site_source_registry", "film_source_registry").forEach {
+            app.getSharedPreferences(it, 0).edit().clear().commit()
+        }
+    }
+
+    @Test fun tvCardsKeepBodyMenuAndCatalogueActionsDistinct() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val filters = activity.findViewById<ViewGroup>(R.id.unifiedFilters)
+        assertEquals(listOf("Tümü", "Filmler", "Diziler", "Videolar", "Etkin", "Devre Dışı"),
+            (0 until filters.childCount).map { (filters.getChildAt(it) as TextView).text.toString() })
+        assertTrue(filters.getChildAt(0).isSelected)
+        assertNull(activity.findViewById<View>(R.id.catalogRail))
+        assertEquals(5, list(activity).adapter!!.itemCount)
+
+        val web = card(activity, 0)
+        assertTrue(web.requestFocus())
+        key(activity, KeyEvent.KEYCODE_ENTER)
+        val details = activeDialog()
+        assertEquals("FullHD Filmizlesene", details.findViewById<TextView>(R.id.sourceDetailsTitle).text.toString())
+        assertEquals("Oynatma doğrulanmadı", details.findViewById<TextView>(R.id.sourceDetailsPlaybackValue).text.toString())
+        assertFalse(details.findViewById<View>(R.id.sourceDetailsOpen).isShown)
+        details.onBackPressed()
+        layout(activity)
+        assertTrue(web.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        val more = web.findViewById<View>(R.id.sourceMore)
+        assertTrue(more.hasFocus())
+        key(activity, KeyEvent.KEYCODE_ENTER)
+        val menu = activeDialog()
+        assertEquals("Kaynak İşlemleri", menu.findViewById<TextView>(R.id.sourceMenuTitle).text.toString())
+        assertEquals("Bağlantıyı Kontrol Et", menu.findViewById<TextView>(R.id.sourceMenuReanalyze).text.toString())
+        menu.onBackPressed()
+        layout(activity)
+        assertTrue(more.hasFocus())
+
+        card(activity, 3).findViewById<View>(R.id.sourceOpen).performClick()
+        assertEquals(SourceResultsActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        card(activity, 4).findViewById<View>(R.id.sourceOpen).performClick()
+        assertEquals(ArchiveCatalogActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+        filters.getChildAt(2).performClick(); layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        assertEquals("1 / 5 kaynak gösteriliyor", activity.findViewById<TextView>(R.id.unifiedCount).text.toString())
+        filters.getChildAt(5).performClick(); layout(activity)
+        assertEquals("FilmDozu", card(activity, 0).findViewById<TextView>(R.id.sourceTitle).text.toString())
+        activity.findViewById<View>(R.id.unifiedBack).performClick()
+        assertTrue(activity.isFinishing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun longPhoneSourceTextKeepsBothActionsUnobstructed() {
+        val name = "Uzun kaynak adı ".repeat(8).trim().take(120)
+        val host = "${"arsiv".repeat(10)}.example"
+        val source = requireNotNull(HomeSources.fromUrl("https://$host/koleksiyon/list.m3u"))
+        SourceRegistryStore(app).confirmUnanalyzed(
+            source, name, ContentCategory.entries.toSet(),
+        ).getOrThrow()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+
+        val row = card(activity, 0)
+        val title = row.findViewById<TextView>(R.id.sourceTitle)
+        val address = row.findViewById<TextView>(R.id.sourceHost)
+        val open = row.findViewById<View>(R.id.sourceOpen)
+        val more = row.findViewById<View>(R.id.sourceMore)
+        assertEquals(listOf(name, host), listOf(title.text.toString(), address.text.toString()))
+        for (text in listOf(title, address)) {
+            assertEquals(1, text.maxLines)
+            assertEquals(TextUtils.TruncateAt.END, text.ellipsize)
+            assertTrue(visibleRect(text).right <= visibleRect(open).left)
+        }
+        assertTrue(visibleRect(open).right <= visibleRect(more).left)
+        assertTrue(visibleRect(more).right <= visibleRect(row).right)
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun narrowFiltersKeepTheirWidthAndLaunchEditorUsesTheViewportBeforeLayout() {
+        val url = "https://site.example/list.m3u"
+        val intent = Intent(app, Fixture::class.java).putExtra(UnifiedSourcesActivity.EXTRA_URL, url)
+        val controller = Robolectric.buildActivity(Fixture::class.java, intent).setup().visible()
+        val activity = controller.get()
+        val editor = activeDialog()
+        assertEquals(336, editor.window!!.attributes.width)
+        assertEquals(url, editor.findViewById<EditText>(R.id.unifiedEditUrl).text.toString())
+        editor.onBackPressed()
+        layout(activity)
+        val filters = activity.findViewById<View>(R.id.unifiedFiltersScroll)
+        val count = activity.findViewById<View>(R.id.unifiedCount)
+        val container = filters.parent as LinearLayout
+        assertEquals(LinearLayout.VERTICAL, container.orientation)
+        assertEquals(container.width - container.paddingLeft - container.paddingRight, filters.width)
+        assertTrue(count.top >= filters.bottom)
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun rotationKeepsTheDraftAndShortEditorPinsActionsBelowItsScrollableBody() {
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val filters = activity.findViewById<ViewGroup>(R.id.unifiedFilters)
+        filters.getChildAt(2).performClick()
+        activity.findViewById<View>(R.id.unifiedAdd).performClick()
+        val initialEditor = activeDialog()
+        initialEditor.findViewById<EditText>(R.id.unifiedEditName).setText("Kaydedilmemiş kaynak")
+        val url = "https://site.example/list.m3u"
+        initialEditor.findViewById<EditText>(R.id.unifiedEditUrl).setText(url)
+        val initialCategories = initialEditor.findViewById<ViewGroup>(R.id.unifiedEditCategories)
+        initialCategories.getChildAt(0).performClick()
+        initialCategories.getChildAt(2).performClick()
+
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land-mdpi")
+        controller.recreate()
+        val rotated = controller.get()
+        assertTrue(rotated.findViewById<ViewGroup>(R.id.unifiedFilters).getChildAt(2).isSelected)
+        val editor = activeDialog()
+        assertEquals("Kaydedilmemiş kaynak", editor.findViewById<EditText>(R.id.unifiedEditName).text.toString())
+        assertEquals(url, editor.findViewById<EditText>(R.id.unifiedEditUrl).text.toString())
+        val categories = editor.findViewById<ViewGroup>(R.id.unifiedEditCategories)
+        assertEquals(listOf(true, false, true), (0..2).map { categories.getChildAt(it).isSelected })
+        assertEquals(0, list(rotated).adapter!!.itemCount)
+
+        val actions = editor.findViewById<ViewGroup>(R.id.unifiedEditActions)
+        val body = editor.findViewById<ScrollView>(R.id.unifiedEditScroll)
+        val root = actions.parent as ViewGroup
+        root.measure(View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(144, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        assertTrue(body.height > 0 && body.canScrollVertically(1))
+        assertTrue(actions.top >= body.bottom && actions.bottom <= root.height)
+        assertTrue((0 until actions.childCount).all { actions.getChildAt(it).height >= 48 })
+        editor.onBackPressed()
+        assertFalse(editor.isShowing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun addValidatesVisibleErrorsAndPersistsMultipleCategoriesForRealDetectedTypes() {
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val examples = listOf(
+            "https://site.example/unknown" to null,
+            "https://site.example/list.m3u" to HomeProvider.M3U,
+            "https://site.example/live.m3u8" to HomeProvider.HLS,
+            "https://www.diziyou.one" to HomeProvider.WEB,
+        )
+        for ((address, provider) in examples) {
+            activity.findViewById<View>(R.id.unifiedAdd).performClick()
+            val editor = activeDialog()
+            val name = editor.findViewById<EditText>(R.id.unifiedEditName)
+            val url = editor.findViewById<EditText>(R.id.unifiedEditUrl)
+            val confirm = editor.findViewById<View>(R.id.unifiedEditConfirm)
+            val status = editor.findViewById<TextView>(R.id.unifiedEditStatus)
+            val categories = editor.findViewById<ViewGroup>(R.id.unifiedEditCategories)
+            confirm.performClick()
+            assertTrue(status.isShown)
+            assertEquals(activity.getString(R.string.unified_copy_name_required), status.text.toString())
+            name.setText("Deneme")
+            url.setText("invalid")
+            confirm.performClick()
+            assertEquals(activity.getString(R.string.unified_copy_url_required), status.text.toString())
+            url.setText(address)
+            confirm.performClick()
+            assertTrue(status.isShown)
+            assertEquals(activity.getString(R.string.unified_copy_categories_required), status.text.toString())
+            categories.getChildAt(ContentCategory.MOVIE.ordinal).performClick()
+            categories.getChildAt(ContentCategory.VIDEO.ordinal).performClick()
+            confirm.performClick(); layout(activity)
+            if (provider == null) {
+                assertTrue(editor.isShowing && status.isShown)
+                assertEquals(activity.getString(R.string.unified_copy_unknown), status.text.toString())
+                editor.onBackPressed()
+                layout(activity)
+                assertFalse(editor.isShowing)
+            } else assertFalse(editor.isShowing)
+        }
+        val categories = setOf(ContentCategory.MOVIE, ContentCategory.VIDEO)
+        val legacy = SourceRegistryStore(activity).read()
+        assertEquals(setOf(HomeProvider.M3U, HomeProvider.HLS), legacy.map { it.source.provider }.toSet())
+        assertTrue(legacy.all { it.categories == categories })
+        assertEquals(categories, SiteSourceStore(activity).read().single().contentCategories)
+        assertEquals(3, list(activity).adapter!!.itemCount)
+        controller.pause().stop().destroy()
+        val reopened = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        layout(reopened.get())
+        assertEquals(3, list(reopened.get()).adapter!!.itemCount)
+        reopened.pause().stop().destroy()
+    }
+
+    @Test fun menuHealthAnalysisEditAndConfirmationUseTheExistingStores() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuReanalyze).performClick()
+        layout(activity)
+        assertEquals(1, activity.healthChecks)
+        assertEquals(activity.getString(R.string.unified_copy_check_reachable),
+            activity.findViewById<TextView>(R.id.unifiedStatus).text.toString())
+
+        val editMenu = openMenu(activity, 0)
+        editMenu.window!!.decorView.findViewById<ViewGroup>(android.R.id.content).descendants
+            .filterIsInstance<TextView>().first { it.text.toString() == "Düzenle" }.performClick()
+        val editor = activeDialog()
+        editor.findViewById<EditText>(R.id.unifiedEditName).setText("Film Arşivim")
+        editor.findViewById<View>(R.id.unifiedEditConfirm).performClick(); layout(activity)
+        val edited = SiteSourceStore(activity).read().single { it.providerId == "fullhd" }
+        assertEquals("Film Arşivim", edited.siteName)
+        assertTrue(edited.enabled)
+        val editedPosition = (0..2).first { card(activity, it).findViewById<TextView>(R.id.sourceTitle).text == "Film Arşivim" }
+        openMenu(activity, editedPosition).findViewById<View>(R.id.sourceMenuToggle).performClick(); layout(activity)
+        assertFalse(SiteSourceStore(activity).read().single { it.providerId == "fullhd" }.enabled)
+        val enable = openMenu(activity, editedPosition).findViewById<TextView>(R.id.sourceMenuToggle)
+        assertEquals("Etkinleştir", enable.text.toString())
+        enable.performClick(); layout(activity)
+        assertTrue(SiteSourceStore(activity).read().single { it.providerId == "fullhd" }.enabled)
+
+        openMenu(activity, 3).findViewById<View>(R.id.sourceMenuReanalyze).performClick(); layout(activity)
+        assertEquals(7, SourceRegistryStore(activity).read().single { it.source.provider == HomeProvider.M3U }.count)
+        openMenu(activity, 3).findViewById<View>(R.id.sourceMenuRemove).performClick()
+        val confirmation = activeDialog() as AlertDialog
+        assertEquals(2, SourceRegistryStore(activity).read().size)
+        confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); layout(activity)
+        assertEquals(2, SourceRegistryStore(activity).read().size)
+        openMenu(activity, 3).findViewById<View>(R.id.sourceMenuRemove).performClick()
+        (activeDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick(); layout(activity)
+        assertEquals(HomeProvider.ARCHIVE, SourceRegistryStore(activity).read().single().source.provider)
+        assertEquals(3, SiteSourceStore(activity).read().size)
+        controller.pause().stop().destroy()
+    }
+
+    private fun populate() {
+        val sites = SiteSourceStore(app)
+        val movie = setOf(ContentCategory.MOVIE)
+        listOf("https://www.fullhdfilmizlesene.now", "https://www.diziyou.one", "https://filmdozu.com").forEach { url ->
+            val site = SiteSourceFactory.fromUrl(url).getOrThrow()
+            sites.upsert(site.copy(enabled = site.providerId != "filmdozu")).getOrThrow()
+        }
+        val legacy = SourceRegistryStore(app)
+        legacy.confirmUnanalyzed(requireNotNull(HomeSources.fromUrl("https://fixture.example/list.m3u")), "M3U Listesi", movie).getOrThrow()
+        legacy.confirmUnanalyzed(requireNotNull(HomeSources.fromUrl(ArchiveSource.CANONICAL_URL)), "Internet Archive", movie).getOrThrow()
+    }
+
+    private fun list(activity: Activity) = activity.findViewById<RecyclerView>(R.id.unifiedList)
+
+    private fun visibleRect(view: View) = Rect().also { assertTrue(view.getGlobalVisibleRect(it)) }
+
+    private fun card(activity: Activity, index: Int): View {
+        if (list(activity).findViewHolderForAdapterPosition(index) == null) {
+            list(activity).scrollToPosition(index)
+            layout(activity)
+        }
+        return requireNotNull(list(activity).findViewHolderForAdapterPosition(index)).itemView
+    }
+
+    private fun activeDialog(): Dialog = requireNotNull(ShadowDialog.getLatestDialog()).also { assertTrue(it.isShowing) }
+
+    private fun openMenu(activity: Activity, index: Int): Dialog {
+        card(activity, index).findViewById<View>(R.id.sourceMore).performClick()
+        return activeDialog()
+    }
+
+    private fun key(activity: Activity, code: Int) {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        layout(activity)
+    }
+
+    private fun layout(activity: Activity) {
+        val config = activity.resources.configuration
+        val decor = activity.window.decorView
+        repeat(5) {
+            shadowOf(Looper.getMainLooper()).idle()
+            decor.measure(View.MeasureSpec.makeMeasureSpec(config.screenWidthDp, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(config.screenHeightDp, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, config.screenWidthDp, config.screenHeightDp)
+        }
+    }
+
+    class Fixture : UnifiedSourcesActivity() {
+        var healthChecks = 0
+        override suspend fun detectSource(url: String): DetectedSourceKind = TechnicalSourceDetector.detect(url) { null }
+        override suspend fun analyzeSource(source: HomeSource): Int = 7
+        override suspend fun checkSite(adapter: WebDiscoveryAdapter, source: WebDiscoverySource): WebHealth {
+            healthChecks++
+            return WebHealth.REACHABLE
+        }
+    }
+}

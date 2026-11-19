@@ -2,9 +2,11 @@ package com.beswatch.app.ui.tmdb
 
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.descendants
 import com.beswatch.app.R
 import com.beswatch.app.data.catalog.WebAutoSearch
 import com.beswatch.app.data.catalog.WebPermission
@@ -158,6 +160,8 @@ class TmdbSeriesDetailsActivityTest {
 
     @Test fun rendersMetadataAndLoadsOnlySelectedSeasonLazily() {
         val (controller, activity) = screen()
+        assertTrue(activity.findViewById<ViewGroup>(android.R.id.content).descendants.filterIsInstance<TextView>()
+            .none { it.text.toString() == activity.getString(R.string.tmdb_notice) })
         assertEquals("Test Dizisi", activity.findViewById<TextView>(R.id.tmdbSeriesTitle).text.toString())
         assertTrue(activity.findViewById<TextView>(R.id.tmdbSeriesMetadata).text.contains("2024"))
         assertTrue(activity.findViewById<TextView>(R.id.tmdbSeriesMetadata).text.contains("8.2"))

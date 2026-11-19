@@ -15,6 +15,7 @@ internal class ArchiveCardImages<H : RecyclerView.ViewHolder>(
     private val scope: CoroutineScope,
     private val load: suspend (String) -> Bitmap?,
     private val validKey: (String) -> Boolean = ArchiveSource::validIdentifier,
+    private val placeholder: Int = R.drawable.catalog_movie_art,
     private val image: (H) -> ImageView
 ) {
     private class State(var identifier: String?, var job: Job? = null)
@@ -25,7 +26,7 @@ internal class ArchiveCardImages<H : RecyclerView.ViewHolder>(
     fun bind(holder: H, identifier: String?) {
         states[holder]?.job?.cancel()
         states[holder] = State(identifier)
-        image(holder).setImageResource(R.drawable.catalog_movie_art)
+        image(holder).setImageResource(placeholder)
         if (holder in attached) start(holder)
     }
 
@@ -61,7 +62,7 @@ internal class ArchiveCardImages<H : RecyclerView.ViewHolder>(
     fun recycle(holder: H) {
         detach(holder)
         states.remove(holder)
-        image(holder).setImageResource(R.drawable.catalog_movie_art)
+        image(holder).setImageResource(placeholder)
     }
 
     fun clear() {

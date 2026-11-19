@@ -1,28 +1,46 @@
 package com.beswatch.app.ui
 
 import android.content.Intent
-import android.content.ActivityNotFoundException
-import android.net.Uri
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
-import com.beswatch.app.R
 import com.beswatch.app.databinding.ActivitySettingsBinding
 
 /** Static app information; opening settings performs no provider or metadata requests. */
 class SettingsActivity : AppCompatActivity() {
+    private lateinit var binding: ActivitySettingsBinding
+    private var aboutOpen = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val binding = ActivitySettingsBinding.inflate(layoutInflater)
+        binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        for (heading in listOf(binding.settingsTitle, binding.settingsAbout, binding.settingsSources)) {
-            ViewCompat.setAccessibilityHeading(heading, true)
-        }
+        ViewCompat.setAccessibilityHeading(binding.settingsTitle, true)
         binding.settingsBack.setOnClickListener { finish() }
-        binding.settingsTmdbWebsite.setOnClickListener {
-            val website = Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.tmdb_website)))
-            try { startActivity(website) } catch (_: ActivityNotFoundException) { /* No browser installed. */ }
+        aboutOpen = savedInstanceState?.getBoolean(ABOUT_OPEN) == true
+        binding.settingsAbout.setOnClickListener {
+            if (!aboutOpen) {
+                aboutOpen = true
+                startActivity(Intent(this, AboutActivity::class.java))
+            }
         }
-        binding.settingsBack.requestFocus()
+        if (savedInstanceState == null) binding.settingsBack.requestFocus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (aboutOpen) {
+            aboutOpen = false
+            if (!binding.settingsAbout.isInTouchMode) binding.settingsAbout.requestFocus()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(ABOUT_OPEN, aboutOpen)
+        super.onSaveInstanceState(outState)
+    }
+
+    private companion object {
+        const val ABOUT_OPEN = "settings.aboutOpen"
     }
 }

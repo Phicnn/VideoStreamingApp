@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
@@ -20,14 +21,14 @@ import com.beswatch.app.data.tmdb.TmdbCatalogMovie
 import com.beswatch.app.data.tmdb.TmdbCatalogPage
 import com.beswatch.app.data.tmdb.TmdbCatalogSeries
 import com.beswatch.app.data.tmdb.TmdbSeriesPage
-import com.beswatch.app.ui.tmdb.TmdbListActivity
 import com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity
 import com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity
-import com.beswatch.app.ui.tmdb.TmdbSeriesListActivity
+import com.google.android.material.button.MaterialButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -76,8 +77,16 @@ class TmdbHomeRailsTest {
 
     private fun screen(): Pair<org.robolectric.android.controller.ActivityController<Fixture>, Fixture> {
         val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
-        layout(controller.get())
-        return controller to controller.get()
+        val activity = controller.get()
+        val deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos()
+        do {
+            layout(activity)
+            if (rail(activity, R.id.catalogContinueRail).findViewHolderForAdapterPosition(0) != null) {
+                return controller to activity
+            }
+            Thread.sleep(10)
+        } while (System.nanoTime() < deadline)
+        error("The seeded Continue card did not finish loading")
     }
 
     private fun layout(activity: Fixture) {
@@ -112,6 +121,9 @@ class TmdbHomeRailsTest {
         Fixture.popularGate = null
         Fixture.trendingGate = null
         Fixture.sectionError = null
+        Fixture.movieRequests.clear()
+        Fixture.seriesRequests.clear()
+        Fixture.unfilteredMovieGate = null
         Fixture.tmdbFavorites = emptyList()
         Fixture.seriesFavorites = emptyList()
         Fixture.seriesPopularCalls = 0
@@ -213,7 +225,7 @@ class TmdbHomeRailsTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun popularSeriesCardOpensDetailsAndAllOpensSeriesList() {
+    @Test fun popularSeriesCardOpensDetailsWithTheSeriesId() {
         val (controller, activity) = screen()
         val card = requireNotNull(
             rail(activity, R.id.catalogSeriesPopularRail).findViewHolderForAdapterPosition(0)
@@ -224,9 +236,6 @@ class TmdbHomeRailsTest {
         assertEquals(TmdbSeriesDetailsActivity::class.java.name, started.component?.className)
         assertEquals(601, started.getIntExtra(TmdbSeriesDetailsActivity.EXTRA_SERIES_ID, 0))
 
-        activity.findViewById<Button>(R.id.catalogSeriesPopularAll).performClick()
-        val all = shadowOf(activity).nextStartedActivity
-        assertEquals(TmdbSeriesListActivity::class.java.name, all.component?.className)
         controller.pause().stop().destroy()
     }
 
@@ -250,19 +259,75 @@ class TmdbHomeRailsTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun tvWordmarkIsSingleAndMovesBetweenRailAndContentWhenRailCollapses() {
+    @Test fun tvWordmarkStaysInRailAndContinueStartsAtTheTopOfHome() {
         val (controller, activity) = screen()
-        val rail = requireNotNull(activity.findViewById<android.view.ViewGroup>(R.id.catalogRail))
-        val railBrand = rail.getChildAt(0)
-        assertTrue(activity.findViewById<View>(R.id.catalogBrandHeader).isShown)
-        assertFalse(railBrand.isShown)
+        val brand = activity.findViewById<TextView>(R.id.catalogRailBrand)
+        val header = activity.findViewById<View>(R.id.catalogBrandHeader)
+        val content = activity.findViewById<View>(R.id.catalogContent)
+        val home = activity.findViewById<View>(R.id.catalogHomeScroll)
+        assertTrue(brand.isShown)
+        assertEquals(View.GONE, header.visibility)
+        assertEquals(content.paddingTop, home.top)
+        assertEquals(0, activity.findViewById<View>(R.id.catalogContinueSection).top)
         assertTrue(activity.findViewById<View>(R.id.catalogRailSeries).requestFocus()); layout(activity)
-        assertTrue(railBrand.isShown)
-        assertFalse(activity.findViewById<View>(R.id.catalogBrandHeader).isShown)
+        assertTrue(brand.isShown)
+        assertEquals(activity.getString(R.string.filmhub_tv_brand), brand.text.toString())
+        assertEquals(View.GONE, header.visibility)
         val card = requireNotNull(rail(activity, R.id.catalogPopularRail).findViewHolderForAdapterPosition(0)).itemView
         assertTrue(card.requestFocus()); layout(activity)
-        assertTrue(activity.findViewById<View>(R.id.catalogBrandHeader).isShown)
-        assertFalse(railBrand.isShown)
+        assertTrue(brand.isShown)
+        assertEquals("BES\nWatch", brand.text.toString())
+        assertEquals(View.GONE, header.visibility)
+        assertEquals(content.paddingTop, home.top)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun tvRailKeepsSelectionWhenFocusMovesAcrossEveryDestination() = verifyRailFocusRoundTrip()
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    fun tabletRailKeepsSelectionWhenFocusMovesAcrossEveryDestination() = verifyRailFocusRoundTrip()
+
+    private fun verifyRailFocusRoundTrip() {
+        LocalCatalogHomeFixture.favorites = listOf(ArchiveEntry("film-one", "Saved Film", null))
+        val (controller, activity) = screen()
+        val rail = activity.findViewById<View>(R.id.catalogRail)
+        val destinations = listOf(
+            R.id.catalogNavHome to R.id.catalogContinueRail,
+            R.id.catalogNavDiscover to R.id.catalogGrid,
+            R.id.catalogRailMovies to R.id.catalogGrid,
+            R.id.catalogRailSeries to R.id.catalogGrid,
+            R.id.catalogNavMyList to R.id.catalogMyListGrid,
+        )
+        val entries = (destinations.map { it.first } + listOf(R.id.catalogNavSources, R.id.catalogNavSearch, R.id.catalogRailSettings))
+            .map { activity.findViewById<MaterialButton>(it) }
+        fun key(code: Int) {
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            layout(activity)
+        }
+        fun assertRailState(expanded: Boolean, selected: View) {
+            assertEquals(if (expanded) 176 else 64, rail.width)
+            assertEquals(expanded, rail.hasFocus())
+            assertEquals(listOf(selected), entries.filter { it.isSelected })
+            for (entry in entries) {
+                assertNotNull(entry.icon)
+                assertTrue(entry.contentDescription.isNotBlank())
+                assertEquals(if (expanded) entry.contentDescription.toString() else "", entry.text.toString())
+            }
+        }
+        for ((destinationId, gridId) in destinations) {
+            val destination = activity.findViewById<View>(destinationId)
+            assertTrue(destination.requestFocus()); layout(activity)
+            key(KeyEvent.KEYCODE_ENTER)
+            assertSame(destination, activity.window.decorView.findFocus())
+            assertRailState(expanded = true, selected = destination)
+            enterDestinationContent(activity, destinationId)
+            assertTrue(activity.findViewById<View>(gridId).hasFocus())
+            assertRailState(expanded = false, selected = destination)
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertSame(destination, activity.window.decorView.findFocus())
+            assertRailState(expanded = true, selected = destination)
+        }
         controller.pause().stop().destroy()
     }
 
@@ -292,7 +357,8 @@ class TmdbHomeRailsTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun tvVerticalDpadIncludesPopularBetweenContinueAndDiscover() {
+    @Test fun tvVerticalDpadSkipsAnEmptyDiscoverShelf() {
+        Fixture.trending = page()
         val (controller, activity) = screen()
         val continueCard = requireNotNull(
             rail(activity, R.id.catalogContinueRail).findViewHolderForAdapterPosition(0)
@@ -313,10 +379,10 @@ class TmdbHomeRailsTest {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN))
         layout(activity)
         assertNotNull(rail(activity, R.id.catalogSeriesPopularRail).findFocus())
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN))
-        layout(activity)
-        assertNotNull(rail(activity, R.id.catalogMovieRail).findFocus())
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertNotNull(rail(activity, R.id.catalogPopularRail).findFocus())
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(continueCard.hasFocus())
         controller.pause().stop().destroy()
     }
 
@@ -393,22 +459,99 @@ class TmdbHomeRailsTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun viewAllActionsOpenTheTmdbLists() {
+    @Test fun homeShelvesFollowTheSameVisualAndDpadOrder() {
+        LocalCatalogHomeFixture.favorites = listOf(ArchiveEntry("film-one", "Saved Film", null))
         val (controller, activity) = screen()
-        val popular = activity.findViewById<Button>(R.id.catalogPopularAll)
-        assertTrue(popular.isEnabled)
-        popular.performClick()
-        var started = shadowOf(activity).nextStartedActivity
-        assertEquals(TmdbListActivity::class.java.name, started.component?.className)
-        assertEquals(TmdbListActivity.MODE_POPULAR, started.getStringExtra("tmdb.list.mode"))
-
-        val discover = activity.findViewById<Button>(R.id.catalogDiscoverAll)
-        assertTrue(discover.isEnabled)
-        discover.performClick()
-        started = shadowOf(activity).nextStartedActivity
-        assertEquals(TmdbListActivity::class.java.name, started.component?.className)
-        assertEquals(TmdbListActivity.MODE_TRENDING, started.getStringExtra("tmdb.list.mode"))
+        val shelves = listOf(
+            R.id.catalogContinueRail,
+            R.id.catalogMovieRail,
+            R.id.catalogPopularRail,
+            R.id.catalogSeriesPopularRail,
+            R.id.catalogFavoritesRail,
+        ).map { rail(activity, it) }
+        val continueSection = activity.findViewById<View>(R.id.catalogContinueSection)
+        assertTrue(continueSection.isShown)
+        val shelfRows = listOf(continueSection) + shelves.drop(1)
+        assertTrue(shelfRows.zipWithNext().all { (a, b) -> a.bottom <= b.top })
+        assertEquals(activity.getString(R.string.catalog_nav_movies), activity.findViewById<TextView>(R.id.catalogPopularTitle).text.toString())
+        assertEquals(activity.getString(R.string.catalog_nav_series), activity.findViewById<TextView>(R.id.catalogSeriesPopularTitle).text.toString())
+        assertTrue(requireNotNull(shelves.first().findViewHolderForAdapterPosition(0)).itemView.requestFocus())
+        for (shelf in shelves.drop(1)) {
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue(requireNotNull(shelf.findViewHolderForAdapterPosition(0)).itemView.hasFocus())
+        }
+        for (shelf in shelves.dropLast(1).asReversed()) {
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue(requireNotNull(shelf.findViewHolderForAdapterPosition(0)).itemView.hasFocus())
+        }
         controller.pause().stop().destroy()
+    }
+
+    @Test fun seeAllAndSidebarOpenTheSameDestinationsAndReturnHomeOnBack() {
+        LocalCatalogHomeFixture.favorites = listOf(ArchiveEntry("film-one", "Saved Film", null))
+        val (controller, activity) = screen()
+        val actions = listOf(
+            Triple(R.id.catalogMovieRail, R.id.catalogDiscoverAll, R.id.catalogNavDiscover),
+            Triple(R.id.catalogPopularRail, R.id.catalogPopularAll, R.id.catalogRailMovies),
+            Triple(R.id.catalogSeriesPopularRail, R.id.catalogSeriesPopularAll, R.id.catalogRailSeries),
+            Triple(R.id.catalogFavoritesRail, R.id.catalogFavoritesAll, R.id.catalogNavMyList),
+        )
+        val navHome = activity.findViewById<View>(R.id.catalogNavHome)
+        val home = activity.findViewById<View>(R.id.catalogHomeScroll)
+        for ((shelfId, actionId, destinationId) in actions) {
+            val shelf = rail(activity, shelfId)
+            val action = activity.findViewById<View>(actionId)
+            val destination = activity.findViewById<View>(destinationId)
+            val grid = rail(activity, if (destinationId == R.id.catalogNavMyList) R.id.catalogMyListGrid else R.id.catalogGrid)
+            val lastCard = requireNotNull(shelf.findViewHolderForAdapterPosition(shelf.adapter!!.itemCount - 1)).itemView
+            assertTrue(lastCard.requestFocus()); layout(activity)
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue(action.hasFocus())
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue(lastCard.hasFocus())
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+            var expectedCount: Int? = null
+            for (trigger in listOf(action, destination)) {
+                assertTrue(trigger.requestFocus()); layout(activity)
+                homeKey(activity, KeyEvent.KEYCODE_ENTER)
+                assertNull(shadowOf(activity).nextStartedActivity)
+                assertFalse(home.isShown)
+                assertTrue(destination.isSelected)
+                assertSame(destination, activity.window.decorView.findFocus())
+                assertTrue(grid.isShown)
+                val count = requireNotNull(grid.adapter).itemCount
+                assertTrue("Destination ${destination.id} via ${trigger.id} should have populated content", count > 0)
+                expectedCount?.let { assertEquals(it, count) }
+                expectedCount = count
+                enterDestinationContent(activity, destinationId)
+                assertTrue(grid.hasFocus())
+                activity.onBackPressedDispatcher.onBackPressed(); layout(activity)
+                assertTrue(home.isShown)
+                assertTrue(navHome.isSelected)
+                assertFalse(destination.isSelected)
+            }
+        }
+        controller.pause().stop().destroy()
+    }
+
+    private fun homeKey(activity: Fixture, code: Int) {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        layout(activity)
+    }
+
+    private fun enterDestinationContent(activity: Fixture, destinationId: Int) {
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (destinationId == R.id.catalogNavDiscover) {
+            assertTrue(activity.findViewById<View>(R.id.catalogSectionFilters).hasFocus())
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        if (destinationId == R.id.catalogNavDiscover || destinationId == R.id.catalogRailMovies ||
+            destinationId == R.id.catalogRailSeries
+        ) {
+            assertTrue(activity.findViewById<View>(R.id.catalogGenreChips).hasFocus())
+            homeKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        }
     }
 
     @Test fun moviesAndDiscoverSectionsUseTmdbGridAndOpenDetails() {
@@ -423,6 +566,93 @@ class TmdbHomeRailsTest {
         val started = shadowOf(activity).nextStartedActivity
         assertEquals(TmdbMovieDetailsActivity::class.java.name, started.component?.className)
         assertEquals(301, started.getIntExtra(TmdbMovieDetailsActivity.EXTRA_TMDB_ID, 0))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun discoverTypeAndGenreRowsReachMixedEndpointsAndKeepTypedDetailFocus() {
+        Fixture.seriesSectionPages[1] = TmdbSeriesPage(1, 1, 1, listOf(series(301, "Matching Series")))
+        val (controller, activity) = screen()
+        val discover = activity.findViewById<View>(R.id.catalogNavDiscover)
+        assertTrue(discover.requestFocus()); layout(activity)
+        homeKey(activity, KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf(1 to null), Fixture.movieRequests)
+        assertEquals(listOf(1 to null), Fixture.seriesRequests)
+        val types = activity.findViewById<ViewGroup>(R.id.catalogSectionFilters)
+        assertEquals(listOf(R.id.catalogFilterAll, R.id.catalogNavMovies, R.id.catalogNavSeries),
+            (0 until types.childCount).map { types.getChildAt(it).id })
+        val genres = activity.findViewById<ViewGroup>(R.id.catalogGenreChips)
+        val all = genres.getChildAt(0)
+        val action = requireNotNull(genres.findViewWithTag<View>("genre:28"))
+        assertEquals("genre:all", all.tag)
+        assertEquals(activity.getString(R.string.catalog_tmdb_genre_all), (all as Button).text.toString())
+        assertFalse(activity.findViewById<View>(R.id.catalogGenreOverflow).isShown)
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(types.getChildAt(0).hasFocus())
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(all.hasFocus())
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(action.hasFocus())
+        homeKey(activity, KeyEvent.KEYCODE_ENTER)
+        assertTrue(action.hasFocus() && action.isSelected)
+        assertEquals(1 to 28, Fixture.movieRequests.last())
+        assertEquals(1 to 10759, Fixture.seriesRequests.last())
+        homeKey(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        val grid = rail(activity, R.id.catalogGrid)
+        assertEquals(3, grid.adapter!!.itemCount)
+        val movieCard = requireNotNull(grid.findViewHolderForAdapterPosition(0)).itemView
+        val seriesCard = requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView
+        assertTrue(movieCard.hasFocus())
+        assertTrue(seriesCard.requestFocus())
+        homeKey(activity, KeyEvent.KEYCODE_ENTER)
+        val details = shadowOf(activity).nextStartedActivity
+        assertEquals(TmdbSeriesDetailsActivity::class.java.name, details.component?.className)
+        assertEquals(301, details.getIntExtra(TmdbSeriesDetailsActivity.EXTRA_SERIES_ID, 0))
+        controller.pause().resume().visible(); layout(activity)
+        assertTrue(action.isSelected)
+        assertTrue(requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView.hasFocus())
+        assertEquals(listOf(1 to null, 1 to 28), Fixture.movieRequests)
+        assertEquals(listOf(1 to null, 1 to 10759), Fixture.seriesRequests)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun aNewBrowseFilterCancelsPendingResultsAndOnlyPublishesTheNewQuery() {
+        val pending = CompletableDeferred<TmdbCatalogPage>()
+        Fixture.unfilteredMovieGate = pending
+        val (controller, activity) = screen()
+        activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
+        assertTrue(activity.findViewById<View>(R.id.catalogLoading).isShown)
+        assertFalse(rail(activity, R.id.catalogGrid).isShown)
+        val types = activity.findViewById<ViewGroup>(R.id.catalogSectionFilters)
+        types.findViewById<View>(R.id.catalogNavSeries).performClick(); layout(activity)
+        assertTrue(types.findViewById<View>(R.id.catalogNavSeries).isSelected)
+        assertEquals(listOf(1 to null), Fixture.movieRequests)
+        assertEquals(listOf(1 to null, 1 to null), Fixture.seriesRequests)
+        val grid = rail(activity, R.id.catalogGrid)
+        assertEquals(2, grid.adapter!!.itemCount)
+        pending.complete(page(movie(999, "Cancelled Movie"))); layout(activity)
+        assertEquals(2, grid.adapter!!.itemCount)
+        assertTrue(types.findViewById<View>(R.id.catalogNavSeries).isSelected)
+        assertFalse(activity.findViewById<View>(R.id.catalogLoading).isShown)
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun phoneTapChangesBrowseTypeAndGenreWithoutOpeningAnotherScreen() {
+        val (controller, activity) = screen()
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        activity.findViewById<View>(R.id.catalogNavDiscover).performClick(); layout(activity)
+        val types = activity.findViewById<ViewGroup>(R.id.catalogSectionFilters)
+        types.findViewById<View>(R.id.catalogNavMovies).performClick(); layout(activity)
+        val genres = activity.findViewById<ViewGroup>(R.id.catalogGenreChips)
+        val mystery = requireNotNull(genres.findViewWithTag<View>("genre:9648"))
+        mystery.performClick(); layout(activity)
+        assertTrue(mystery.isSelected)
+        assertTrue(types.findViewById<View>(R.id.catalogNavMovies).isSelected)
+        assertTrue(activity.findViewById<View>(R.id.catalogGenreScroll).canScrollHorizontally(1))
+        assertEquals(listOf(1 to null, 1 to null, 1 to 9648), Fixture.movieRequests)
+        assertEquals(listOf(1 to null), Fixture.seriesRequests)
+        assertEquals(2, rail(activity, R.id.catalogGrid).adapter!!.itemCount)
+        assertNull(shadowOf(activity).nextStartedActivity)
         controller.pause().stop().destroy()
     }
 
@@ -601,7 +831,9 @@ class TmdbHomeRailsTest {
             trendingError?.let { throw it }
             return trending ?: TmdbCatalogPage(1, 1, 0, emptyList())
         }
-        override suspend fun loadTmdbSectionPage(section: CatalogSection, page: Int): TmdbCatalogPage {
+        override suspend fun loadTmdbMovieSectionPage(page: Int, genreId: Int?): TmdbCatalogPage {
+            movieRequests += page to genreId
+            if (genreId == null) unfilteredMovieGate?.let { return it.await() }
             sectionError?.let { throw it }
             return sectionPages[page] ?: TmdbCatalogPage(page, page, 0, emptyList())
         }
@@ -612,8 +844,10 @@ class TmdbHomeRailsTest {
             seriesPopularError?.let { throw it }
             return seriesPopular
         }
-        override suspend fun loadTmdbSeriesSectionPage(page: Int): TmdbSeriesPage =
-            seriesSectionPages[page] ?: TmdbSeriesPage(page, page, 0, emptyList())
+        override suspend fun loadTmdbSeriesSectionPage(page: Int, genreId: Int?): TmdbSeriesPage {
+            seriesRequests += page to genreId
+            return seriesSectionPages[page] ?: TmdbSeriesPage(page, page, 0, emptyList())
+        }
         override suspend fun loadEmbeddedMyListThumbnail(identifier: String): Bitmap? {
             if (TmdbLibraryStore.movieId(identifier) != null) {
                 embeddedThumbnailLoads++
@@ -631,6 +865,9 @@ class TmdbHomeRailsTest {
             var tmdbFavorites: List<TmdbFavorite> = emptyList()
             var seriesFavorites: List<TmdbSeriesFavorite> = emptyList()
             var sectionError: TmdbCatalogException? = null
+            val movieRequests = mutableListOf<Pair<Int, Int?>>()
+            val seriesRequests = mutableListOf<Pair<Int, Int?>>()
+            var unfilteredMovieGate: CompletableDeferred<TmdbCatalogPage>? = null
             var popularError: TmdbCatalogException? = null
             var trendingError: TmdbCatalogException? = null
             var popularGate: CompletableDeferred<Unit>? = null

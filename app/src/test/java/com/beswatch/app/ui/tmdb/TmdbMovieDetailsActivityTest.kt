@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.descendants
 import com.beswatch.app.R
 import com.beswatch.app.data.tmdb.TmdbCatalogException
 import com.beswatch.app.data.tmdb.TmdbMovie
@@ -244,6 +245,8 @@ class TmdbMovieDetailsActivityTest {
         val (controller, activity) = screen()
         val root = activity.findViewById<View>(R.id.tmdbDetailsScroll)
         assertTrue(root.isShown)
+        assertTrue((root as ViewGroup).descendants.filterIsInstance<TextView>()
+            .none { it.text.toString() == activity.getString(R.string.tmdb_notice) })
         assertEquals("Film", activity.findViewById<TextView>(R.id.tmdbDetailsTitle).text.toString())
         assertEquals(activity.getString(R.string.tmdb_original_title, "The Film"), activity.findViewById<TextView>(R.id.tmdbDetailsOriginal).text.toString())
         assertEquals(activity.getString(R.string.tmdb_year, "2024"), activity.findViewById<TextView>(R.id.tmdbDetailsYear).text.toString())

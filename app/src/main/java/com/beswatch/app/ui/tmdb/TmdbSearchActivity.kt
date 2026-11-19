@@ -2,76 +2,100 @@ package com.beswatch.app.ui.tmdb
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Parcelable
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.BundleCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveThumbnailLoader
 import com.beswatch.app.data.archive.M3uCatalogItem
+import com.beswatch.app.data.catalog.ContentKind
 import com.beswatch.app.data.tmdb.TmdbCatalogException
-import com.beswatch.app.data.tmdb.TmdbCatalogMovie
 import com.beswatch.app.data.tmdb.TmdbCatalogPage
 import com.beswatch.app.data.tmdb.TmdbCatalogRepository
-import com.beswatch.app.data.tmdb.TmdbCatalogSeries
 import com.beswatch.app.data.tmdb.TmdbSeriesPage
 import com.beswatch.app.data.tmdb.TmdbTvRepository
 import com.beswatch.app.databinding.ActivityTmdbSearchBinding
 import com.beswatch.app.ui.M3uCatalogAdapter
+import com.beswatch.app.ui.catalog.TmdbBrowseItem
+import com.beswatch.app.ui.catalog.applyTmdbBrowseFilterStyle
+import com.beswatch.app.ui.catalog.setTmdbPosterOffsets
+import com.beswatch.app.ui.catalog.tmdbPosterColumns
+import com.beswatch.app.ui.catalog.tmdbPosterGapDp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * TMDb search with independent movie and series paging. The default scope is Movies so existing
- * film-search behaviour and tests remain intact. The source catalogue search is separate.
- */
+/** TMDb's movie and series searches retain separate paging in one typed results grid. */
 open class TmdbSearchActivity : AppCompatActivity() {
-    private enum class Scope { MOVIES, SERIES, ALL;
-        val includesMovies: Boolean get() = this != SERIES
-        val includesSeries: Boolean get() = this != MOVIES
+    private enum class Scope { ALL, MOVIES, SERIES }
+
+    private class SearchResults(val kind: ContentKind) {
+        var rows = emptyList<TmdbBrowseItem>()
+        var page = 0
+        var hasMore = false
+        var loading = false
+        var error: String? = null
+        var failedPage = 1
+        var request: Job? = null
+        var generation = 0
+
+        fun reset() {
+            generation++
+            request?.cancel()
+            request = null
+            rows = emptyList()
+            page = 0
+            hasMore = false
+            loading = false
+            error = null
+            failedPage = 1
+        }
     }
 
+    private data class SearchPage(val rows: List<TmdbBrowseItem>, val page: Int, val hasMore: Boolean)
+
     private lateinit var binding: ActivityTmdbSearchBinding
+    private lateinit var layout: GridLayoutManager
+    private lateinit var cards: M3uCatalogAdapter
     private val repository by lazy { createRepository() }
     private val tvRepository by lazy { createTvRepository() }
     private val imageLoader by lazy { ArchiveThumbnailLoader() }
-    private lateinit var cards: M3uCatalogAdapter
-    private lateinit var seriesCards: M3uCatalogAdapter
-    private var rows: List<TmdbCatalogMovie> = emptyList()
-    private var seriesRows: List<TmdbCatalogSeries> = emptyList()
+    private val movies = SearchResults(ContentKind.MOVIE)
+    private val series = SearchResults(ContentKind.SERIES)
+    private var displayed = emptyList<TmdbBrowseItem>()
     private var debounce: Job? = null
-    private var request: Job? = null
-    private var seriesRequest: Job? = null
-    private var generation = 0
-    private var seriesGeneration = 0
     private var activeQuery = ""
-    private var page = 0
-    private var seriesPage = 0
-    private var hasMore = false
-    private var seriesHasMore = false
-    private var loading = false
-    private var seriesLoading = false
+    private var scope = Scope.ALL
     private var savedLayout: Parcelable? = null
-    private var savedSeriesLayout: Parcelable? = null
-    private var suppressTextChanges = false
-    private var scope = Scope.MOVIES
+    private var detailKey: String? = null
+    private val resizeResults = Runnable { updateColumns() }
+
+    private val television: Boolean get() =
+        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
 
     protected open val debounceMillis: Long get() = 350L
     protected open fun createRepository(): TmdbCatalogRepository = TmdbCatalogRepository()
     protected open fun createTvRepository(): TmdbTvRepository = TmdbTvRepository()
-    protected open suspend fun search(query: String, page: Int): TmdbCatalogPage =
-        repository.search(query, page)
-    protected open suspend fun searchSeries(query: String, page: Int): TmdbSeriesPage =
-        tvRepository.search(query, page)
+    protected open suspend fun search(query: String, page: Int): TmdbCatalogPage = repository.search(query, page)
+    protected open suspend fun searchSeries(query: String, page: Int): TmdbSeriesPage = tvRepository.search(query, page)
     protected open suspend fun loadThumbnail(url: String): Bitmap? =
         if (url.startsWith("https://image.tmdb.org/t/p/")) imageLoader.loadUrl(url, sameOriginOnly = true) else null
 
@@ -79,342 +103,314 @@ open class TmdbSearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTmdbSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        val columns = if (resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_TYPE_MASK ==
-            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-        ) 6 else resources.getInteger(R.integer.catalog_columns)
-        binding.tmdbSearchResults.layoutManager = GridLayoutManager(this, columns)
-        binding.tmdbSearchSeriesResults.layoutManager = GridLayoutManager(this, columns)
-        cards = M3uCatalogAdapter(
-            emptyList(), lifecycleScope, { url -> loadThumbnail(url) },
-            { _ -> },
-            { index ->
-                if (!binding.tmdbSearchResults.hasPendingAdapterUpdates()) {
-                    rows.getOrNull(index)?.let { startActivity(TmdbMovieDetailsActivity.intent(this, it.id)) }
-                }
-            },
-            posterGrid = true,
-        )
-        seriesCards = M3uCatalogAdapter(
-            emptyList(), lifecycleScope, { url -> loadThumbnail(url) },
-            { _ -> },
-            { index ->
-                if (!binding.tmdbSearchSeriesResults.hasPendingAdapterUpdates()) {
-                    seriesRows.getOrNull(index)?.let { startActivity(TmdbSeriesDetailsActivity.intent(this, it.id)) }
-                }
-            },
-            posterGrid = true,
-        )
-        binding.tmdbSearchResults.adapter = cards
-        binding.tmdbSearchSeriesResults.adapter = seriesCards
-        cards.setImagesEnabled(true)
-        seriesCards.setImagesEnabled(true)
+        configureResultsGrid()
 
         scope = savedInstanceState?.getString(KEY_SCOPE)?.let { value ->
             Scope.entries.firstOrNull { it.name == value }
-        } ?: Scope.MOVIES
+        } ?: Scope.ALL
+        savedLayout = savedInstanceState?.let { BundleCompat.getParcelable(it, KEY_LAYOUT, Parcelable::class.java) }
+        val query = binding.tmdbSearchQuery
+        val restoredQuery = savedInstanceState?.getString(KEY_QUERY).orEmpty()
+        query.setText(restoredQuery)
+        query.setSelection(restoredQuery.length)
+        query.doAfterTextChanged { schedule(it?.toString().orEmpty()) }
+        query.setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            if (debounce != null) {
+                debounce?.cancel()
+                debounce = null
+                loadMissingResults()
+            }
+            true
+        }
+
         binding.tmdbSearchBack.setOnClickListener { finish() }
         binding.tmdbSearchClear.setOnClickListener {
-            binding.tmdbSearchQuery.setText("")
-            binding.tmdbSearchQuery.requestFocus()
+            query.requestFocus()
+            query.setText("")
         }
-        binding.tmdbSearchScopeMovies.setOnClickListener { selectScope(Scope.MOVIES) }
-        binding.tmdbSearchScopeSeries.setOnClickListener { selectScope(Scope.SERIES) }
-        binding.tmdbSearchScopeAll.setOnClickListener { selectScope(Scope.ALL) }
-        binding.tmdbSearchRetry.setOnClickListener { retryCurrent() }
-        binding.tmdbSearchSeriesRetry.setOnClickListener { retrySeries() }
-        binding.tmdbSearchMore.setOnClickListener {
-            if (!loading && hasMore) beginSearch(activeQuery, page + 1, append = true)
+        val filters = listOf(binding.tmdbSearchScopeAll, binding.tmdbSearchScopeMovies, binding.tmdbSearchScopeSeries)
+        filters.zip(Scope.entries).forEach { (button, next) ->
+            button.applyTmdbBrowseFilterStyle()
+            button.setOnClickListener { selectScope(next) }
         }
-        binding.tmdbSearchSeriesMore.setOnClickListener {
-            if (!seriesLoading && seriesHasMore) beginSeriesSearch(activeQuery, seriesPage + 1, append = true)
-        }
-        binding.tmdbSearchQuery.doAfterTextChanged { editable ->
-            if (!suppressTextChanges) schedule(editable?.toString().orEmpty().trim())
-        }
-        val restoredQuery = savedInstanceState?.getString(KEY_QUERY).orEmpty()
-        savedLayout = savedInstanceState?.let { BundleCompat.getParcelable(it, KEY_LAYOUT, Parcelable::class.java) }
-        savedSeriesLayout = savedInstanceState?.let {
-            BundleCompat.getParcelable(it, KEY_SERIES_LAYOUT, Parcelable::class.java)
-        }
-        updateScope()
-        if (restoredQuery.isNotBlank()) {
-            suppressTextChanges = true
-            binding.tmdbSearchQuery.setText(restoredQuery)
-            binding.tmdbSearchQuery.setSelection(restoredQuery.length)
-            suppressTextChanges = false
-            activeQuery = restoredQuery.trim()
-            if (activeQuery.length >= MIN_QUERY) {
-                binding.tmdbSearchQuery.post {
-                    if (scope.includesMovies) beginSearch(activeQuery, 1)
-                    if (scope.includesSeries) beginSeriesSearch(activeQuery, 1)
-                }
-            } else {
-                showMinimum()
+        binding.tmdbSearchRetry.setOnClickListener { loadPage(movies, movies.failedPage) }
+        binding.tmdbSearchSeriesRetry.setOnClickListener { loadPage(series, series.failedPage) }
+        binding.tmdbSearchMore.setOnClickListener { if (movies.hasMore) loadPage(movies, movies.page + 1) }
+        binding.tmdbSearchSeriesMore.setOnClickListener { if (series.hasMore) loadPage(series, series.page + 1) }
+
+        schedule(restoredQuery, restoring = true)
+        renderResults()
+        query.requestFocus()
+    }
+
+    private fun configureResultsGrid() {
+        val results = binding.tmdbSearchResults
+        layout = GridLayoutManager(this, 1)
+        results.layoutManager = layout
+        cards = M3uCatalogAdapter(
+            emptyList(), lifecycleScope, { url -> loadThumbnail(url) },
+            { _ -> }, ::openDetails, posterGrid = true, compactPosterCaption = true,
+        )
+        results.adapter = cards
+        cards.setImagesEnabled(true)
+        results.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                val density = resources.displayMetrics.density
+                setTmdbPosterOffsets(outRect, view, layout.spanCount,
+                    (tmdbPosterGapDp(television) * density).toInt(), (16 * density).toInt(),
+                    parent.layoutDirection == View.LAYOUT_DIRECTION_RTL)
             }
-        } else {
-            showMinimum()
+        })
+        results.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                results.removeCallbacks(resizeResults)
+                results.post(resizeResults)
+            }
         }
-        binding.tmdbSearchQuery.requestFocus()
+    }
+
+    private fun updateColumns() {
+        val results = binding.tmdbSearchResults
+        if (results.width <= 0) return
+        val width = results.width - results.paddingStart - results.paddingEnd
+        val spans = tmdbPosterColumns(width, resources.displayMetrics.density, television)
+        if (spans == layout.spanCount) return
+        val focused = results.findFocus()?.let(results::findContainingItemView)
+        val anchor = focused ?: layout.findViewByPosition(layout.findFirstVisibleItemPosition())
+        val position = anchor?.let(results::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+        val offset = anchor?.let { layout.getDecoratedTop(it) - results.paddingTop } ?: 0
+        layout.spanCount = spans
+        results.invalidateItemDecorations()
+        if (position != RecyclerView.NO_POSITION) layout.scrollToPositionWithOffset(position, offset)
+    }
+
+    private fun schedule(raw: String, restoring: Boolean = false) {
+        binding.tmdbSearchClear.isVisible = raw.isNotEmpty()
+        val query = raw.trim()
+        if (query == activeQuery) return
+        activeQuery = query
+        debounce?.cancel()
+        debounce = null
+        movies.reset()
+        series.reset()
+        if (!restoring) savedLayout = null
+        if (query.length >= MIN_QUERY) {
+            debounce = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+                if (!restoring) delay(debounceMillis)
+                debounce = null
+                loadMissingResults()
+            }
+            debounce?.start()
+        }
+        renderResults()
     }
 
     private fun selectScope(next: Scope) {
         if (scope == next) return
         scope = next
-        updateScope()
-        val query = activeQuery.ifBlank { binding.tmdbSearchQuery.text.toString().trim() }
-        if (query.length < MIN_QUERY) {
-            showMinimum()
-            return
-        }
-        if (scope.includesMovies && rows.isEmpty() && !loading) beginSearch(query, 1)
-        if (scope.includesSeries && seriesRows.isEmpty() && !seriesLoading) beginSeriesSearch(query, 1)
+        hideKeyboard()
+        if (debounce == null) loadMissingResults()
+        else renderResults()
     }
 
-    private fun updateScope() {
+    private fun loadMissingResults() {
+        if (activeQuery.length >= MIN_QUERY) {
+            if (scope != Scope.SERIES && movies.page == 0 && movies.error == null) loadPage(movies, 1)
+            if (scope != Scope.MOVIES && series.page == 0 && series.error == null) loadPage(series, 1)
+        }
+        renderResults()
+    }
+
+    private fun loadPage(results: SearchResults, requestedPage: Int) {
+        val query = activeQuery
+        if (query.length < MIN_QUERY || results.loading) return
+        val generation = ++results.generation
+        results.loading = true
+        results.error = null
+        renderResults()
+        results.request = lifecycleScope.launch {
+            try {
+                val found = if (results.kind == ContentKind.MOVIE) {
+                    val page = search(query, requestedPage)
+                    SearchPage(page.items.map { TmdbBrowseItem(it.id, ContentKind.MOVIE, it.title, it.posterUrl) },
+                        page.page, page.hasMore)
+                } else {
+                    val page = searchSeries(query, requestedPage)
+                    SearchPage(page.items.map { TmdbBrowseItem(it.id, ContentKind.SERIES, it.name, it.posterUrl) },
+                        page.page, page.hasMore)
+                }
+                if (generation != results.generation) return@launch
+                results.rows = if (requestedPage == 1) found.rows else (results.rows + found.rows).distinctBy { it.key }
+                results.page = found.page
+                results.hasMore = found.hasMore
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (generation == results.generation) {
+                    results.failedPage = requestedPage
+                    results.error = if (failure is TmdbCatalogException) searchError(failure)
+                        else getString(R.string.tmdb_search_error)
+                }
+            } finally {
+                if (generation == results.generation) {
+                    results.loading = false
+                    renderResults()
+                }
+            }
+        }
+    }
+
+    private fun renderResults() {
+        val showMovies = scope != Scope.SERIES
+        val showSeries = scope != Scope.MOVIES
+        binding.tmdbSearchScopeAll.isSelected = scope == Scope.ALL
         binding.tmdbSearchScopeMovies.isSelected = scope == Scope.MOVIES
         binding.tmdbSearchScopeSeries.isSelected = scope == Scope.SERIES
-        binding.tmdbSearchScopeAll.isSelected = scope == Scope.ALL
-        binding.tmdbSearchMoviesHeader.isVisible = scope == Scope.ALL
-        binding.tmdbSearchSeriesHeader.isVisible = scope == Scope.ALL
-        binding.tmdbSearchResults.isVisible = scope.includesMovies && rows.isNotEmpty()
-        binding.tmdbSearchSeriesResults.isVisible = scope.includesSeries && seriesRows.isNotEmpty()
-        binding.tmdbSearchMore.isVisible = scope.includesMovies && hasMore && rows.isNotEmpty() && !loading
-        binding.tmdbSearchSeriesMore.isVisible =
-            scope.includesSeries && seriesHasMore && seriesRows.isNotEmpty() && !seriesLoading
-        if (!scope.includesMovies) binding.tmdbSearchStatus.isVisible = false
-        if (!scope.includesSeries) {
-            binding.tmdbSearchSeriesStatus.isVisible = false
-            binding.tmdbSearchSeriesRetry.isVisible = false
-        }
-        binding.tmdbSearchProgress.isVisible = loading || seriesLoading
-    }
-
-    private fun schedule(query: String) {
-        debounce?.cancel()
-        request?.cancel()
-        seriesRequest?.cancel()
-        loading = false
-        seriesLoading = false
-        activeQuery = query
-        if (query.length < MIN_QUERY) {
-            rows = emptyList()
-            seriesRows = emptyList()
-            page = 0
-            seriesPage = 0
-            hasMore = false
-            seriesHasMore = false
-            cards.submit(emptyList())
-            seriesCards.submit(emptyList())
-            binding.tmdbSearchProgress.isVisible = false
-            binding.tmdbSearchRetry.isVisible = false
-            binding.tmdbSearchSeriesRetry.isVisible = false
-            binding.tmdbSearchMore.isVisible = false
-            binding.tmdbSearchSeriesMore.isVisible = false
-            showMinimum()
-            return
-        }
-        binding.tmdbSearchStatus.setText(R.string.tmdb_search_loading)
-        binding.tmdbSearchSeriesStatus.setText(R.string.tmdb_series_search_loading)
-        binding.tmdbSearchProgress.isVisible = true
-        debounce = lifecycleScope.launch {
-            delay(debounceMillis)
-            if (scope.includesMovies) beginSearch(query, 1)
-            if (scope.includesSeries) beginSeriesSearch(query, 1)
-        }
-    }
-
-    private fun showMinimum() {
-        if (scope.includesMovies) {
-            binding.tmdbSearchStatus.setText(R.string.tmdb_search_minimum)
-            binding.tmdbSearchStatus.isVisible = true
-        } else {
-            binding.tmdbSearchStatus.isVisible = false
-        }
-        if (scope.includesSeries) {
-            binding.tmdbSearchSeriesStatus.setText(R.string.tmdb_search_minimum)
-            binding.tmdbSearchSeriesStatus.isVisible = true
-        } else {
-            binding.tmdbSearchSeriesStatus.isVisible = false
-        }
-        binding.tmdbSearchProgress.isVisible = false
-        binding.tmdbSearchRetry.isVisible = false
-        binding.tmdbSearchSeriesRetry.isVisible = false
-        binding.tmdbSearchMore.isVisible = false
-        binding.tmdbSearchSeriesMore.isVisible = false
-    }
-
-    private fun retryCurrent() {
-        val query = activeQuery.ifBlank { binding.tmdbSearchQuery.text.toString().trim() }
-        if (query.length < MIN_QUERY) return
-        if (scope.includesMovies) beginSearch(query, 1)
-        if (scope.includesSeries) beginSeriesSearch(query, 1)
-    }
-
-    private fun retrySeries() {
-        val query = activeQuery.ifBlank { binding.tmdbSearchQuery.text.toString().trim() }
-        if (query.length >= MIN_QUERY) beginSeriesSearch(query, 1)
-    }
-
-    private fun beginSearch(query: String, requestedPage: Int, append: Boolean = false) {
-        val normalized = query.trim()
-        if (normalized.length < MIN_QUERY) return
-        debounce?.cancel()
-        request?.cancel()
-        val current = ++generation
-        activeQuery = normalized
-        loading = true
-        binding.tmdbSearchRetry.isVisible = false
-        binding.tmdbSearchProgress.isVisible = true
-        binding.tmdbSearchStatus.isVisible = true
-        binding.tmdbSearchStatus.setText(if (append) R.string.tmdb_search_loading_more else R.string.tmdb_search_loading)
-        binding.tmdbSearchMore.isVisible = false
-        if (!append) {
-            rows = emptyList()
-            cards.submit(emptyList())
-        }
-        updateScope()
-        request = lifecycleScope.launch {
-            try {
-                val result = search(normalized, requestedPage)
-                if (current != generation || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
-                rows = if (append) (rows + result.items).distinctBy { it.id } else result.items
-                page = result.page
-                hasMore = result.hasMore
-                binding.tmdbSearchProgress.isVisible = seriesLoading
-                loading = false
-                cards.submit(rows.map { M3uCatalogItem(it.title, "", it.posterUrl) })
-                if (!append) restoreLayout()
-                binding.tmdbSearchMore.isVisible = scope.includesMovies && hasMore && rows.isNotEmpty()
-                binding.tmdbSearchStatus.isVisible = scope.includesMovies &&
-                    (rows.isEmpty() || hasMore)
-                if (rows.isEmpty()) {
-                    binding.tmdbSearchStatus.setText(R.string.tmdb_search_empty)
-                } else if (hasMore) {
-                    binding.tmdbSearchStatus.setText(R.string.tmdb_search_more)
+        val busy = debounce != null || (showMovies && movies.loading) || (showSeries && series.loading)
+        val movieError = movies.error.takeIf { showMovies }
+        val seriesError = series.error.takeIf { showSeries }
+        val next = when (scope) {
+            Scope.MOVIES -> movies.rows
+            Scope.SERIES -> series.rows
+            Scope.ALL -> buildList {
+                repeat(maxOf(movies.rows.size, series.rows.size)) { index ->
+                    movies.rows.getOrNull(index)?.let(::add)
+                    series.rows.getOrNull(index)?.let(::add)
                 }
-                updateScope()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: TmdbCatalogException) {
-                if (current == generation) showError(searchError(failure))
-            } catch (_: Exception) {
-                if (current == generation) showError(getString(R.string.tmdb_search_error))
             }
         }
+        // Hold the scroll/selection when the other type completes or a page changes the merged indices.
+        if (next != displayed) submitResults(next)
+        binding.tmdbSearchResults.isVisible = next.isNotEmpty()
+        binding.tmdbSearchPrompt.isVisible = activeQuery.isEmpty()
+        binding.tmdbSearchProgress.isVisible = busy
+        binding.tmdbSearchStatus.text = movieError ?: when {
+            activeQuery.length in 1 until MIN_QUERY -> getString(R.string.tmdb_search_minimum)
+            activeQuery.length >= MIN_QUERY && next.isEmpty() && !busy && seriesError == null ->
+                getString(R.string.tmdb_search_no_results)
+            else -> ""
+        }
+        binding.tmdbSearchStatus.isVisible = binding.tmdbSearchStatus.text.isNotEmpty()
+        binding.tmdbSearchSeriesStatus.text = seriesError.orEmpty()
+        binding.tmdbSearchSeriesStatus.isVisible = seriesError != null
+        binding.tmdbSearchRetry.isVisible = movieError != null
+        binding.tmdbSearchSeriesRetry.isVisible = seriesError != null
+        binding.tmdbSearchMore.isVisible = showMovies && movies.hasMore && !movies.loading && movieError == null
+        binding.tmdbSearchSeriesMore.isVisible = showSeries && series.hasMore && !series.loading && seriesError == null
+        binding.tmdbSearchMore.setText(if (scope == Scope.ALL) R.string.tmdb_search_more_movies else R.string.tmdb_search_more)
+        binding.tmdbSearchSeriesMore.setText(if (scope == Scope.ALL) R.string.tmdb_search_more_series else R.string.tmdb_search_more)
+        if (!busy && next.isNotEmpty()) {
+            savedLayout?.let(layout::onRestoreInstanceState)
+            savedLayout = null
+        }
     }
 
-    private fun beginSeriesSearch(query: String, requestedPage: Int, append: Boolean = false) {
-        val normalized = query.trim()
-        if (normalized.length < MIN_QUERY) return
-        debounce?.cancel()
-        seriesRequest?.cancel()
-        val current = ++seriesGeneration
-        activeQuery = normalized
-        seriesLoading = true
-        binding.tmdbSearchSeriesRetry.isVisible = false
-        binding.tmdbSearchProgress.isVisible = true
-        binding.tmdbSearchSeriesStatus.isVisible = scope.includesSeries
-        binding.tmdbSearchSeriesStatus.setText(
-            if (append) R.string.tmdb_series_search_loading_more else R.string.tmdb_series_search_loading
-        )
-        binding.tmdbSearchSeriesMore.isVisible = false
-        if (!append) {
-            seriesRows = emptyList()
-            seriesCards.submit(emptyList())
+    private fun submitResults(next: List<TmdbBrowseItem>) {
+        val results = binding.tmdbSearchResults
+        val focused = results.findFocus()?.let(results::findContainingItemView)
+        val anchor = focused ?: layout.findViewByPosition(layout.findFirstVisibleItemPosition())
+        val oldIndex = anchor?.let(results::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+        val oldKey = displayed.getOrNull(oldIndex)?.key
+        val offset = anchor?.let { layout.getDecoratedTop(it) - results.paddingTop } ?: 0
+        displayed = next
+        cards.submit(next.map { M3uCatalogItem(it.title, "", it.posterUrl) })
+        val index = next.indexOfFirst { it.key == oldKey }
+        if (index >= 0) {
+            layout.scrollToPositionWithOffset(index, offset)
+            if (focused != null) results.doOnNextLayout {
+                if (displayed === next && results.hasFocus()) layout.findViewByPosition(index)?.requestFocus()
+            }
+        } else if (next.isNotEmpty()) {
+            layout.scrollToPosition(0)
         }
-        updateScope()
-        seriesRequest = lifecycleScope.launch {
-            try {
-                val result = searchSeries(normalized, requestedPage)
-                if (current != seriesGeneration || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
-                seriesRows = if (append) {
-                    (seriesRows + result.items).distinctBy { it.id }
-                } else {
-                    result.items
+    }
+
+    private fun openDetails(index: Int) {
+        if (detailKey != null || binding.tmdbSearchResults.hasPendingAdapterUpdates()) return
+        val item = displayed.getOrNull(index) ?: return
+        hideKeyboard()
+        detailKey = item.key
+        val details = if (item.kind == ContentKind.MOVIE) TmdbMovieDetailsActivity.intent(this, item.id)
+            else TmdbSeriesDetailsActivity.intent(this, item.id)
+        startActivity(details)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val key = detailKey ?: return
+        detailKey = null
+        val results = binding.tmdbSearchResults
+        if (results.isInTouchMode) return
+        val position = displayed.indexOfFirst { it.key == key }
+        if (position < 0) return
+        val view = layout.findViewByPosition(position)
+        if (view != null) view.requestFocus()
+        else {
+            layout.scrollToPosition(position)
+            results.doOnNextLayout { layout.findViewByPosition(position)?.requestFocus() }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (television && event.action == KeyEvent.ACTION_DOWN &&
+            ViewCompat.getRootWindowInsets(binding.root)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        ) {
+            val query = binding.tmdbSearchQuery
+            val clear = binding.tmdbSearchClear
+            val selected = when (scope) {
+                Scope.ALL -> binding.tmdbSearchScopeAll
+                Scope.MOVIES -> binding.tmdbSearchScopeMovies
+                Scope.SERIES -> binding.tmdbSearchScopeSeries
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && query.hasFocus() && clear.isShown &&
+                query.selectionStart == query.length() && query.selectionEnd == query.length() && clear.requestFocus()
+            ) return true
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if ((query.hasFocus() || clear.hasFocus()) && selected.requestFocus()) return true
+                if (binding.tmdbSearchScopes.hasFocus()) {
+                    val position = layout.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }
+                        ?: layout.findFirstVisibleItemPosition()
+                    val target = layout.findViewByPosition(position)
+                        ?: listOf(binding.tmdbSearchRetry, binding.tmdbSearchSeriesRetry).firstOrNull { it.isShown }
+                    if (target?.requestFocus() == true) return true
                 }
-                seriesPage = result.page
-                seriesHasMore = result.hasMore
-                seriesLoading = false
-                seriesCards.submit(seriesRows.map { M3uCatalogItem(it.name, "", it.posterUrl) })
-                if (!append) restoreSeriesLayout()
-                binding.tmdbSearchSeriesStatus.isVisible = scope.includesSeries
-                binding.tmdbSearchSeriesStatus.setText(
-                    when {
-                        seriesRows.isEmpty() -> getString(R.string.tmdb_series_search_empty)
-                        seriesHasMore -> getString(R.string.tmdb_search_more)
-                        else -> ""
-                    }
-                )
-                binding.tmdbSearchSeriesMore.isVisible =
-                    scope.includesSeries && seriesHasMore && seriesRows.isNotEmpty()
-                updateScope()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: TmdbCatalogException) {
-                if (current == seriesGeneration) showSeriesError(searchError(failure))
-            } catch (_: Exception) {
-                if (current == seriesGeneration) showSeriesError(getString(R.string.tmdb_series_search_error))
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && binding.tmdbSearchResults.hasFocus()) {
+                val list = binding.tmdbSearchResults
+                val position = list.findFocus()?.let(list::findContainingItemView)?.let(list::getChildAdapterPosition)
+                    ?: RecyclerView.NO_POSITION
+                if (position in 0 until layout.spanCount && selected.requestFocus()) return true
             }
         }
+        return super.dispatchKeyEvent(event)
     }
 
-    private fun showError(message: String) {
-        loading = false
-        binding.tmdbSearchProgress.isVisible = seriesLoading
-        binding.tmdbSearchStatus.text = message
-        binding.tmdbSearchStatus.isVisible = scope.includesMovies
-        binding.tmdbSearchRetry.isVisible = scope.includesMovies
-        binding.tmdbSearchMore.isVisible = false
-        updateScope()
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(binding.tmdbSearchQuery.windowToken, 0)
     }
 
-    private fun showSeriesError(message: String) {
-        seriesLoading = false
-        binding.tmdbSearchProgress.isVisible = loading
-        binding.tmdbSearchSeriesStatus.text = message
-        binding.tmdbSearchSeriesStatus.isVisible = scope.includesSeries
-        binding.tmdbSearchSeriesRetry.isVisible = scope.includesSeries
-        binding.tmdbSearchSeriesMore.isVisible = false
-        updateScope()
-    }
-
-    private fun restoreLayout() {
-        val state = savedLayout ?: return
-        binding.tmdbSearchResults.layoutManager?.onRestoreInstanceState(state)
-        savedLayout = null
-    }
-
-    private fun restoreSeriesLayout() {
-        val state = savedSeriesLayout ?: return
-        binding.tmdbSearchSeriesResults.layoutManager?.onRestoreInstanceState(state)
-        savedSeriesLayout = null
-    }
-
-    private fun searchError(failure: TmdbCatalogException): String = when (failure) {
-        TmdbCatalogException.NotConfigured -> getString(R.string.tmdb_details_not_configured)
-        TmdbCatalogException.Network -> getString(R.string.tmdb_details_network_error)
-        TmdbCatalogException.Timeout -> getString(R.string.tmdb_details_timeout)
-        TmdbCatalogException.Authentication -> getString(R.string.tmdb_details_auth_error)
-        TmdbCatalogException.NotFound -> getString(R.string.tmdb_search_empty)
-        is TmdbCatalogException.RateLimited -> getString(R.string.tmdb_details_rate_limited)
-        is TmdbCatalogException.Http -> getString(R.string.tmdb_details_http_error)
-        TmdbCatalogException.InvalidResponse -> getString(R.string.tmdb_details_invalid_response)
-        TmdbCatalogException.InvalidRequest -> getString(R.string.tmdb_details_invalid_request)
-    }
+    private fun searchError(failure: TmdbCatalogException): String = getString(when (failure) {
+        TmdbCatalogException.Network -> R.string.tmdb_details_network_error
+        TmdbCatalogException.Timeout -> R.string.tmdb_details_timeout
+        TmdbCatalogException.NotFound -> R.string.tmdb_search_no_results
+        else -> R.string.tmdb_search_error
+    })
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(KEY_QUERY, binding.tmdbSearchQuery.text.toString())
         outState.putString(KEY_SCOPE, scope.name)
-        outState.putParcelable(KEY_LAYOUT, binding.tmdbSearchResults.layoutManager?.onSaveInstanceState())
-        outState.putParcelable(KEY_SERIES_LAYOUT, binding.tmdbSearchSeriesResults.layoutManager?.onSaveInstanceState())
+        outState.putParcelable(KEY_LAYOUT, layout.onSaveInstanceState())
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
         debounce?.cancel()
-        request?.cancel()
-        seriesRequest?.cancel()
+        movies.reset()
+        series.reset()
+        binding.tmdbSearchResults.removeCallbacks(resizeResults)
         super.onDestroy()
     }
 
@@ -423,7 +419,6 @@ open class TmdbSearchActivity : AppCompatActivity() {
         private const val KEY_QUERY = "tmdb.search.query"
         private const val KEY_SCOPE = "tmdb.search.scope"
         private const val KEY_LAYOUT = "tmdb.search.layout"
-        private const val KEY_SERIES_LAYOUT = "tmdb.search.series.layout"
 
         fun intent(context: Context): Intent = Intent(context, TmdbSearchActivity::class.java)
     }

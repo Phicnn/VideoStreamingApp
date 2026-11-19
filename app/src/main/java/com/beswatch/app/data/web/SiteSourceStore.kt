@@ -75,14 +75,16 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
         runCatching { decode(raw) }.getOrDefault(emptyList())
     }
 
-    fun upsert(source: SiteSource): Result<Unit> = runCatching {
+    fun upsert(source: SiteSource, replacingId: String? = null): Result<Unit> = runCatching {
         require(source.sourceId.isNotBlank() && source.providerId.isNotBlank())
         require(source.baseUrl.startsWith("https://"))
         require(source.allowedHosts.isNotEmpty())
         synchronized(lock) {
-            val rows = read().filterNot { it.sourceId == source.sourceId }
-            require(rows.size < MAX_SITES) { "Site limit reached" }
-            write(rows + source)
+            val rows = read()
+            if (replacingId != null) require(rows.any { it.sourceId == replacingId }) { "Site missing" }
+            val remaining = rows.filterNot { it.sourceId == source.sourceId || it.sourceId == replacingId }
+            require(remaining.size < MAX_SITES) { "Site limit reached" }
+            write(remaining + source)
         }
     }
 

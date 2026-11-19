@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="@dimen/catalog_gutter" android:background="@color/app_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <Button android:id="@+id/aboutBack" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:minWidth="48dp" android:nextFocusDown="@id/aboutTmdbWebsite" android:text="@string/archive_back" android:background="@drawable/catalog_card_background" android:textColor="@color/app_text_primary" />
+        <TextView android:id="@+id/aboutTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:text="@string/settings_about" android:textSize="24sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+    </LinearLayout>
+    <ScrollView android:id="@+id/aboutScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="20dp" android:paddingBottom="24dp">
+            <TextView android:id="@+id/aboutAppName" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_name" android:textSize="24sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/aboutVersion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="16sp" android:textColor="@color/app_text_secondary" />
+            <TextView android:id="@+id/aboutSources" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/tmdb_credits_heading" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/app_text_primary" />
+            <ImageView android:id="@+id/aboutTmdbLogo" android:layout_width="112dp" android:layout_height="36dp" android:layout_marginTop="12dp" android:src="@drawable/tmdb_logo" android:scaleType="fitCenter" android:contentDescription="@string/tmdb_logo_description" />
+            <TextView android:id="@+id/aboutTmdbProvider" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/tmdb_provider_name" android:textSize="16sp" android:textColor="@color/app_text_primary" />
+            <TextView android:id="@+id/aboutTmdbNotice" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/tmdb_notice" android:textSize="14sp" android:textColor="@color/app_text_secondary" />
+            <Button android:id="@+id/aboutTmdbWebsite" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" android:nextFocusUp="@id/aboutBack" android:layout_marginTop="12dp" android:text="@string/tmdb_website" android:textAllCaps="false" android:textSize="14sp" android:background="@drawable/catalog_card_background" android:textColor="@color/app_text_primary" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

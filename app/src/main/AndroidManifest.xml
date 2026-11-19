@@ -27,7 +27,7 @@
         </activity>
         <activity android:name=".ui.catalog.SourceSearchActivity" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" android:exported="false" />
         <activity android:name=".ui.tmdb.TmdbMovieDetailsActivity" android:exported="false" />
-        <activity android:name=".ui.tmdb.TmdbSearchActivity" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" android:exported="false" />
+        <activity android:name=".ui.tmdb.TmdbSearchActivity" android:windowSoftInputMode="stateAlwaysHidden|adjustResize" android:exported="false" />
         <activity android:name=".ui.tmdb.TmdbListActivity" android:exported="false" />
         <activity android:name=".ui.tmdb.TmdbSeriesListActivity" android:exported="false" />
         <activity android:name=".ui.tmdb.TmdbSeriesDetailsActivity" android:exported="false" />
@@ -38,6 +38,7 @@
 
         <activity android:name=".ui.MainActivity" android:exported="true" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity android:name=".ui.AboutActivity" android:exported="false" />
         <activity android:name=".ui.SourceManagementActivity" android:exported="false" />
         <activity android:name=".ui.UnifiedSourcesActivity" android:exported="false" />
         <activity android:name=".ui.SourceResultsActivity" android:exported="false" />

@@ -1,13 +1,14 @@
 # BESWatch — Codex Handoff
 
-Updated: 2026-11-18  
-Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingApp`  
-Branch: `app/filmhub-new-architecture`  
+Updated: 2026-11-19
+Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingApp`
+Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-This document is the handoff from the DeepSeek Harness session to Codex. It describes the current
-implementation, the last verified baseline, and UI work that is intentionally **not implemented**
-here. Do not treat the pending UI list as completed work.
+Codex → DeepSeek Harness handoff after UI 01–06 on top of playback baseline `bbc55a7`.
+Run `git log -1 --oneline` on the branch to identify the current UI checkpoint.
+Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist.
+Independent Tester and PO remain suspended until the user re-enables them.
 
 ## 1. Architecture
 
@@ -94,7 +95,7 @@ Main layers:
 - Storage remains separate; the screen is a presentation/management layer, not a single database.
 - Add-source flow detects the technical type from URL/content; the user is not asked to choose a
   technical source type.
-- Filters: Tümü, Film, Dizi, Video, Etkin, Devre dışı.
+- Filters: Tümü, Filmler, Diziler, Videolar, Etkin, Devre Dışı.
 - Categories are modeled by `ContentCategory`: `MOVIE`, `TV_SERIES`, `VIDEO`.
 - User-facing Film / Dizi / Video categories are deliberately separate from the technical playback
   format.
@@ -164,7 +165,7 @@ Main layers:
 - English provider VTT emits a video.js/Chrome parsing warning (files carry a UTF-8 BOM); the
   BESWatch parser strips the BOM and loads the cues. This is not an app-side parser failure.
 - Audio-language and quality menus remain provider-only and are **UNSUPPORTED** in the BESWatch
-  native controls. Do not redesign them as part of the pending UI work.
+  native controls.
 
 ## 8. Debug / Release
 
@@ -198,9 +199,9 @@ Useful focused checks:
 
 Do not assume a new dependency or SDK upgrade is allowed. Preserve the existing Gradle/AGP setup.
 
-## 10. Last reported baseline
+## 10. Playback baseline at `bbc55a7`
 
-The following are the last reported results; they were not all re-run during this handoff task.
+These results precede UI 01–06. UI verification is listed separately below.
 
 - Unit tests: **838/838 PASS**.
 - Debug build: **PASS**.
@@ -231,17 +232,23 @@ truth; historical snapshots are in `docs/archive/`.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
-## 12. Pending UI fixes — DO NOT IMPLEMENT IN THIS HANDOFF
+## 12. UI checkpoint and next scope
 
-These are explicitly deferred to later Codex UI work, one at a time:
-
-1. Film / Dizi / Keşfet screens lack content-type-aware search and filtering.
-2. The search screen’s **Tümü** tab must always be the leftmost tab.
-3. Scrollable areas and source cards need visual/layout cleanup.
-4. Detail pages contain unnecessary **Kaynaklar** labels; remove them and retain only the required
-   **Kaynak Bul** action.
-
-No UI redesign, new feature, or implementation of the above was done in this checkpoint task.
+- UI 01–02 shipped in this checkpoint: shared TV rail, Home shelves in Continue / Keşfet /
+  Filmler / Diziler / Listem order, shared Tümünü Gör routes, and common My List poster loading.
+- UI 03–03.2 shipped: server-side TMDb genre filters, independently paged movie/TV discovery,
+  responsive poster grid and consistent filter dimensions.
+- UI 04–05 shipped: TMDb attribution in Ayarlar → Hakkında, and shared Ara results with
+  Tümü / Filmler / Diziler and independent movie/TV cursors.
+- UI 06 shipped: unified source list, overflow actions, categories, responsive right panel or
+  modal, keyboard-safe add/edit and rotation restoring filter/editor draft. Stores are unchanged.
+- Latest focused Debug build and 32/32 tests passed. TV 720p and Pixel 8a portrait/landscape
+  passed the responsive checks. Wide viewport simulation passed in both orientations.
+  Dedicated tablet AVD, live playback regression, independent Tester and PO were not run for
+  the responsive follow-up. See `docs/CURRENT_STATE.md` and `docs/VALIDATION_BACKLOG.md`.
+  Screenshots and logs under `.gradle/beswatch-ui06/` are local artifacts.
+- Next UI candidate, when requested: remove redundant Kaynaklar labels from movie/series detail
+  while keeping Kaynak Bul and its existing source flow. Stage 8 has not started.
 
 ## 13. Safe working rules
 
@@ -249,5 +256,6 @@ No UI redesign, new feature, or implementation of the above was done in this che
 - Do not delete Room data or user progress.
 - Preserve FullHD, Diziyou, M3U, source registries, favourites and the unified source screen.
 - Do not commit build outputs, caches, `local.properties`, keystores, API keys or secrets.
-- Commit locally only; do not push.
+- Work on the existing branch. Commit or push only when explicitly requested.
+- Leave the local `opencode.json` deletion alone.
 - If a check is not actually run, report **NOT RUN**, not PASS.

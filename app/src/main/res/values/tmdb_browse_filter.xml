@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="tmdb_browse_filter_height">40dp</dimen>
+    <dimen name="tmdb_browse_filter_padding">14dp</dimen>
+    <dimen name="tmdb_browse_filter_gap">8dp</dimen>
+    <dimen name="tmdb_browse_heading_gap">12dp</dimen>
+    <dimen name="tmdb_browse_grid_gap">16dp</dimen>
+    <style name="TmdbBrowseFilterText">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@android:color/white</item>
+    </style>
+</resources>

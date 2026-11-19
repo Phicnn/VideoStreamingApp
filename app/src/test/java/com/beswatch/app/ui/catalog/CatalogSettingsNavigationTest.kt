@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import com.beswatch.app.R
 import com.beswatch.app.ui.SettingsActivity
 import com.beswatch.app.ui.tmdb.TmdbSearchActivity
+import com.google.android.material.button.MaterialButton
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -55,7 +56,7 @@ class CatalogSettingsNavigationTest {
         assertTrue(source.isShown)
         assertEquals(1, listOfNotNull(headerGear, railGear).count { it.isShown })
         val navigation = activity.findViewById<ViewGroup>(R.id.catalogNavigation)
-        assertEquals(if (config.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) 7 else 5, navigation.childCount)
+        assertEquals(if (railGear != null) 7 else 5, navigation.childCount)
         assertNotSame(navigation, gear.parent)
         val search = activity.findViewById<View>(R.id.catalogNavSearch)
         if (railGear != null) {
@@ -63,13 +64,16 @@ class CatalogSettingsNavigationTest {
             val rail = activity.findViewById<ViewGroup>(R.id.catalogRail)
             assertSame(rail, gear.parent)
             assertEquals(rail.height - rail.paddingBottom, gear.bottom)
-            assertEquals(48, gear.width); assertEquals(48, gear.height)
-            assertEquals(24, gear.width - gear.paddingLeft - gear.paddingRight)
+            assertEquals(rail.width - rail.paddingLeft - rail.paddingRight, gear.width)
+            assertEquals(48, gear.height)
+            assertEquals(24, (gear as MaterialButton).iconSize)
             assertTrue(gear.left >= 0 && gear.right <= rail.width)
             val scroll = activity.findViewById<android.widget.ScrollView>(R.id.catalogNavigationScroll)
             scroll.isSmoothScrollingEnabled = false
             assertTrue(scroll.bottom <= gear.top)
-            assertTrue(gear.requestFocus())
+            assertTrue(gear.requestFocus()); layout()
+            assertEquals(176, rail.width)
+            assertEquals(gear.contentDescription, gear.text)
             assertSame(search, gear.focusSearch(View.FOCUS_UP))
             assertTrue(search.requestFocus()); layout()
             val visibleSearch = Rect()

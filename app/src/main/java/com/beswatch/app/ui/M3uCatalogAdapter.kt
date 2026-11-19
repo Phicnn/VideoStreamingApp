@@ -72,8 +72,13 @@ internal class M3uCatalogAdapter(items: List<M3uCatalogItem>, scope: CoroutineSc
                 maxLines = 2
                 minLines = 2
                 includeFontPadding = false
-                if (compactPosterCaption) androidx.core.widget.TextViewCompat.setLineHeight(this,
-                    android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 18f, resources.displayMetrics).toInt())
+                if (compactPosterCaption) {
+                    val lineHeight = android.util.TypedValue.applyDimension(
+                        android.util.TypedValue.COMPLEX_UNIT_SP, 18f, resources.displayMetrics
+                    ).toInt()
+                    androidx.core.widget.TextViewCompat.setLineHeight(this, lineHeight)
+                    layoutParams.height = 2 * lineHeight
+                }
             }
             // Native measurement uses the actual span width, including expanded TV rail layouts.
             holder.binding.myListImage.portrait = true

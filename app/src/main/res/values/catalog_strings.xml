@@ -37,9 +37,11 @@
     <string name="catalog_no_series">Sınıflandırılmış dizi bulunmuyor; kaynakların hiçbiri bölüm/seri bilgisi vermiyor.</string>
     <string name="archive_source_unknown">Kaynak bilgisi bu oturumda henüz yüklenmedi.</string>
     <string name="archive_more">Daha fazla içerik var</string>
+    <string name="catalog_scroll_down">Aşağı kaydır</string>
     <string name="catalog_loading">İçerik yükleniyor ve doğrulanıyor…</string>
     <string name="catalog_loading_more">Daha fazla yükleniyor…</string>
     <string name="catalog_genre_all">Tümü</string>
+    <string name="catalog_tmdb_genre_all">Tüm Türler</string>
     <string name="catalog_genre_other">Diğer</string>
     <string name="catalog_genres">Tüm türler</string>
     <string name="catalog_genres_open">Tüm türler ›</string>

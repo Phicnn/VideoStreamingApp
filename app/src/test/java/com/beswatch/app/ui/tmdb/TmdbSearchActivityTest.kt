@@ -2,10 +2,13 @@ package com.beswatch.app.ui.tmdb
 
 import android.os.Bundle
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.beswatch.app.R
 import com.beswatch.app.data.tmdb.TmdbCatalogException
@@ -16,6 +19,7 @@ import com.beswatch.app.data.tmdb.TmdbSeriesPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +31,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
@@ -64,9 +71,6 @@ class TmdbSearchActivityTest {
     private fun seriesPage(vararg items: TmdbCatalogSeries, page: Int = 1, totalPages: Int = 1) =
         TmdbSeriesPage(page, totalPages, items.size, items.toList())
 
-    private fun seriesGrid(activity: Fixture) =
-        activity.findViewById<RecyclerView>(R.id.tmdbSearchSeriesResults)
-
     private fun seriesStatus(activity: Fixture) =
         activity.findViewById<TextView>(R.id.tmdbSearchSeriesStatus)
 
@@ -94,6 +98,7 @@ class TmdbSearchActivityTest {
     private fun status(activity: Fixture) = activity.findViewById<TextView>(R.id.tmdbSearchStatus)
 
     @Before fun reset() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         Fixture.pages.clear()
         Fixture.calls.clear()
         Fixture.failure = null
@@ -106,6 +111,23 @@ class TmdbSearchActivityTest {
         Fixture.seriesFailure = null
         Fixture.seriesGate = null
         Fixture.seriesStarted = null
+        Fixture.holdUncancellableMovie = false
+        Fixture.pendingMovie = null
+    }
+
+    @Test fun blankQueryShowsThePromptAndAllFirstWithoutClearOrResults() {
+        val (controller, activity) = screen()
+        assertEquals("Ara", activity.findViewById<TextView>(R.id.tmdbSearchHeading).text.toString())
+        val scopes = activity.findViewById<ViewGroup>(R.id.tmdbSearchScopes)
+        assertEquals(listOf(R.id.tmdbSearchScopeAll, R.id.tmdbSearchScopeMovies, R.id.tmdbSearchScopeSeries),
+            (0 until scopes.childCount).map { scopes.getChildAt(it).id })
+        assertTrue(scopes.getChildAt(0).isSelected)
+        assertEquals(40, scopes.getChildAt(0).height)
+        assertEquals(8, scopes.getChildAt(1).left - scopes.getChildAt(0).right)
+        assertTrue(activity.findViewById<View>(R.id.tmdbSearchPrompt).isShown)
+        assertFalse(activity.findViewById<View>(R.id.tmdbSearchClear).isShown)
+        assertFalse(grid(activity).isShown)
+        controller.pause().stop().destroy()
     }
 
     @Test fun resultPostersUseTheSharedImageLoader() {
@@ -149,6 +171,50 @@ class TmdbSearchActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun scopeChangeDuringDebounceNeverShowsOrRequestsOldScopeRowsForTheNewQuery() {
+        Fixture.pages["ab:1"] = page(movie(1))
+        Fixture.seriesPages["ab:1"] = seriesPage(seriesItem(2))
+        Fixture.seriesPages["abc:1"] = seriesPage(seriesItem(3))
+        val (controller, activity) = screen()
+        query(activity).setText("ab"); idle(activity, 450)
+        assertEquals(2, grid(activity).adapter!!.itemCount)
+        query(activity).setText("abc")
+        assertFalse(grid(activity).isShown)
+        activity.findViewById<Button>(R.id.tmdbSearchScopeSeries).performClick()
+        idle(activity, 200)
+        assertEquals(listOf("ab:1"), Fixture.calls)
+        assertEquals(listOf("ab:1"), Fixture.seriesCalls)
+        idle(activity, 200)
+        assertEquals("abc", query(activity).text.toString())
+        assertEquals(listOf("ab:1"), Fixture.calls)
+        assertEquals(listOf("ab:1", "abc:1"), Fixture.seriesCalls)
+        assertEquals(1, grid(activity).adapter!!.itemCount)
+        assertEquals("Dizi 3", grid(activity).findViewHolderForAdapterPosition(0)!!.itemView.contentDescription)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun clearInvalidatesLateResultsEvenWhenTheRequestIgnoresCancellation() {
+        Fixture.holdUncancellableMovie = true
+        Fixture.seriesPages["ab:1"] = seriesPage(seriesItem(2))
+        val (controller, activity) = screen()
+        query(activity).setText("ab"); idle(activity, 450)
+        assertEquals(1, grid(activity).adapter!!.itemCount)
+        val clear = activity.findViewById<View>(R.id.tmdbSearchClear)
+        assertTrue(clear.isShown)
+        clear.performClick(); layout(activity)
+        assertEquals("", query(activity).text.toString())
+        assertTrue(query(activity).hasFocus())
+        assertFalse(clear.isShown)
+        assertEquals(0, grid(activity).adapter!!.itemCount)
+        requireNotNull(Fixture.pendingMovie).resume(page(movie(99)))
+        idle(activity, 400)
+        assertTrue(activity.findViewById<View>(R.id.tmdbSearchPrompt).isShown)
+        assertFalse(grid(activity).isShown)
+        assertEquals(0, grid(activity).adapter!!.itemCount)
+        assertFalse(activity.findViewById<View>(R.id.tmdbSearchProgress).isShown)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun errorShowsRetryAndRetryRecovers() {
         Fixture.failure = TmdbCatalogException.Network
         val (controller, activity) = screen()
@@ -162,6 +228,15 @@ class TmdbSearchActivityTest {
         activity.findViewById<Button>(R.id.tmdbSearchRetry).performClick(); idle(activity, 100)
         assertEquals(1, grid(activity).adapter!!.itemCount)
         assertFalse(activity.findViewById<Button>(R.id.tmdbSearchRetry).isShown)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun technicalSearchFailureUsesProviderNeutralCopyAndKeepsRetry() {
+        Fixture.failure = TmdbCatalogException.Authentication
+        val (controller, activity) = screen()
+        query(activity).setText("ab"); idle(activity, 450)
+        assertEquals(activity.getString(R.string.tmdb_search_error), status(activity).text.toString())
+        assertTrue(activity.findViewById<View>(R.id.tmdbSearchRetry).isShown)
         controller.pause().stop().destroy()
     }
 
@@ -196,7 +271,7 @@ class TmdbSearchActivityTest {
         val (controller, activity) = screen()
         query(activity).setText("ab"); idle(activity, 450)
         assertEquals(0, grid(activity).adapter!!.itemCount)
-        assertTrue(status(activity).text.contains(activity.getString(R.string.tmdb_search_empty)))
+        assertEquals("Sonuç bulunamadı", status(activity).text.toString())
         controller.pause().stop().destroy()
 
         Fixture.gate = CompletableDeferred()
@@ -231,8 +306,21 @@ class TmdbSearchActivityTest {
         val (controller, activity) = screen()
         query(activity).setText("ab"); idle(activity, 450)
         val card = requireNotNull(grid(activity).findViewHolderForAdapterPosition(0)).itemView
-        assertTrue(card.requestFocus()); layout(activity)
+        val query = query(activity)
+        assertTrue(query.requestFocus())
+        query.setSelection(query.length())
+        key(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(activity.findViewById<View>(R.id.tmdbSearchClear).hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        val all = activity.findViewById<View>(R.id.tmdbSearchScopeAll)
+        assertTrue(all.hasFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(card.hasFocus())
+        assertEquals(6, (grid(activity).layoutManager as GridLayoutManager).spanCount)
+        val poster = card.findViewById<View>(R.id.myListImage)
+        assertEquals(1.5, poster.height.toDouble() / poster.width, 0.01)
+        key(activity, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(all.hasFocus())
         activity.findViewById<View>(R.id.tmdbSearchBack).performClick()
         assertTrue(activity.isFinishing)
         controller.pause().stop().destroy()
@@ -245,10 +333,9 @@ class TmdbSearchActivityTest {
         query(activity).setText("ab"); idle(activity, 450)
         assertEquals(listOf("ab:1"), Fixture.seriesCalls)
         assertTrue(Fixture.calls.isEmpty())
-        assertEquals(1, seriesGrid(activity).adapter!!.itemCount)
-        assertTrue(seriesGrid(activity).isShown)
-        assertFalse(grid(activity).isShown)
-        seriesGrid(activity).findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+        assertEquals(1, grid(activity).adapter!!.itemCount)
+        assertTrue(grid(activity).isShown)
+        grid(activity).findViewHolderForAdapterPosition(0)!!.itemView.performClick()
         val started = shadowOf(activity).nextStartedActivity
         assertEquals(TmdbSeriesDetailsActivity::class.java.name, started.component?.className)
         assertEquals(42, started.getIntExtra(TmdbSeriesDetailsActivity.EXTRA_SERIES_ID, 0))
@@ -270,26 +357,43 @@ class TmdbSearchActivityTest {
         Fixture.seriesFailure = null
         Fixture.seriesPages["ab:1"] = seriesPage(seriesItem(11))
         activity.findViewById<Button>(R.id.tmdbSearchSeriesRetry).performClick(); idle(activity, 120)
-        assertEquals(1, seriesGrid(activity).adapter!!.itemCount)
+        assertEquals(2, grid(activity).adapter!!.itemCount)
         assertFalse(seriesStatus(activity).text.contains(activity.getString(R.string.tmdb_details_network_error)))
         controller.pause().stop().destroy()
     }
 
-    @Test fun allScopeShowsSeparateSectionsAndSeriesPaging() {
-        Fixture.pages["ab:1"] = page(movie(1))
+    @Test fun allScopeShowsOneTypedGridAndKeepsSeriesPagingAndBackFocus() {
+        Fixture.pages["ab:1"] = page(movie(21))
         Fixture.seriesPages["ab:1"] = seriesPage(seriesItem(21), totalPages = 2)
         Fixture.seriesPages["ab:2"] = seriesPage(seriesItem(22), page = 2, totalPages = 2)
         val (controller, activity) = screen()
         activity.findViewById<Button>(R.id.tmdbSearchScopeAll).performClick()
         query(activity).setText("ab"); idle(activity, 450)
-        assertTrue(activity.findViewById<View>(R.id.tmdbSearchMoviesHeader).isShown)
-        assertTrue(activity.findViewById<View>(R.id.tmdbSearchSeriesHeader).isShown)
-        assertEquals(1, grid(activity).adapter!!.itemCount)
-        assertEquals(1, seriesGrid(activity).adapter!!.itemCount)
+        val grid = grid(activity)
+        assertEquals(2, grid.adapter!!.itemCount)
         activity.findViewById<Button>(R.id.tmdbSearchSeriesMore).performClick(); idle(activity, 120)
-        assertEquals(2, seriesGrid(activity).adapter!!.itemCount)
+        assertEquals(3, grid.adapter!!.itemCount)
         assertEquals(listOf("ab:1", "ab:2"), Fixture.seriesCalls)
+        assertEquals(listOf("ab:1"), Fixture.calls)
+        val series = requireNotNull(grid.findViewHolderForAdapterPosition(1)).itemView
+        assertTrue(series.requestFocus())
+        series.performClick()
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals(TmdbSeriesDetailsActivity::class.java.name, started.component?.className)
+        assertEquals(21, started.getIntExtra(TmdbSeriesDetailsActivity.EXTRA_SERIES_ID, 0))
+        controller.pause().stop().restart().start().resume().visible()
+        layout(activity)
+        assertEquals("ab", query(activity).text.toString())
+        assertTrue(activity.findViewById<View>(R.id.tmdbSearchScopeAll).isSelected)
+        assertSame(series, grid.findFocus())
+        assertEquals(3, grid.adapter!!.itemCount)
         controller.pause().stop().destroy()
+    }
+
+    private fun key(activity: Fixture, code: Int) {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        layout(activity)
     }
 
     private fun idle(activity: Fixture, millis: Long) {
@@ -302,6 +406,7 @@ class TmdbSearchActivityTest {
         override suspend fun search(query: String, page: Int): TmdbCatalogPage {
             calls += "$query:$page"
             started?.complete(Unit)
+            if (query == "ab" && holdUncancellableMovie) return suspendCoroutine { pendingMovie = it }
             if (query == "ab" || query == "cd") {
                 gate?.let { held ->
                     try {
@@ -341,6 +446,8 @@ class TmdbSearchActivityTest {
             var seriesFailure: TmdbCatalogException? = null
             var seriesGate: CompletableDeferred<Unit>? = null
             var seriesStarted: CompletableDeferred<Unit>? = null
+            var holdUncancellableMovie = false
+            var pendingMovie: Continuation<TmdbCatalogPage>? = null
         }
     }
 }

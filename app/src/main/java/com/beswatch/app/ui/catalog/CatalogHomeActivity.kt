@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Parcelable
+import android.view.Gravity
 import android.view.View
 import android.view.KeyEvent
 import android.view.ViewGroup
@@ -41,8 +42,6 @@ import com.beswatch.app.data.library.SeriesContinuePicker
 import com.beswatch.app.data.library.SeriesResumeStore
 import com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity
 import com.beswatch.app.ui.tmdb.TmdbSearchActivity
-import com.beswatch.app.ui.tmdb.TmdbListActivity
-import com.beswatch.app.ui.tmdb.TmdbSeriesListActivity
 import com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity
 import kotlinx.coroutines.launch
 import com.beswatch.app.data.archive.ArchiveEntry
@@ -62,6 +61,7 @@ import com.beswatch.app.ui.archive.ArchiveMyListAdapter
 import android.util.Log
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -78,6 +78,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var headerSettingsPadding = Rect()
     private val settingsEntry: View get() = binding.catalogRailSettings ?: content.catalogSettings
     private lateinit var grid: GridLayoutManager
+    private val discoverSpanUpdate = Runnable { updateDiscoverSpans() }
+    private val discoverFooterUpdate = Runnable { updateDiscoverFooter() }
     private var glowFront: View? = null
     private var glowHandler: android.os.Handler? = null
     private var glowPending: Runnable? = null
@@ -175,17 +177,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var popularGeneration = 0
     private var trendingGeneration = 0
     private var seriesPopularGeneration = 0
-    private var tmdbSeriesItems: List<TmdbCatalogSeries> = emptyList()
-    private var tmdbSeriesPage = 0
-    private var tmdbSeriesHasMore = false
-    private var tmdbSeriesLoading = false
-    private var tmdbSeriesError: TmdbCatalogException? = null
-    private var tmdbSeriesAttempted = false
-    private var tmdbSeriesJob: Job? = null
-    private var tmdbSeriesGeneration = 0
     private val tmdbSectionStates = mutableMapOf<CatalogSection, TmdbGridState>()
-    private var tmdbSectionJob: Job? = null
-    private var tmdbSectionGeneration = 0
     private val tmdbLibraryStore by lazy { createTmdbLibraryStore() }
     private val seriesResumeStore by lazy { SeriesResumeStore(this) }
     private var embeddedTmdbPosters: Map<String, String?> = emptyMap()
@@ -196,10 +188,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
     protected open suspend fun loadTmdbPopular(): TmdbCatalogPage = tmdbRepository.popular(1)
     protected open suspend fun loadTmdbTrending(): TmdbCatalogPage = tmdbRepository.trending(1)
     protected open suspend fun loadTmdbSeriesPopular(): TmdbSeriesPage = tmdbTvRepository.popular(1)
-    protected open suspend fun loadTmdbSeriesSectionPage(page: Int): TmdbSeriesPage =
-        tmdbTvRepository.popular(page)
-    internal open suspend fun loadTmdbSectionPage(section: CatalogSection, page: Int): TmdbCatalogPage =
-        if (section == CatalogSection.MOVIES) tmdbRepository.discover(page) else tmdbRepository.trending(page)
+    protected open suspend fun loadTmdbSeriesSectionPage(page: Int, genreId: Int?): TmdbSeriesPage =
+        tmdbTvRepository.discover(page, genreId)
+    protected open suspend fun loadTmdbMovieSectionPage(page: Int, genreId: Int?): TmdbCatalogPage =
+        tmdbRepository.discover(page, genreId)
     protected open suspend fun loadHomeTmdbFavorites(): List<TmdbFavorite> = tmdbLibraryStore.favorites()
     protected open suspend fun loadHomeTmdbSeriesFavorites(): List<TmdbSeriesFavorite> =
         tmdbLibraryStore.seriesFavorites()
@@ -218,6 +210,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private val television: Boolean get() = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK ==
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     private val compactDiscover: Boolean get() = activeSection == CatalogSection.DISCOVER && television && resources.configuration.screenHeightDp <= 600
+    private val responsiveDiscover: Boolean get() = tmdbHomeEnabled && activeSection == CatalogSection.DISCOVER
+    private val tmdbBrowse: Boolean get() = tmdbHomeEnabled && isTmdbSection(activeSection)
 
     protected open suspend fun loadHomeSource(source: com.beswatch.app.data.catalog.HomeSource) =
         posterEnricher.enrich(com.beswatch.app.data.catalog.HomeSources.load(source))
@@ -259,13 +253,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
             { applyGenre(it) }, { focusVisibleGridCard() })
         restoreGenreDrawer = savedInstanceState?.getBoolean("catalog.genreDrawer") ?: false
         restoreGenreDrawerFocus = savedInstanceState?.getString("catalog.genreDrawerFocus")
-        if (binding.catalogRailSettings != null) content.catalogSettings.visibility = View.GONE
+        if (binding.catalogRail != null) content.catalogBrandHeader.visibility = View.GONE
         glowFront = findViewById(R.id.catalogGlow)
         glowBack = findViewById(R.id.catalogGlowBack)
-        if (binding.catalogRailMovies != null) {
-            content.catalogBrand.setText(R.string.filmhub_tv_brand)
-
-        }
         settingsLaunchInProgress = savedInstanceState?.getBoolean("catalog.settingsLaunch", false) ?: false
         settingsEntry.setOnClickListener {
             if (activeSection == CatalogSection.DISCOVER && settingsEntry === content.catalogSettings) openSearch(DISCOVER_SEARCH_FOCUS)
@@ -314,8 +304,18 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding.catalogNavMyList.setOnClickListener {
             openMyListSection(binding.catalogRail != null && binding.catalogNavMyList.hasFocus())
         }
-        content.catalogFavoritesAll.setOnClickListener { openMyListSection() }
-        content.catalogDiscoverAll.setOnClickListener { navigateTo(CatalogSection.DISCOVER) }
+        content.catalogFavoritesAll.setOnClickListener { view ->
+            openMyListSection(binding.catalogRail != null && view.hasFocus())
+        }
+        content.catalogDiscoverAll.setOnClickListener { view ->
+            navigateTo(CatalogSection.DISCOVER, binding.catalogRail != null && view.hasFocus())
+        }
+        content.catalogPopularAll.setOnClickListener { view ->
+            navigateTo(CatalogSection.MOVIES, binding.catalogRail != null && view.hasFocus())
+        }
+        content.catalogSeriesPopularAll.setOnClickListener { view ->
+            navigateTo(CatalogSection.TMDB_SERIES, binding.catalogRail != null && view.hasFocus())
+        }
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
         binding.catalogNavSources.setOnClickListener { showSourceManagement(SOURCES_NAV_FOCUS) }
         content.catalogFavoritesRetry.setOnClickListener { refreshHomeFavorites() }
@@ -333,6 +333,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         grid = GridLayoutManager(this, resources.getInteger(R.integer.catalog_columns))
         content.catalogGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (responsiveDiscover) scheduleDiscoverFooter()
                 if (dy <= 0) return
                 val last = grid.findLastVisibleItemPosition()
                 val total = grid.itemCount
@@ -341,8 +342,20 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         })
         content.catalogGrid.layoutManager = grid
+        content.catalogGrid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (responsiveDiscover) {
+                if (right - left != oldRight - oldLeft) scheduleDiscoverSpans()
+                scheduleDiscoverFooter()
+            }
+        }
         content.catalogGrid.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                if (tmdbBrowse) {
+                    val gap = dp(if (responsiveDiscover) tmdbPosterGapDp(television) else 16)
+                    setTmdbPosterOffsets(outRect, view, grid.spanCount, gap,
+                        dp(if (responsiveDiscover) 16 else 20), parent.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+                    return
+                }
                 val density = resources.displayMetrics.density
                 outRect.bottom = ((if (posterSection) 20 else 10) * density).roundToInt()
                 if (posterSection) {
@@ -353,13 +366,16 @@ open class CatalogHomeActivity : AppCompatActivity() {
         })
         // Each section owns its layout and selection instead of sharing RecyclerView hierarchy state.
         content.catalogGrid.isSaveEnabled = false
-        content.catalogMore.setOnClickListener { loadMoreCatalogue() }
-        content.catalogSectionRetry.setOnClickListener {
-            if (activeSection == CatalogSection.TMDB_SERIES) {
-                loadTmdbSeriesSection(1)
-            } else if (tmdbHomeEnabled && isTmdbSection(activeSection)) {
-                loadTmdbSection(activeSection, 1)
+        content.catalogMore.setOnClickListener {
+            if (!responsiveDiscover || canLoadMoreDiscover()) {
+                loadMoreCatalogue()
+            } else {
+                val list = content.catalogGrid
+                if (list.canScrollVertically(1)) list.smoothScrollBy(0, list.height - list.paddingBottom)
             }
+        }
+        content.catalogSectionRetry.setOnClickListener {
+            tmdbSectionStates[activeSection]?.let { loadTmdbSection(activeSection, it) }
         }
         configureShowcase()
         // Home is content-first: source management lives in the rail, not under the shelves.
@@ -568,7 +584,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
     /** Listem opens inside the catalogue, so the TV rail never disappears while browsing it. */
     private fun openMyListSection(keepNavigationFocus: Boolean = false) {
         captureSectionState()
+        cancelTmdbLoad(activeSection)
         embeddedMyListFocusEpoch = if (keepNavigationFocus) null else focusEpoch
+        if (keepNavigationFocus) binding.catalogNavMyList.requestFocus()
         myListOpen = true
         embeddedMyListLoaded = false
         content.catalogHomeScroll.visibility = View.GONE
@@ -598,18 +616,40 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
     }
 
-    /** My List covers keep the same TMDB-first order as the rest of the catalogue. */
-    protected open suspend fun loadEmbeddedMyListThumbnail(identifier: String): android.graphics.Bitmap? {
-        embeddedTmdbPosters[identifier]?.let { url ->
-            thumbnailLoader.loadUrl(url, sameOriginOnly = true)?.let { return it }
+    protected open suspend fun loadEmbeddedMyListThumbnail(identifier: String): Bitmap? =
+        loadFavoriteThumbnail(identifier, embeddedTmdbPosters[identifier])
+
+    protected open suspend fun loadFavoriteThumbnail(identifier: String, storedPoster: String?): Bitmap? {
+        val movieId = TmdbLibraryStore.movieId(identifier)
+        val seriesId = TmdbLibraryKey.seriesId(identifier)
+        if (movieId == null && seriesId == null) return thumbnailLoader.load(identifier)
+
+        val savedUrl = favoritePosterUrl(storedPoster)
+        savedUrl?.let { loadFavoritePosterUrl(it)?.let { image -> return image } }
+        val refreshedUrl = try {
+            favoritePosterUrl(loadFavoritePosterMetadata(movieId, seriesId))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
-        val entry = embeddedMyListItems.firstOrNull { it.identifier == identifier }
-        val tmdb = entry?.takeUnless {
-            TmdbLibraryStore.movieId(it.identifier) != null ||
-                TmdbLibraryKey.seriesId(it.identifier) != null
-        }?.let { posterEnricher.poster(it.title, it.date) }
-        if (tmdb != null) thumbnailLoader.loadUrl(tmdb, sameOriginOnly = false)?.let { return it }
-        return thumbnailLoader.load(identifier)
+        return refreshedUrl?.takeIf { it != savedUrl }?.let { loadFavoritePosterUrl(it) }
+    }
+
+    protected open suspend fun loadFavoritePosterMetadata(movieId: Int?, seriesId: Int?): String? = when {
+        movieId != null -> tmdbRepository.movie(movieId).takeIf { it.id == movieId }?.posterUrl
+        seriesId != null -> tmdbTvRepository.series(seriesId).takeIf { it.id == seriesId }?.posterUrl
+        else -> null
+    }
+
+    protected open suspend fun loadFavoritePosterUrl(url: String): Bitmap? =
+        thumbnailLoader.loadUrl(url, sameOriginOnly = true)
+
+    private fun favoritePosterUrl(value: String?): String? {
+        val path = value?.trim() ?: return null
+        val fullUrl = Regex("https://image\\.tmdb\\.org/t/p/(w500|w780)(/[^/?#]+)").matchEntire(path)
+        return if (fullUrl == null) com.beswatch.app.data.tmdb.TmdbMatch.image(path)
+        else com.beswatch.app.data.tmdb.TmdbMatch.image(fullUrl.groupValues[2], fullUrl.groupValues[1].drop(1).toInt())
     }
 
     private fun showEmbeddedMyList() {
@@ -620,11 +660,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         grid.isSaveEnabled = false
         grid.adapter = ArchiveMyListAdapter(items, lifecycleScope, { loadEmbeddedMyListThumbnail(it) }, {}, horizontal = false,
             homePoster = if (television) HomePosterCard(196) else null,
-            validThumbnailKey = { identifier ->
-                com.beswatch.app.data.archive.ArchiveSource.validIdentifier(identifier) ||
-                    TmdbLibraryStore.movieId(identifier) != null ||
-                    TmdbLibraryKey.seriesId(identifier) != null
-            }) { item ->
+            validThumbnailKey = ::isFavoriteThumbnailKey) { item ->
             if (!embeddedDetailsLaunch && myListOpen) {
                 embeddedDetailsLaunch = true
                 openLibraryItem(item.identifier)
@@ -649,7 +685,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(Intent(this, MainActivity::class.java))
     }
 
-    // TV rail: an icon strip while the user is browsing content, expanding with labels while focused.
+    // The left rail shows icons in content and adds labels while it owns focus.
     private var railExpanded = true
     private var railExpandedWidth = 0
     private val railLabels = LinkedHashMap<View, CharSequence>()
@@ -733,7 +769,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val buttons = listOfNotNull(
             binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogRailMovies,
             binding.catalogRailSeries, binding.catalogNavMyList, binding.catalogNavSources,
-            binding.catalogNavSearch,
+            binding.catalogNavSearch, binding.catalogRailSettings,
         )
         buttons.forEach { button ->
             val label = button.contentDescription?.takeIf { it.isNotBlank() }
@@ -746,7 +782,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             setRailExpanded(newFocus != null && isInsideRail(rail, newFocus))
             scheduleGlow(newFocus)
         }
-        setRailExpanded(false)
+        setRailExpanded(rail.hasFocus())
     }
 
     private fun isInsideRail(rail: View, focused: View): Boolean {
@@ -764,16 +800,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
         railExpanded = expanded
         val width = if (expanded) railExpandedWidth else (64 * resources.displayMetrics.density).toInt()
         rail.layoutParams = rail.layoutParams.apply { this.width = width }
-        (rail.getChildAt(0) as? android.widget.TextView)?.let { brand ->
-            val showCompactBrand = !(activeSection == CatalogSection.HOME && !expanded)
-            brand.visibility = if (showCompactBrand) View.VISIBLE else View.GONE
+        binding.catalogRailBrand?.let { brand ->
+            brand.gravity = Gravity.CENTER_VERTICAL or if (expanded) Gravity.START else Gravity.CENTER_HORIZONTAL
+            brand.setPaddingRelative(if (expanded) (12 * resources.displayMetrics.density).roundToInt() else 0, 0, 0, 0)
             brand.maxLines = if (expanded) 1 else 2
             brand.textSize = if (expanded) 24f else 12f
             brand.text = if (expanded) getText(R.string.filmhub_tv_brand) else compactRailBrand()
         }
         railLabels.forEach { (view, label) -> (view as? android.widget.TextView)?.text = if (expanded) label else "" }
         rail.requestLayout()
-        applyBrandHeaderVisibility()
     }
 
     /** Two-line full wordmark keeps one BESWatch mark visible while the TV rail is icon-only. */
@@ -788,23 +823,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         )
     }
 
-    /** Exactly one wordmark: expanded rail or non-Home rail, or the phone content header. */
-    private fun applyBrandHeaderVisibility() {
-        if (!::content.isInitialized) return
-        val rail = binding.catalogRail
-        val railExists = rail != null
-        val hideContentBrand = railExists && (activeSection != CatalogSection.HOME || railExpanded)
-        content.catalogBrandHeader.visibility = if (hideContentBrand) View.GONE else View.VISIBLE
-        (rail?.getChildAt(0) as? android.widget.TextView)?.let { brand ->
-            val showRailBrand = railExists && (activeSection != CatalogSection.HOME || railExpanded)
-            brand.visibility = if (showRailBrand) View.VISIBLE else View.GONE
-            if (showRailBrand) {
-                brand.maxLines = if (railExpanded) 1 else 2
-                brand.textSize = if (railExpanded) 24f else 12f
-                brand.text = if (railExpanded) getText(R.string.filmhub_tv_brand) else compactRailBrand()
-            }
-        }
-    }
     private fun configureShowcase() {
         content.catalogHomeEmpty.visibility = View.GONE
         content.catalogFeatureTitle.setText(R.string.home_sources_feature_title)
@@ -828,13 +846,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
             content.catalogPopularHeader.visibility = View.VISIBLE
             content.catalogPopularAll.isEnabled = true
             content.catalogPopularAll.alpha = 1f
-            content.catalogPopularAll.setOnClickListener { openTmdbList(TmdbListActivity.MODE_POPULAR) }
             content.catalogDiscoverAll.isEnabled = true
             content.catalogDiscoverAll.alpha = 1f
-            content.catalogDiscoverAll.setOnClickListener { openTmdbList(TmdbListActivity.MODE_TRENDING) }
             content.catalogPopularRetry.setOnClickListener { loadPopular() }
             content.catalogDiscoverRetry.setOnClickListener { loadTrending() }
-            content.catalogSeriesPopularAll.setOnClickListener { openSeriesList() }
             content.catalogSeriesPopularRetry.setOnClickListener { loadSeriesPopular() }
             for (rail in listOf(content.catalogPopularRail, content.catalogMovieRail, content.catalogSeriesPopularRail)) {
                 rail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> tryRestoreHomeFocus() }
@@ -903,9 +918,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 if (content.catalogFavoritesRail.hasFocus()) { captureSectionState(); homeFocusPending = true }
                 if (items != favoritesItems || content.catalogFavoritesRail.adapter == null) {
                     favoritesItems = items
-                    content.catalogFavoritesRail.adapter = ArchiveMyListAdapter(items, lifecycleScope, { loadHomeFavoriteThumbnail(it) }, { item ->
+                    content.catalogFavoritesRail.adapter = ArchiveMyListAdapter(items, lifecycleScope, { loadFavoriteThumbnail(it, favoritesPosters[it]) }, { item ->
                         if (!homeFocusPending && activeSection == CatalogSection.HOME) sectionStates.getValue(CatalogSection.HOME).focusTarget = FAVORITES_FOCUS + item.identifier
-                    }, horizontal = true, homePoster = HomePosterCard(if (resources.configuration.screenHeightDp < 600) 64 else 72)) { item ->
+                    }, horizontal = true, homePoster = HomePosterCard(if (resources.configuration.screenHeightDp < 600) 64 else 72),
+                        validThumbnailKey = ::isFavoriteThumbnailKey) { item ->
                         if (!demoLaunchInProgress && activeSection == CatalogSection.HOME && item in favoritesItems) {
                             captureSectionState()
                             sectionStates.getValue(CatalogSection.HOME).focusTarget = FAVORITES_FOCUS + item.identifier
@@ -946,12 +962,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return LibraryList.merge(archive, movies, series)
     }
 
-    private suspend fun loadHomeFavoriteThumbnail(identifier: String): Bitmap? {
-        favoritesPosters[identifier]?.let { url ->
-            thumbnailLoader.loadUrl(url, sameOriginOnly = true)?.let { return it }
-        }
-        return loadContinueThumbnail(identifier)
-    }
+    private fun isFavoriteThumbnailKey(identifier: String): Boolean =
+        com.beswatch.app.data.archive.ArchiveSource.validIdentifier(identifier) ||
+            TmdbLibraryStore.movieId(identifier) != null || TmdbLibraryKey.seriesId(identifier) != null
 
     private fun openLibraryItem(identifier: String) {
         val movieId = TmdbLibraryStore.movieId(identifier)
@@ -1186,16 +1199,70 @@ open class CatalogHomeActivity : AppCompatActivity() {
         rail.post { focus(rail.findViewHolderForAdapterPosition(0)?.itemView) }
         return true
     }
+
+    private val homeShelfActions by lazy {
+        mapOf(
+            content.catalogMovieRail to content.catalogDiscoverAll,
+            content.catalogPopularRail to content.catalogPopularAll,
+            content.catalogSeriesPopularRail to content.catalogSeriesPopularAll,
+            content.catalogFavoritesRail to content.catalogFavoritesAll,
+        )
+    }
+    private val homeRails by lazy { listOf(content.catalogContinueRail) + homeShelfActions.keys }
+
+    private fun handleHomeShelfDpad(code: Int): Boolean {
+        if (code !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        val focused = binding.root.findFocus() ?: return false
+        val focusedRail = focusedHomeRail()
+        val actionRail = homeShelfActions.entries.firstOrNull { it.value === focused }?.key
+
+        fun lastCard(rail: RecyclerView?): View? {
+            val last = (rail?.adapter?.itemCount ?: 0) - 1
+            return if (last >= 0) rail?.findViewHolderForAdapterPosition(last)?.itemView else null
+        }
+
+        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            val action = focusedRail?.let(homeShelfActions::get) ?: return false
+            return lastCard(focusedRail)?.hasFocus() == true && action.requestFocus()
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT) return lastCard(actionRail)?.requestFocus() == true
+
+        val populatedRails = homeRails.filter { it.isShown && (it.adapter?.itemCount ?: 0) > 0 }
+        val target = if (actionRail != null) {
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) actionRail.takeIf { it in populatedRails }
+            else homeRails.takeWhile { it !== actionRail }.lastOrNull { it in populatedRails }
+        } else {
+            val current = populatedRails.indexOf(focusedRail ?: return false)
+            if (current < 0) return false
+            populatedRails.getOrNull(current + if (code == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1)
+        }
+        return target != null && focusFirstCard(target)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) pendingDiscoverSelection = false
-        if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.DISCOVER && handleDiscoverDpad(event.keyCode)) return true
+        if (event.action == KeyEvent.ACTION_DOWN && !myListOpen &&
+            activeSection == CatalogSection.DISCOVER && handleDiscoverDpad(event.keyCode)
+        ) {
+            recordBrowseFocus()
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && !myListOpen &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) &&
+            genreControls.moveHorizontal(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            recordBrowseFocus()
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
             activeSection != CatalogSection.HOME && content.catalogGrid.hasFocus()) {
             val focused = content.catalogGrid.findFocus()?.let { content.catalogGrid.findContainingItemView(it) }
             val position = focused?.let { content.catalogGrid.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
             if (position in 0 until grid.spanCount) {
-                val key = CatalogGenreControls.PREFIX + (genreFilterId?.toString() ?: "all")
-                if (genreControls.focus(key)) return true
+                if (focusSelectedGenre()) {
+                    recordBrowseFocus()
+                    return true
+                }
             }
         }
         // Inside "Ä°zlemeye devam et", Left moves card-to-card: landing on the remove X first feels wrong.
@@ -1219,83 +1286,18 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 }
             }
         }
-        // The "show all" buttons sit at the end of their row: Right from the last card reaches them,
-        // Left returns to the last card.
-        if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.HOME) {
-            val focused = binding.root.findFocus()
-            fun lastCard(rail: androidx.recyclerview.widget.RecyclerView): View? {
-                val count = rail.adapter?.itemCount ?: 0
-                if (count == 0) return null
-                return rail.findViewHolderForAdapterPosition(count - 1)?.itemView
-            }
-            fun isFocused(view: View?) = view != null && (view === focused || view.hasFocus())
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (isFocused(lastCard(content.catalogMovieRail)) || (focused != null && !content.catalogMovieRail.canScrollHorizontally(1) && content.catalogMovieRail.hasFocus())) { if (content.catalogDiscoverAll.requestFocus()) return true }
-                if (isFocused(lastCard(content.catalogSeriesPopularRail)) && content.catalogSeriesPopularAll.requestFocus()) return true
-                if (isFocused(lastCard(content.catalogFavoritesRail)) && content.catalogFavoritesAll.requestFocus()) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                if (focused === content.catalogDiscoverAll && lastCard(content.catalogMovieRail)?.requestFocus() == true) return true
-                if (focused === content.catalogSeriesPopularAll && lastCard(content.catalogSeriesPopularRail)?.requestFocus() == true) return true
-                if (focused === content.catalogFavoritesAll && lastCard(content.catalogFavoritesRail)?.requestFocus() == true) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (focused === content.catalogSeriesPopularAll) { focusFirstCard(content.catalogSeriesPopularRail); return true }
-                if (focused === content.catalogDiscoverAll) { focusFirstCard(content.catalogMovieRail); return true }
-                if (focused === content.catalogFavoritesAll) { focusFirstCard(content.catalogFavoritesRail); return true }
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                if (focused === content.catalogSeriesPopularAll) { focusFirstCard(content.catalogPopularRail); return true }
-                if (focused === content.catalogDiscoverAll) { focusFirstCard(content.catalogSeriesPopularRail); return true }
-                if (focused === content.catalogFavoritesAll) { focusFirstCard(content.catalogMovieRail); return true }
-            }
-        }
-
-        // Up mirrors Down: leave the "show all" buttons out of the vertical path between rows.
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
-            activeSection == CatalogSection.HOME
-        ) {
-            val focused = binding.root.findFocus()
-            val rails = listOf(content.catalogContinueRail, content.catalogPopularRail, content.catalogSeriesPopularRail, content.catalogMovieRail, content.catalogFavoritesRail)
-                .filter { it.visibility == View.VISIBLE && (it.adapter?.itemCount ?: 0) > 0 }
-            val current = rails.indexOfFirst { rail ->
-                (0 until (rail.adapter?.itemCount ?: 0)).any { index ->
-                    rail.findViewHolderForAdapterPosition(index)?.itemView?.let { card ->
-                        card === focused || card.hasFocus()
-                    } == true
-                }
-            }
-            if (current > 0) {
-                focusFirstCard(rails[current - 1])
-                return true
-            }
-        }
-        // Going down enters the next rail at its first card, not at whichever card happens to sit below.
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
-            activeSection == CatalogSection.HOME
-        ) {
-            val focused = binding.root.findFocus()
-            val rails = listOf(content.catalogContinueRail, content.catalogPopularRail, content.catalogSeriesPopularRail, content.catalogMovieRail, content.catalogFavoritesRail)
-                .filter { it.visibility == View.VISIBLE && (it.adapter?.itemCount ?: 0) > 0 }
-            val current = rails.indexOfFirst { rail ->
-                (0 until (rail.adapter?.itemCount ?: 0)).any { index ->
-                    rail.findViewHolderForAdapterPosition(index)?.itemView?.let { card ->
-                        card === focused || card.hasFocus()
-                    } == true
-                }
-            }
-            if (current in 0 until rails.lastIndex) {
-                val next = rails[current + 1]
-                focusFirstCard(next)
-                return true
-            }
-        }
+        if (event.action == KeyEvent.ACTION_DOWN && !myListOpen && activeSection == CatalogSection.HOME &&
+            handleHomeShelfDpad(event.keyCode)
+        ) return true
         val rail = binding.catalogRail
         // Down from a genre chip always enters the grid, on every section that shows the genre row.
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
             activeSection != CatalogSection.HOME && genreControls.focusKey() != null
         ) {
-            if (focusVisibleGridCard()) return true
+            if (focusVisibleGridCard()) {
+                recordBrowseFocus()
+                return true
+            }
         }
         if (event.action == KeyEvent.ACTION_DOWN && rail != null) {
             val direction = when (event.keyCode) {
@@ -1308,11 +1310,21 @@ open class CatalogHomeActivity : AppCompatActivity() {
             if (direction != null) {
                 val focused = binding.root.findFocus()
                 if (focused == null) { focusHomeDefault(); return true }
-                if (!isInsideRail(rail, focused)) {
+                if (isInsideRail(rail, focused)) {
+                    if (direction == View.FOCUS_RIGHT && focusCatalogContent()) {
+                        onUserInteraction()
+                        captureSectionState()
+                        return true
+                    }
+                } else {
                     val next = focused.focusSearch(direction)
                     if (direction == View.FOCUS_LEFT && (next == null || isInsideRail(rail, next))) {
-                        navigation.getValue(activeSection).requestFocus()
-                        return true
+                        val destination = if (myListOpen) binding.catalogNavMyList else navButton(activeSection)
+                        if (destination?.requestFocus() == true) {
+                            onUserInteraction()
+                            captureSectionState()
+                            return true
+                        }
                     }
                     if (next != null && isInsideRail(rail, next)) return true
                 }
@@ -1329,11 +1341,22 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun focusCatalogContent(): Boolean = when {
+        myListOpen -> content.catalogMyListGrid.requestFocus()
+        activeSection == CatalogSection.HOME -> focusHomeDefault()
+        tmdbHomeEnabled && isTmdbSection(activeSection) -> focusBrowseFilters()
+        else -> focusVisibleGridCard() || content.catalogSectionRetry.requestFocus()
+    }
+
+    private fun recordBrowseFocus() {
+        if (!tmdbHomeEnabled || !isTmdbSection(activeSection)) return
+        onUserInteraction()
+        captureSectionState()
+    }
+
     private fun handleDiscoverDpad(code: Int): Boolean {
         val focused = binding.root.findFocus()
         val typeButtons = listOf(content.catalogFilterAll, content.catalogNavMovies, content.catalogNavSeries)
-        fun focusGenre(): Boolean = genreControls.focus(CatalogGenreControls.PREFIX + (genreFilterId?.toString() ?: "all")) ||
-            genreControls.focus(CatalogGenreControls.MORE)
         if (focused === content.catalogSettings && code == KeyEvent.KEYCODE_DPAD_DOWN) return discoverKindButton().requestFocus()
         if (focused in typeButtons) {
             val index = typeButtons.indexOf(focused)
@@ -1343,13 +1366,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT && index > 0) return typeButtons[index - 1].requestFocus()
             if (code == KeyEvent.KEYCODE_DPAD_UP) return content.catalogSettings.requestFocus()
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN) return focusGenre()
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) return focusSelectedGenre()
         }
         if (genreControls.focusKey() != null && code == KeyEvent.KEYCODE_DPAD_UP) {
             return discoverKindButton().requestFocus()
         }
         val rail = binding.catalogRail
-        if (code == KeyEvent.KEYCODE_DPAD_RIGHT && rail != null && focused != null && isInsideRail(rail, focused) && sectionRows.isNotEmpty()) {
+        if (!tmdbHomeEnabled && code == KeyEvent.KEYCODE_DPAD_RIGHT && rail != null && focused != null &&
+            isInsideRail(rail, focused) && sectionRows.isNotEmpty()
+        ) {
             val state = sectionStates.getValue(CatalogSection.DISCOVER)
             val selected = sectionRows.indexOfFirst { it.token == state.selectedId }.coerceAtLeast(0)
             val card = grid.findViewByPosition(selected)
@@ -1398,15 +1423,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
     /** Defined Home target so a key this handler owns is never handed back to framework focus search. */
     private fun focusHomeDefault(): Boolean {
         if (activeSection != CatalogSection.HOME) return content.catalogFilterAll.requestFocus()
-        for (rail in listOf(content.catalogContinueRail, content.catalogPopularRail, content.catalogSeriesPopularRail, content.catalogMovieRail, content.catalogFavoritesRail)) {
+        for (rail in homeRails) {
             if (!rail.isShown) continue
             val first = rail.findViewHolderForAdapterPosition(0)?.itemView
             if (first != null && first.requestFocus()) return true
             if ((rail.adapter?.itemCount ?: 0) > 0 && rail.requestFocus()) return true
         }
         // Nothing verified yet: park on a button but keep the pending flag so the rows claim focus later.
-        content.catalogFavoritesAll.requestFocus()
-        return false
+        return content.catalogFavoritesAll.requestFocus()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1418,10 +1442,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun focusedHomeRail(): RecyclerView? {
-        if (content.catalogContinueRail.hasFocus()) return content.catalogContinueRail
-        for (rail in listOf(content.catalogFavoritesRail, content.catalogSeriesPopularRail, content.catalogPopularRail, content.catalogMovieRail, content.catalogSeriesRail)) {
-            if (rail.hasFocus()) return rail
-        }
+        homeRails.firstOrNull { it.hasFocus() }?.let { return it }
+        if (content.catalogSeriesRail.hasFocus()) return content.catalogSeriesRail
         return if (::sourceShelves.isInitialized) sourceShelves.focusedRail() else null
     }
 
@@ -1556,19 +1578,28 @@ open class CatalogHomeActivity : AppCompatActivity() {
             content.catalogMyList.visibility = View.GONE
         }
         pendingDiscoverSelection = false
-        if (section != activeSection) { genreJob?.cancel(); genreControls.dismiss(restoreFocus = false) }
+        if (section != activeSection) {
+            cancelTmdbLoad(activeSection)
+            genreJob?.cancel()
+            genreControls.dismiss(restoreFocus = false)
+        }
         // Focusing navigation, or activating the current destination, must not reset its grid.
         if (section == activeSection) {
-            if (closingMyList) renderSection()
+            if (closingMyList) {
+                if (keepNavigationFocus) sectionStates.getValue(section).focusTarget = NAV_FOCUS + section.key
+                renderSection()
+            }
             return
         }
         captureSectionState()
         activeSection = section
         if (section != CatalogSection.HOME) discoverSection = section
-        if (keepNavigationFocus) sectionStates.getValue(section).focusTarget = NAV_FOCUS + section.key
+        if (keepNavigationFocus) {
+            sectionStates.getValue(section).focusTarget = NAV_FOCUS + section.key
+            navButton(section)?.requestFocus()
+        }
         renderSection()
-        if (keepNavigationFocus || (section == CatalogSection.SERIES && sectionRows.isEmpty())) {
-            setRailExpanded(true)
+        if (!keepNavigationFocus && section == CatalogSection.SERIES && sectionRows.isEmpty()) {
             navButton(section)?.requestFocus()
         }
     }
@@ -1578,11 +1609,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
             settingsLaunchInProgress = true
             startActivity(Intent(this, com.beswatch.app.ui.SettingsActivity::class.java))
         }
-    }
-
-    private fun openTmdbList(mode: String) {
-        if (!tmdbHomeEnabled) return
-        startActivity(TmdbListActivity.intent(this, mode))
     }
 
     private fun navButton(section: CatalogSection): View? =
@@ -1605,11 +1631,14 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun applyDiscoverFilters(kind: ContentKind?, genre: Int?, focus: String) {
+        val state = sectionStates.getValue(CatalogSection.DISCOVER)
+        val selectedGenre = if (tmdbHomeEnabled && genre != null && TmdbBrowseGenres.choices(kind).none { it.id == genre }) null else genre
+        if (tmdbHomeEnabled && state.kind == kind && state.genreId == selectedGenre) return
         pendingDiscoverSelection = false
         captureSectionState()
-        sectionStates.getValue(CatalogSection.DISCOVER).apply {
+        state.apply {
             this.kind = kind
-            genreId = genre
+            genreId = selectedGenre
             selectedId = null
             layoutState = null
             focusTarget = focus
@@ -1694,6 +1723,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun applyGenre(id: Int?) {
+        if (tmdbHomeEnabled && isTmdbSection(activeSection) && genreFilterId == id) return
         pendingDiscoverSelection = false
         captureSectionState()
         val state = sectionStates.getValue(activeSection)
@@ -1708,7 +1738,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     /** Moves focus into the grid; false lets a chip Down fall through to the normal focus search. */
     private fun focusVisibleGridCard(): Boolean {
-        if (sectionRows.isEmpty()) return false
+        if (!content.catalogGrid.isShown || grid.itemCount == 0) return false
         val position = grid.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }
             ?: grid.findFirstVisibleItemPosition().coerceAtLeast(0)
         if (grid.findViewByPosition(position)?.requestFocus() == true) return true
@@ -1716,6 +1746,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return content.catalogGrid.requestFocus()
     }
     private fun renderSection(preserveGridPosition: Boolean = false, resolveGenres: Boolean = true) {
+        if (myListOpen) return
+        if (content.catalogGrid.clipToPadding != responsiveDiscover) {
+            content.catalogGrid.clipToPadding = responsiveDiscover
+            content.catalogGrid.invalidateItemDecorations()
+        }
         val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
         val top = grid.findViewByPosition(first)?.top
         val section = activeSection
@@ -1725,10 +1760,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val state = sectionStates.getValue(section)
         val home = section == CatalogSection.HOME
         content.catalogSeriesShortcut.isVisible = tmdbHomeEnabled && binding.catalogRailSeries == null && home
-        if (section == CatalogSection.TMDB_SERIES) {
-            renderTmdbSeriesSection(state, preserveGridPosition)
-            return
-        }
         if (tmdbHomeEnabled && isTmdbSection(section)) {
             renderTmdbSection(section, state, preserveGridPosition)
             return
@@ -1787,6 +1818,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         content.catalogHeading.setText(section.titleResource())
         content.catalogEmpty.setText(sectionEmptyText(section, rows))
         categoryBack.isEnabled = section != CatalogSection.HOME || myListOpen
+        content.catalogGrid.tag = null
         content.catalogGrid.adapter = M3uCatalogAdapter(
             rows.map { M3uCatalogItem(it.item.title, it.item.playbackUrl.orEmpty(), it.item.poster) },
             lifecycleScope,
@@ -1833,30 +1865,121 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 restoreFocus(state.focusTarget, selectedPosition, rows.isEmpty())
             }
         }
-        applyBrandHeaderVisibility()
         binding.root.requestLayout()
     }
 
     private fun isTmdbSection(section: CatalogSection): Boolean =
-        section == CatalogSection.MOVIES || section == CatalogSection.DISCOVER
+        section == CatalogSection.DISCOVER || section == CatalogSection.MOVIES || section == CatalogSection.TMDB_SERIES
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun scheduleDiscoverSpans() {
+        content.catalogGrid.removeCallbacks(discoverSpanUpdate)
+        content.catalogGrid.post(discoverSpanUpdate)
+    }
+
+    private fun updateDiscoverSpans() {
+        val list = content.catalogGrid
+        if (!responsiveDiscover || list.width <= 0) return
+        val available = list.width - list.paddingStart - list.paddingEnd
+        val columns = tmdbPosterColumns(available, resources.displayMetrics.density, television)
+        if (grid.spanCount == columns) return
+
+        val focused = list.findFocus()?.let(list::findContainingItemView)
+        val anchor = focused ?: grid.findViewByPosition(grid.findFirstVisibleItemPosition())
+        val position = anchor?.let(list::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+        val offset = anchor?.let { grid.getDecoratedTop(it) - list.paddingTop } ?: 0
+        val epoch = focusEpoch
+        val adapter = list.adapter
+        grid.spanCount = columns
+        list.invalidateItemDecorations()
+        if (position == RecyclerView.NO_POSITION) return
+        grid.scrollToPositionWithOffset(position, offset)
+        if (focused != null) list.doOnNextLayout {
+            if (responsiveDiscover && list.adapter === adapter && focusEpoch == epoch) {
+                grid.findViewByPosition(position)?.requestFocus()
+            }
+        }
+    }
+
+    private fun canLoadMoreDiscover(): Boolean {
+        val tmdb = tmdbSectionStates[CatalogSection.DISCOVER] ?: return false
+        return !tmdb.loading && tmdb.error == null && tmdb.result.hasMore
+    }
+
+    private fun scheduleDiscoverFooter() {
+        content.catalogGrid.removeCallbacks(discoverFooterUpdate)
+        content.catalogGrid.post(discoverFooterUpdate)
+    }
+
+    private fun updateDiscoverFooter() {
+        if (!responsiveDiscover) return
+        val tmdb = tmdbSectionStates[CatalogSection.DISCOVER] ?: return
+        val list = content.catalogGrid
+        val more = content.catalogMore
+        val canLoad = canLoadMoreDiscover()
+        val visibility = when {
+            tmdb.result.items.isEmpty() || tmdb.loading -> View.GONE
+            canLoad || list.canScrollVertically(1) -> View.VISIBLE
+            else -> View.INVISIBLE // Keep the viewport height stable at the end of the last page.
+        }
+        if (visibility != View.VISIBLE && more.hasFocus()) {
+            grid.findViewByPosition(grid.findLastVisibleItemPosition())?.requestFocus()
+        }
+        if (more.visibility != visibility) more.visibility = visibility
+        val description = getString(if (canLoad) R.string.archive_more else R.string.catalog_scroll_down)
+        if (more.contentDescription != description) more.contentDescription = description
+    }
 
     private fun renderTmdbSection(section: CatalogSection, state: CatalogSectionState, preserveGridPosition: Boolean) {
-        val tmdb = tmdbSectionStates.getOrPut(section) { TmdbGridState() }
-        if (!tmdb.attempted && !tmdb.loading) {
-            loadTmdbSection(section, 1)
+        val discover = section == CatalogSection.DISCOVER
+        val kind = when (section) {
+            CatalogSection.MOVIES -> ContentKind.MOVIE
+            CatalogSection.TMDB_SERIES -> ContentKind.SERIES
+            else -> state.kind
+        }
+        val genres = TmdbBrowseGenres.choices(kind)
+        state.genreId = state.genreId?.takeIf { id -> genres.any { it.id == id } }
+        val query = TmdbBrowseQuery(kind, state.genreId)
+        val cached = tmdbSectionStates[section]
+        val tmdb = if (cached != null && cached.query == query) cached else {
+            cancelTmdbLoad(section)
+            TmdbGridState(query).also { tmdbSectionStates[section] = it }
+        }
+        if (!tmdb.result.loaded && !tmdb.loading && tmdb.error == null) {
+            loadTmdbSection(section, tmdb)
             return
         }
-        val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
+
+        val previousTag = content.catalogGrid.tag as? Triple<*, *, *>
+        val sameQuery = previousTag?.first == section && previousTag.second == query
+        val first = if (preserveGridPosition && sameQuery) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
         val top = grid.findViewByPosition(first)?.top
         val epoch = focusEpoch
         val generation = renderGeneration
-        grid.spanCount = if (television) 6 else resources.getInteger(R.integer.catalog_columns)
+        val railHadFocus = binding.catalogRail?.hasFocus() == true
+        if (!discover) grid.spanCount = if (television) 6 else resources.getInteger(R.integer.catalog_columns)
+        renderDiscoverChrome(discover)
         content.catalogBrand.visibility = View.VISIBLE
         content.catalogNotice.visibility = View.GONE
-        content.catalogSectionFilters.visibility = View.GONE
+        content.catalogSectionFilters.visibility = if (discover) View.VISIBLE else View.GONE
+        content.catalogHeading.layoutParams = (content.catalogHeading.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = 0
+            bottomMargin = resources.getDimensionPixelSize(R.dimen.tmdb_browse_heading_gap)
+        }
+        content.catalogGenreScroll.layoutParams = (content.catalogGenreScroll.layoutParams as LinearLayout.LayoutParams).apply {
+            bottomMargin = 0
+        }
         content.catalogGenreHeader.visibility = View.GONE
-        content.catalogGenreScroll.visibility = View.GONE
         content.catalogContentsHeader.visibility = View.GONE
+        genreControls.render(
+            listOf(CatalogGenreControls.Choice(null, getString(R.string.catalog_tmdb_genre_all))) +
+                genres.map { CatalogGenreControls.Choice(it.id, it.label) },
+            state.genreId,
+            visible = true,
+            compact = true,
+            horizontal = true,
+        )
         if (::sourceShelves.isInitialized) sourceShelves.setVisible(false)
         content.catalogSourceShelves.visibility = View.GONE
         content.catalogHomeScroll.visibility = View.GONE
@@ -1867,277 +1990,146 @@ open class CatalogHomeActivity : AppCompatActivity() {
         categoryBack.isEnabled = true
         navigation.forEach { (destination, button) -> button.isSelected = destination == section }
         binding.catalogNavMyList.isSelected = false
-        binding.catalogNavDiscover.isSelected = section == CatalogSection.DISCOVER
-        content.catalogNavMovies.isSelected = section == CatalogSection.MOVIES
-        content.catalogNavSeries.isSelected = false
-        content.catalogFilterAll.isSelected = false
+        binding.catalogNavDiscover.isSelected = discover
+        content.catalogFilterAll.isSelected = discover && kind == null
+        content.catalogNavMovies.isSelected = discover && kind == ContentKind.MOVIE
+        content.catalogNavSeries.isSelected = discover && kind == ContentKind.SERIES
 
-        val visibleItems = tmdb.items
-        content.catalogLoading.visibility =
-            if (tmdb.loading && visibleItems.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogEmpty.visibility =
-            if (!tmdb.loading && visibleItems.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogEmpty.text = tmdb.error?.let(::tmdbHomeError) ?: getString(R.string.catalog_empty)
-        content.catalogSectionRetry.visibility =
-            if (tmdb.error != null && !tmdb.loading) View.VISIBLE else View.GONE
-        content.catalogMore.visibility =
-            if (!tmdb.loading && tmdb.hasMore && visibleItems.isNotEmpty()) View.VISIBLE else View.GONE
-        content.catalogMoreLoading.visibility =
-            if (tmdb.loading && visibleItems.isNotEmpty()) View.VISIBLE else View.GONE
-        content.catalogGrid.visibility = if (visibleItems.isEmpty()) View.GONE else View.VISIBLE
+        val visibleItems = tmdb.result.items
+        val empty = visibleItems.isEmpty()
+        val error = tmdb.error
+        content.catalogLoading.isVisible = tmdb.loading && empty
+        content.catalogEmpty.isVisible = !tmdb.loading && (empty || error != null)
+        content.catalogEmpty.text = if (error != null) tmdbHomeError(error) else getString(
+            if (query.genreId != null) R.string.catalog_genre_empty else R.string.catalog_empty
+        )
+        content.catalogSectionRetry.isVisible = error != null && !tmdb.loading
+        if (discover) {
+            updateDiscoverFooter()
+            scheduleDiscoverFooter()
+        } else {
+            content.catalogMore.isVisible = !tmdb.loading && error == null && tmdb.result.hasMore && !empty
+        }
+        content.catalogMoreLoading.isVisible = tmdb.loading && !empty
+        content.catalogGrid.isVisible = !empty
+        if (discover) scheduleDiscoverSpans()
 
-        if (content.catalogGrid.tag != visibleItems) {
+        val gridTag = Triple(section, query, visibleItems)
+        if (content.catalogGrid.tag != gridTag) {
             content.catalogGrid.adapter = M3uCatalogAdapter(
                 visibleItems.map { M3uCatalogItem(it.title, "", it.posterUrl) },
                 lifecycleScope,
                 { url -> loadTmdbHomeThumbnail(url) },
                 { index ->
-                    if (activeSection == section && renderGeneration == generation) {
-                        visibleItems.getOrNull(index)?.let { state.selectedId = it.id.toString() }
+                    if (activeSection == section && content.catalogGrid.tag == gridTag) {
+                        visibleItems.getOrNull(index)?.let { state.selectedId = it.key }
                     }
                 },
                 { index ->
-                    if (activeSection == section && renderGeneration == generation) {
-                        visibleItems.getOrNull(index)?.let { movie ->
-                            state.selectedId = movie.id.toString()
-                            state.focusTarget = GRID_FOCUS
+                    if (!demoLaunchInProgress && activeSection == section && content.catalogGrid.tag == gridTag) {
+                        visibleItems.getOrNull(index)?.let { item ->
                             captureSectionState()
+                            state.selectedId = item.key
                             state.focusTarget = GRID_FOCUS
                             demoLaunchInProgress = true
-                            startActivity(TmdbMovieDetailsActivity.intent(this, movie.id))
+                            val details = if (item.kind == ContentKind.SERIES) {
+                                TmdbSeriesDetailsActivity.intent(this, item.id)
+                            } else {
+                                TmdbMovieDetailsActivity.intent(this, item.id)
+                            }
+                            startActivity(details)
                         }
                     }
                 },
                 posterGrid = true,
+                compactPosterCaption = discover,
             )
-            content.catalogGrid.tag = visibleItems
+            content.catalogGrid.tag = gridTag
         }
         (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(true)
-        val selectedPosition = visibleItems.indexOfFirst { it.id.toString() == state.selectedId }
+        val selectedPosition = visibleItems.indexOfFirst { it.key == state.selectedId }
             .takeIf { it >= 0 } ?: 0
-        if (!tmdb.loading && visibleItems.isNotEmpty()) {
-            state.selectedId = visibleItems[selectedPosition].id.toString()
-        }
-        if (preserveGridPosition && first != RecyclerView.NO_POSITION && top != null) {
-            grid.scrollToPositionWithOffset(first, top - content.catalogGrid.paddingTop)
-        } else if (state.widthDp == resources.configuration.screenWidthDp &&
-            state.columns == grid.spanCount && state.layoutState != null) {
-            grid.onRestoreInstanceState(state.layoutState)
-        } else {
-            grid.scrollToPositionWithOffset(selectedPosition, 0)
-        }
-        binding.root.doOnNextLayout {
-            if (activeSection == section && renderGeneration == generation && focusEpoch == epoch &&
-                !tmdb.loading && visibleItems.isNotEmpty()) {
-                layoutReady = true
-                val card = content.catalogGrid.findViewHolderForAdapterPosition(selectedPosition)?.itemView
-                if (card != null) card.requestFocus()
-                else content.catalogGrid.requestFocus()
+        if (!tmdb.loading && !empty) state.selectedId = visibleItems[selectedPosition].key
+        if (!empty) {
+            if (first != RecyclerView.NO_POSITION && top != null) {
+                grid.scrollToPositionWithOffset(first, top - content.catalogGrid.paddingTop)
+            } else if (state.widthDp == resources.configuration.screenWidthDp &&
+                (discover || state.columns == grid.spanCount) && state.layoutState != null) {
+                grid.onRestoreInstanceState(state.layoutState)
+            } else {
+                grid.scrollToPositionWithOffset(selectedPosition, 0)
             }
         }
-        applyBrandHeaderVisibility()
-        binding.root.requestLayout()
-    }
-
-    private fun renderTmdbSeriesSection(
-        state: CatalogSectionState,
-        preserveGridPosition: Boolean,
-    ) {
-        val section = CatalogSection.TMDB_SERIES
-        if (!tmdbSeriesAttempted && !tmdbSeriesLoading) {
-            loadTmdbSeriesSection(1)
-            return
-        }
-        val first = if (preserveGridPosition) grid.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
-        val top = grid.findViewByPosition(first)?.top
-        val epoch = focusEpoch
-        val generation = renderGeneration
-        grid.spanCount = if (television) 6 else resources.getInteger(R.integer.catalog_columns)
-        content.catalogBrand.visibility = View.VISIBLE
-        content.catalogNotice.visibility = View.GONE
-        content.catalogSectionFilters.visibility = View.GONE
-        content.catalogGenreHeader.visibility = View.GONE
-        content.catalogGenreScroll.visibility = View.GONE
-        content.catalogContentsHeader.visibility = View.GONE
-        content.catalogSeriesShortcut.visibility = View.GONE
-        if (::sourceShelves.isInitialized) sourceShelves.setVisible(false)
-        content.catalogSourceShelves.visibility = View.GONE
-        content.catalogHomeScroll.visibility = View.GONE
-        content.catalogDiscover.visibility = View.VISIBLE
-        content.catalogMyList.visibility = View.GONE
-        content.catalogHeading.setText(R.string.tmdb_series_title)
-        content.catalogHeading.textSize = if (television) 28f else 20f
-        categoryBack.isEnabled = true
-        navigation.forEach { (destination, button) -> button.isSelected = destination == section }
-        binding.catalogNavMyList.isSelected = false
-        binding.catalogNavDiscover.isSelected = false
-        content.catalogNavMovies.isSelected = false
-        content.catalogNavSeries.isSelected = false
-        content.catalogFilterAll.isSelected = false
-
-        val visibleItems = tmdbSeriesItems
-        content.catalogLoading.visibility =
-            if (tmdbSeriesLoading && visibleItems.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogEmpty.visibility =
-            if (!tmdbSeriesLoading && visibleItems.isEmpty()) View.VISIBLE else View.GONE
-        content.catalogEmpty.text = tmdbSeriesError?.let(::tmdbSeriesHomeError)
-            ?: getString(R.string.tmdb_home_series_empty)
-        content.catalogSectionRetry.visibility =
-            if (tmdbSeriesError != null && !tmdbSeriesLoading) View.VISIBLE else View.GONE
-        content.catalogMore.visibility =
-            if (!tmdbSeriesLoading && tmdbSeriesHasMore && visibleItems.isNotEmpty()) View.VISIBLE else View.GONE
-        content.catalogMoreLoading.visibility =
-            if (tmdbSeriesLoading && visibleItems.isNotEmpty()) View.VISIBLE else View.GONE
-        content.catalogGrid.visibility = if (visibleItems.isEmpty()) View.GONE else View.VISIBLE
-
-        // Rebuild every series render: the shared grid may still hold another section's adapter
-        // while its tag looks current (Home -> Diziler re-entry previously rendered an empty grid).
-        content.catalogGrid.tag = null
-        if (content.catalogGrid.tag != visibleItems) {
-            content.catalogGrid.adapter = M3uCatalogAdapter(
-                visibleItems.map { M3uCatalogItem(it.name, "", it.posterUrl) },
-                lifecycleScope,
-                { url -> loadTmdbHomeThumbnail(url) },
-                { index ->
-                    if (activeSection == section && renderGeneration == generation) {
-                        visibleItems.getOrNull(index)?.let { state.selectedId = it.id.toString() }
-                    }
-                },
-                { index ->
-                    if (activeSection == section && renderGeneration == generation) {
-                        visibleItems.getOrNull(index)?.let { series ->
-                            state.selectedId = series.id.toString()
-                            state.focusTarget = GRID_FOCUS
-                            captureSectionState()
-                            state.focusTarget = GRID_FOCUS
-                            demoLaunchInProgress = true
-                            startActivity(TmdbSeriesDetailsActivity.intent(this, series.id))
-                        }
-                    }
-                },
-                posterGrid = true,
-            )
-            content.catalogGrid.tag = visibleItems
-        }
-        (content.catalogGrid.adapter as? M3uCatalogAdapter)?.setImagesEnabled(true)
-        val selectedPosition = visibleItems.indexOfFirst { it.id.toString() == state.selectedId }
-            .takeIf { it >= 0 } ?: 0
-        if (!tmdbSeriesLoading && visibleItems.isNotEmpty()) {
-            state.selectedId = visibleItems[selectedPosition].id.toString()
-        }
-        if (preserveGridPosition && first != RecyclerView.NO_POSITION && top != null) {
-            grid.scrollToPositionWithOffset(first, top - content.catalogGrid.paddingTop)
-        } else if (state.widthDp == resources.configuration.screenWidthDp &&
-            state.columns == grid.spanCount && state.layoutState != null
-        ) {
-            grid.onRestoreInstanceState(state.layoutState)
-        } else {
-            grid.scrollToPositionWithOffset(selectedPosition, 0)
-        }
-        applyBrandHeaderVisibility()
         binding.root.doOnNextLayout {
-            if (activeSection == section && renderGeneration == generation && focusEpoch == epoch &&
-                !tmdbSeriesLoading && visibleItems.isNotEmpty()
-            ) {
-                layoutReady = true
-                val card = content.catalogGrid.findViewHolderForAdapterPosition(selectedPosition)?.itemView
-                if (card != null) card.requestFocus() else content.catalogGrid.requestFocus()
+            if (activeSection != section || renderGeneration != generation || focusEpoch != epoch || myListOpen) {
+                return@doOnNextLayout
+            }
+            layoutReady = !empty
+            if (railHadFocus || binding.root.isInTouchMode) return@doOnNextLayout
+            when (state.focusTarget) {
+                GRID_FOCUS -> if (!empty) {
+                    (grid.findViewByPosition(selectedPosition) ?: content.catalogGrid).requestFocus()
+                } else if (!tmdb.loading) focusBrowseFilters()
+                MORE_FOCUS -> if (!content.catalogMore.requestFocus()) focusVisibleGridCard()
+                else -> restoreFocus(state.focusTarget, selectedPosition, empty)
             }
         }
         binding.root.requestLayout()
     }
 
-    private fun loadTmdbSeriesSection(page: Int, append: Boolean = false) {
-        if (tmdbSeriesLoading) return
-        tmdbSeriesJob?.cancel()
-        val current = ++tmdbSeriesGeneration
-        tmdbSeriesAttempted = true
-        tmdbSeriesLoading = true
-        tmdbSeriesError = null
-        if (!append) {
-            tmdbSeriesItems = emptyList()
-            tmdbSeriesPage = 0
-            tmdbSeriesHasMore = false
-        }
-        if (activeSection == CatalogSection.TMDB_SERIES) renderSection(preserveGridPosition = true)
-        tmdbSeriesJob = lifecycleScope.launch {
+    private fun focusBrowseFilters(): Boolean =
+        if (activeSection == CatalogSection.DISCOVER) discoverKindButton().requestFocus()
+        else focusSelectedGenre()
+
+    private fun focusSelectedGenre(): Boolean =
+        genreControls.focus(CatalogGenreControls.PREFIX + (genreFilterId?.toString() ?: "all")) ||
+            genreControls.focus(CatalogGenreControls.MORE)
+
+    private fun cancelTmdbLoad(section: CatalogSection) {
+        val state = tmdbSectionStates[section] ?: return
+        if (!state.loading) return
+        state.generation++
+        state.loading = false
+        state.job?.cancel()
+        state.job = null
+    }
+
+    private fun loadTmdbSection(section: CatalogSection, state: TmdbGridState) {
+        if (state.loading) return
+        val generation = ++state.generation
+        state.loading = true
+        state.error = null
+        state.job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val result = loadTmdbSeriesSectionPage(page)
-                if (current != tmdbSeriesGeneration) return@launch
-                tmdbSeriesItems = if (append) {
-                    (tmdbSeriesItems + result.items).distinctBy { it.id }
-                } else {
-                    result.items
-                }
-                tmdbSeriesPage = result.page
-                tmdbSeriesHasMore = result.hasMore
+                val result = state.result.loadNext(state.query, ::loadTmdbMovieSectionPage, ::loadTmdbSeriesSectionPage)
+                if (state.generation == generation) state.result = result
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: TmdbCatalogException) {
-                if (current == tmdbSeriesGeneration) tmdbSeriesError = failure
+                if (state.generation == generation) state.error = failure
             } catch (_: Exception) {
-                if (current == tmdbSeriesGeneration) tmdbSeriesError = TmdbCatalogException.InvalidResponse
+                if (state.generation == generation) state.error = TmdbCatalogException.InvalidResponse
             } finally {
-                if (current == tmdbSeriesGeneration) {
-                    tmdbSeriesLoading = false
-                    if (!isFinishing && !isDestroyed && activeSection == CatalogSection.TMDB_SERIES) {
+                if (state.generation == generation) {
+                    state.loading = false
+                    state.job = null
+                    if (!isFinishing && !isDestroyed && activeSection == section && !myListOpen) {
                         renderSection(preserveGridPosition = true)
                     }
                 }
             }
         }
+        renderSection(preserveGridPosition = true)
+        state.job?.start()
     }
 
     private fun tmdbSeriesHomeError(failure: TmdbCatalogException): String =
         if (failure == TmdbCatalogException.NotFound) getString(R.string.tmdb_home_series_empty)
         else tmdbHomeError(failure)
 
-    private fun loadTmdbSection(section: CatalogSection, page: Int, append: Boolean = false) {
-        val state = tmdbSectionStates.getOrPut(section) { TmdbGridState() }
-        if (state.loading) return
-        tmdbSectionJob?.cancel()
-        tmdbSectionStates.values.filter { it !== state }.forEach { it.loading = false }
-        val current = ++tmdbSectionGeneration
-        state.attempted = true
-        state.loading = true
-        state.error = null
-        if (!append) {
-            state.items = emptyList()
-            state.page = 0
-            state.hasMore = false
-        }
-        if (activeSection == section) renderSection(preserveGridPosition = true)
-        tmdbSectionJob = lifecycleScope.launch {
-            try {
-                val result = loadTmdbSectionPage(section, page)
-                if (current != tmdbSectionGeneration) return@launch
-                state.items = if (append) {
-                    (state.items + result.items).distinctBy { it.id }
-                } else {
-                    result.items
-                }
-                state.page = result.page
-                state.hasMore = result.hasMore
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: TmdbCatalogException) {
-                if (current == tmdbSectionGeneration) state.error = failure
-            } catch (_: Exception) {
-                if (current == tmdbSectionGeneration) state.error = TmdbCatalogException.InvalidResponse
-            } finally {
-                if (current == tmdbSectionGeneration) {
-                    state.loading = false
-                    if (!isFinishing && !isDestroyed && activeSection == section) {
-                        renderSection(preserveGridPosition = true)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun renderDiscoverChrome(discover: Boolean) {        val compact = compactDiscover ||
+    private fun renderDiscoverChrome(discover: Boolean) {
+        val compact = compactDiscover ||
             (television && activeSection != CatalogSection.HOME && resources.configuration.screenHeightDp <= 600)
-        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
         content.root.setPadding(content.root.paddingLeft, dp(if (compact) 4 else 8), content.root.paddingRight, dp(if (compact) 4 else 8))
         content.catalogBrandHeader.layoutParams = content.catalogBrandHeader.layoutParams.apply { height = dp(if (compact) 28 else 48) }
         // KeÅŸfet and the Filmler/Diziler pages share the same genre hierarchy.
@@ -2155,7 +2147,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
             topMargin = dp(if (compact) 4 else 12)
             bottomMargin = dp(16)
         }
-        content.catalogSectionFilters.layoutParams = content.catalogSectionFilters.layoutParams.apply { height = dp(if (compact) 32 else 48) }
+        val sharedTypeRow = responsiveDiscover
+        val sharedFilterHeight = resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_height)
+        val sharedFilterGap = resources.getDimensionPixelSize(R.dimen.tmdb_browse_filter_gap)
+        content.catalogSectionFilters.layoutParams = (content.catalogSectionFilters.layoutParams as LinearLayout.LayoutParams).apply {
+            height = if (sharedTypeRow) sharedFilterHeight else dp(if (compact) 32 else 48)
+            bottomMargin = if (sharedTypeRow) sharedFilterGap else 0
+        }
+        content.catalogGenreRow.layoutParams = (content.catalogGenreRow.layoutParams as LinearLayout.LayoutParams).apply {
+            bottomMargin = if (tmdbBrowse) resources.getDimensionPixelSize(R.dimen.tmdb_browse_grid_gap) else 0
+        }
+        if (!responsiveDiscover) content.catalogMore.setContentDescription(getString(R.string.archive_more))
         content.catalogMore.layoutParams = content.catalogMore.layoutParams.apply {
             height = dp(if (compact) 32 else 48)
             width = height
@@ -2188,11 +2190,19 @@ open class CatalogHomeActivity : AppCompatActivity() {
             contentDescription = getString(if (discover) R.string.catalog_nav_search else R.string.settings_title)
         }
         listOf(content.catalogFilterAll, content.catalogNavMovies, content.catalogNavSeries).forEachIndexed { index, button ->
-            button.setBackgroundResource(if (discover) R.drawable.catalog_discover_segment else R.drawable.catalog_navigation_background)
-            if (compact) button.setPadding(button.paddingLeft, 0, button.paddingRight, 0)
+            if (sharedTypeRow) {
+                button.applyTmdbBrowseFilterStyle()
+            } else {
+                button.setBackgroundResource(if (discover) R.drawable.catalog_discover_segment else R.drawable.catalog_navigation_background)
+                if (compact) button.setPadding(button.paddingLeft, 0, button.paddingRight, 0)
+            }
             button.layoutParams = (button.layoutParams as LinearLayout.LayoutParams).apply {
-                height = dp(if (compact) 32 else 48)
-                marginStart = if (discover && index > 0) (8 * resources.displayMetrics.density).toInt() else 0
+                height = if (sharedTypeRow) sharedFilterHeight else dp(if (compact) 32 else 48)
+                width = if (sharedTypeRow) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+                weight = if (sharedTypeRow) 0f else 1f
+                marginStart = if (discover && index > 0) {
+                    if (sharedTypeRow) sharedFilterGap else dp(8)
+                } else 0
             }
         }
         if (discover) {
@@ -2473,13 +2483,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(TmdbSeriesDetailsActivity.intent(this, series.id))
     }
 
-    private fun openSeriesList() {
-        if (!tmdbHomeEnabled) return
-        startActivity(
-            TmdbSeriesListActivity.intent(this, TmdbSeriesListActivity.Mode.POPULAR)
-        )
-    }
-
     private fun bindTmdbRail(
         rail: RecyclerView,
         items: List<TmdbCatalogMovie>,
@@ -2594,18 +2597,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
 
     private fun loadMoreCatalogue() {
         if (activeSection == CatalogSection.HOME) return
-        if (activeSection == CatalogSection.TMDB_SERIES) {
-            if (!tmdbSeriesLoading && tmdbSeriesHasMore &&
+        if (tmdbHomeEnabled && isTmdbSection(activeSection)) {
+            val state = tmdbSectionStates[activeSection] ?: return
+            if (!state.loading && state.error == null && state.result.hasMore &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             ) {
-                loadTmdbSeriesSection(tmdbSeriesPage + 1, append = true)
-            }
-            return
-        }
-        if (tmdbHomeEnabled && isTmdbSection(activeSection)) {
-            val state = tmdbSectionStates.getOrPut(activeSection) { TmdbGridState() }
-            if (!state.loading && state.hasMore && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                loadTmdbSection(activeSection, state.page + 1, append = true)
+                loadTmdbSection(activeSection, state)
             }
             return
         }
@@ -2657,6 +2654,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         when {
             target == DISCOVER_ALL_FOCUS -> content.catalogDiscoverAll.requestFocus()
+            target == POPULAR_ALL_FOCUS -> content.catalogPopularAll.requestFocus()
+            target == SERIES_POPULAR_ALL_FOCUS -> content.catalogSeriesPopularAll.requestFocus()
             target == MORE_FOCUS && content.catalogMore.visibility == View.VISIBLE -> content.catalogMore.requestFocus()
             target.startsWith("real:") || target == FEATURE_FOCUS || target.startsWith(POPULAR_FOCUS) || target.startsWith(MOVIE_FOCUS) || target.startsWith(SERIES_POPULAR_FOCUS) || target.startsWith(SERIES_FOCUS) || target.startsWith(FAVORITES_FOCUS) -> {
                 homeFocusPending = true
@@ -2710,6 +2709,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             binding.catalogNavSources.hasFocus() -> SOURCES_NAV_FOCUS
             content.catalogFavoritesAll.hasFocus() -> FAVORITES_ALL_FOCUS
             content.catalogDiscoverAll.hasFocus() -> DISCOVER_ALL_FOCUS
+            content.catalogPopularAll.hasFocus() -> POPULAR_ALL_FOCUS
+            content.catalogSeriesPopularAll.hasFocus() -> SERIES_POPULAR_ALL_FOCUS
             binding.catalogNavMyList.hasFocus() -> MY_LIST_FOCUS
             continueLaunchInProgress -> state.focusTarget
             content.catalogContinueRail.hasFocus() -> CONTINUE_FOCUS + (content.catalogContinueRail.findFocus()?.tag as? String
@@ -2827,6 +2828,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        cancelTmdbLoad(activeSection)
         genreJob?.cancel()
         genreControls.dismiss(restoreFocus = false)
         moreJob?.cancel()
@@ -2870,6 +2872,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         private const val GLOW_FADE_MILLIS = 300
         private const val GLOW_ALPHA = 0.72f
         private const val DISCOVER_ALL_FOCUS = "discover.all"
+        private const val POPULAR_ALL_FOCUS = "popular.all"
+        private const val SERIES_POPULAR_ALL_FOCUS = "series.popular.all"
         private const val MORE_FOCUS = "catalog.more"
         private const val DESTINATION = "catalog.destination"
         fun destinationIntent(context: android.content.Context, destination: String): Intent =
@@ -2904,10 +2908,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
 }
 
 private data class TmdbGridState(
-    var items: List<TmdbCatalogMovie> = emptyList(),
-    var page: Int = 0,
-    var hasMore: Boolean = false,
+    val query: TmdbBrowseQuery,
+    var result: TmdbBrowseResult = TmdbBrowseResult(),
     var loading: Boolean = false,
     var error: TmdbCatalogException? = null,
-    var attempted: Boolean = false,
+    var job: Job? = null,
+    var generation: Int = 0,
 )

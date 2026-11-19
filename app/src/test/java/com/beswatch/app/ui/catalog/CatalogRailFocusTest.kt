@@ -112,28 +112,28 @@ class CatalogRailFocusTest {
         screen.pause().stop().destroy()
     }
 
-    @Test fun homeMyListAllStillEntersContent() {
+    @Test fun homeMyListAllUsesTheSameRailFocusAsTheSidebar() {
         val screen = Robolectric.buildActivity(MyListRailFixture::class.java).setup().visible()
         val activity = screen.get(); keyboard(activity)
         assertTrue(activity.findViewById<View>(R.id.catalogFavoritesAll).requestFocus()); layout(activity)
         key(activity, KeyEvent.KEYCODE_ENTER); layout(activity)
+        assertMyListRailFocus(activity)
+        key(activity, KeyEvent.KEYCODE_DPAD_RIGHT); layout(activity)
         assertMyListContentFocus(activity)
         assertSame(myListGrid(activity).findViewHolderForAdapterPosition(0)!!.itemView, activity.window.decorView.findFocus())
         assertTrue(activity.findViewById<View>(R.id.catalogNavMyList).isSelected)
         screen.pause().stop().destroy()
     }
 
-    @Test fun leavingPendingHomeMyListEntryPreventsLateContentFocus() {
+    @Test fun pendingHomeMyListAllRetainsNavigationFocusAfterLoading() {
         MyListRailFixture.pendingFavorites = CompletableDeferred()
         val screen = Robolectric.buildActivity(MyListRailFixture::class.java).setup().visible()
         val activity = screen.get(); keyboard(activity)
         assertTrue(activity.findViewById<View>(R.id.catalogFavoritesAll).requestFocus()); layout(activity)
         key(activity, KeyEvent.KEYCODE_ENTER); layout(activity)
-        key(activity, KeyEvent.KEYCODE_DPAD_LEFT); layout(activity)
-        val homeMenu = activity.findViewById<View>(R.id.catalogNavHome)
-        assertRailFocus(activity, homeMenu)
+        assertMyListRailFocus(activity)
         MyListRailFixture.pendingFavorites!!.complete(MyListRailFixture.items); layout(activity)
-        assertRailFocus(activity, homeMenu)
+        assertMyListRailFocus(activity)
         screen.pause().stop().destroy()
     }
 
