@@ -6,12 +6,13 @@ Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
 Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02,
-BUL-03 and BUL-05. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is
-`3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; BUL-03 is `20abd55`; the
-BUL-05 checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the current
-checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
-specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
-without explicit direction; Stage 8, UI 08, lint cleanup and the season-label fix have not started.
+BUL-03, BUL-05 and BUL-16. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data
+safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; BUL-03 is
+`20abd55`; BUL-05 is `4174b16`; the BUL-16 checkpoint follows it locally. Run
+`git log -1 --oneline` on the branch to identify the current checkpoint. Start with
+`docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
+Tester and PO remain suspended until the user re-enables them. Do not push without explicit
+direction; Stage 8, UI 08, warning cleanup and the season-label fix have not started.
 
 ## 1. Architecture
 
@@ -280,9 +281,9 @@ truth; historical snapshots are in `docs/archive/`.
   `S<number>E<number>` marker.
 - TV 720p data-safety smoke: active FullHD enabled Play/Continue, disabling it disabled both,
   re-enabling restored both; site was restored to enabled afterwards. UI 07.1 selector still opened.
-- Lint remains **FAIL**: 5 existing `UseAppTint` errors in UI 05/06 layouts
-  (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`); the latest BUL-03 run reports 287
-  warnings. Do not report these as fixed.
+- Lint is **PASS after BUL-16: 0 errors, 287 warnings**. The historical BUL-03 run had the 5
+  `UseAppTint` errors in `activity_tmdb_search.xml` and `dialog_unified_source_edit.xml`; those were
+  fixed. Do not report the remaining warnings as errors or bulk-clean them.
 - Data-safety NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
   proof, playback-failure/alternate-source retry, live disabled/deleted provider end-to-end,
   provider change while the selector is open, corrupt-site device run, mobile device regression,
@@ -328,12 +329,12 @@ truth; historical snapshots are in `docs/archive/`.
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
   full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**; BUL-03
   **90/90 focused, 867/867 full**; BUL-05 **16/16 focused, 877/877 full**. Debug passes; see §11.
-  Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors and 287 warnings.
-  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+  Lint is **PASS: 0 errors, 287 warnings** after BUL-16. Evidence: `docs/evidence/ui07-*.png` and
+  `docs/evidence/ui071-*.png`.
 - BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
   completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. BUL-05 completed after
-  BUL-03; see §18. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8
-  has not started.
+  BUL-03; see §18. BUL-16 completed after BUL-05; see §19. Next UI candidate: **UI 08 — Dizi Detay
+  Ekranı**, only when requested. Stage 8 has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -434,8 +435,9 @@ truth; historical snapshots are in `docs/archive/`.
   live `catalog_*`/`filmhub_*` resources, Home/Keşfet/Filmler/Diziler/Listem, poster grids and TV nav.
 - Verification: focused catalog/Home **90/90 PASS**, full **867/867 PASS**, Debug PASS, Release PASS
   (unsigned), AndroidTest compile PASS. TV 720p and Pixel 8a Home/sections/film/series detail/Back
-  PASS. Lint remains FAIL with the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; no new
-  BUL-03 error. `catalog_detail_metadata` is an unresolved unused-resource warning outside this scope.
+  PASS. Its historical lint run had the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; BUL-16
+  later cleared the errors. `catalog_detail_metadata` is an unresolved unused-resource warning
+  outside this scope.
 - NOT RUN: real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
   instrumentation execution. Do not remove the parent style or active catalog resources in follow-up.
 
@@ -457,7 +459,20 @@ truth; historical snapshots are in `docs/archive/`.
 - NOT RUN: real duplicate-store device verification, real playback, Next Episode, live resume, tablet,
   physical TV/1080p/4K and instrumentation. BUL-04/BUL-06/BUL-07 and store formats are unchanged.
 
-## 19. Safe working rules
+## 19. AppCompat tint lint — BUL-16
+
+- Replaced five `android:tint` attributes with `app:tint`: four in `activity_tmdb_search.xml`
+  (`tmdbSearchBack`, search field icon, clear button, empty-state icon) and one in
+  `dialog_unified_source_edit.xml` (close button). Added the required `xmlns:app` namespace to the
+  dialog. No view types, drawables, colors, state-lists, `src`/`srcCompat` or hierarchy changed;
+  no `tools:ignore` or suppression was used.
+- `lintDebug` is **PASS: 0 errors, 287 warnings**. Remaining warnings are intentionally not cleaned.
+  Full unit suite **877/877 PASS**; Debug PASS, Release PASS (unsigned), AndroidTest compile PASS.
+  TV 720p and Pixel 8a search/source-form regressions PASS.
+- NOT RUN: tablet AVD, physical TV/1080p/4K, real network search/playback and instrumentation.
+  BUL-04/BUL-06/BUL-07, source data, Room v1 and applicationId are unchanged.
+
+## 20. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.
