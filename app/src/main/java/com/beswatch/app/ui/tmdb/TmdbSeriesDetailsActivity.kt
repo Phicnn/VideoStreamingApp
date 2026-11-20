@@ -3,16 +3,23 @@ package com.beswatch.app.ui.tmdb
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Bundle
 import android.text.TextUtils
-import androidx.activity.result.contract.ActivityResultContracts
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.children
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
-import androidx.lifecycle.Lifecycle
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.chip.Chip
 import com.beswatch.app.R
@@ -31,7 +38,6 @@ import com.beswatch.app.data.library.EpisodeTitleFormatter
 import com.beswatch.app.data.library.SeriesResumeStore
 import com.beswatch.app.data.library.TmdbLibraryKey
 import com.beswatch.app.data.library.TmdbLibraryStore
-import com.beswatch.app.data.library.TmdbSeriesFavorite
 import com.beswatch.app.data.playback.PlaybackAuthorization
 import com.beswatch.app.data.playback.PlaybackCandidate
 import com.beswatch.app.data.playback.PlaybackCandidateProvider
@@ -60,11 +66,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 
-/**
- * Cinematic TMDb series detail. 7C adds typed episode discovery and authorized resolved playback
- * while keeping metadata visible when no source/candidate exists. Production has no authorized
- * adapter/provider/resolver, so Play stays disabled there by construction.
- */
 open class TmdbSeriesDetailsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTmdbSeriesDetailsBinding
     private val repository by lazy { createRepository() }
@@ -75,6 +76,15 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
     private var lastEpisodeProgress = 0L
     private var pendingAutoPlay: Pair<EpisodeRef, Long>? = null
     private var initialControlFocused = false
+    private var wide = false
+    private var userInteracted = false
+    private var browserState: Bundle? = null
+    private var playingEpisodeKey: String? = null
+    private var playerReturnPending = false
+    private var pendingPlayerNavigation: String? = null
+    private var playerOutcome: Pair<String, Boolean>? = null
+    private var expandedEpisodeKey: String? = null
+    private var searchingEpisodeKey: String? = null
 
     private var series: TmdbSeries? = null
     private var favorite = false
@@ -100,33 +110,16 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
     ) { result ->
         val navigation = result.data?.getStringExtra(WebPlaybackActivity.RESULT_NAV)
         if (navigation == WebPlaybackActivity.NAV_NEXT) {
-            handleEpisodeNavigation("next")
-            return@registerForActivityResult
+            returnFromPlayer(ArchivePlayerActivity.EPISODE_NAV_NEXT)
+        } else {
+            returnFromPlayer()
         }
-        val key = selectedEpisodeKey ?: return@registerForActivityResult
-        val episode = episodeValues[key] ?: return@registerForActivityResult
-        episodeRows[key]?.let { refreshEpisodeProgress(key, episode, it) }
     }
     private val playbackResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val navigation = result.data?.getStringExtra(ArchivePlayerActivity.RESULT_EPISODE_NAV)
-        if (navigation != null) {
-            handleEpisodeNavigation(navigation)
-            return@registerForActivityResult
-        }
         val confirmed = result.data?.getStringExtra(ArchivePlayerActivity.RESULT_PLAYBACK_STATE) ==
             PlaybackState.PLAYBACK_CONFIRMED.name
-        val key = selectedEpisodeKey
-        if (key != null) {
-            val row = episodeRows[key]
-            val episode = episodeValues[key]
-            if (row != null && episode != null) {
-                row.episodePlayNote.setText(
-                    if (confirmed) R.string.tmdb_playback_confirmed else R.string.tmdb_playback_failed
-                )
-                row.episodePlayNote.isVisible = true
-                refreshEpisodeProgress(key, episode, row)
-            }
-        }
+        returnFromPlayer(navigation, confirmed.takeIf { navigation == null })
     }
 
     protected open fun createRepository(): TmdbTvRepository = TmdbTvRepository()
@@ -201,19 +194,40 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTmdbSeriesDetailsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.tmdbSeriesBack.isFocusable = false
         configureResponsiveLayout()
+        ViewCompat.setAccessibilityHeading(binding.tmdbSeriesTitle, true)
+        ViewCompat.setAccessibilityHeading(binding.tmdbSeriesSeasonsHeading, true)
         summaryExpanded = savedInstanceState?.getBoolean(KEY_SUMMARY, false) ?: false
         selectedSeasonNumber = savedInstanceState?.getInt(KEY_SEASON, NO_SEASON)
             ?.takeUnless { it == NO_SEASON }
+        browserState = savedInstanceState?.getBundle(KEY_BROWSER)
+        selectedEpisodeKey = browserState?.getString(KEY_SELECTED_EPISODE)
+        expandedEpisodeKey = browserState?.getString(KEY_EXPANDED_EPISODE)
+        playingEpisodeKey = savedInstanceState?.getString(KEY_PLAYING_EPISODE)
+        playerReturnPending = savedInstanceState?.getBoolean(KEY_PLAYER_RETURN_PENDING) == true
+        pendingPlayerNavigation = savedInstanceState?.getString(KEY_PLAYER_NAVIGATION)
+        savedInstanceState?.getString(KEY_PLAYER_OUTCOME)?.let { key ->
+            playerOutcome = key to savedInstanceState.getBoolean(KEY_PLAYER_CONFIRMED)
+        }
+
         val targetSeason = intent.getIntExtra(EXTRA_TARGET_SEASON, -1)
         val targetEpisode = intent.getIntExtra(EXTRA_TARGET_EPISODE, -1)
         val targetPosition = intent.getLongExtra(EXTRA_TARGET_POSITION, 0L).coerceAtLeast(0L)
         if (targetSeason >= 0 && targetEpisode >= 0) {
-            selectedSeasonNumber = targetSeason
             lastEpisode = EpisodeRef(targetSeason, targetEpisode)
             lastEpisodeProgress = targetPosition
-            pendingAutoPlay = lastEpisode!! to targetPosition
+            if (savedInstanceState == null) {
+                selectedSeasonNumber = targetSeason
+                pendingAutoPlay = EpisodeRef(targetSeason, targetEpisode) to targetPosition
+            }
+        }
+        if (savedInstanceState != null) {
+            val pendingSeason = savedInstanceState.getInt(KEY_PENDING_SEASON, -1)
+            val pendingEpisode = savedInstanceState.getInt(KEY_PENDING_EPISODE, -1)
+            if (pendingSeason >= 0 && pendingEpisode >= 0) {
+                pendingAutoPlay = EpisodeRef(pendingSeason, pendingEpisode) to
+                    savedInstanceState.getLong(KEY_PENDING_POSITION)
+            }
         }
         binding.tmdbSeriesBack.setOnClickListener { finish() }
         binding.tmdbSeriesRetry.setOnClickListener { load() }
@@ -221,10 +235,7 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         binding.tmdbSeriesFavorite.setOnClickListener { toggleFavorite() }
         binding.tmdbSeriesResumeContinue.setOnClickListener { resumeLastEpisode(restart = false) }
         binding.tmdbSeriesResumeRestart.setOnClickListener { resumeLastEpisode(restart = true) }
-        binding.tmdbSeriesResumeEpisodes.setOnClickListener {
-            binding.tmdbSeriesEpisodesList.requestFocus()
-            binding.tmdbSeriesScroll.smoothScrollTo(0, binding.tmdbSeriesEpisodesList.top)
-        }
+        binding.tmdbSeriesResumeEpisodes.setOnClickListener { focusEpisodes() }
         binding.tmdbSeriesSummaryToggle.setOnClickListener {
             summaryExpanded = !summaryExpanded
             applySummary()
@@ -232,10 +243,16 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         load()
     }
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN &&
-            (event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                event.keyCode == android.view.KeyEvent.KEYCODE_ENTER) &&
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && (event.keyCode in
+                KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)
+        ) {
+            userInteracted = true
+            browserState = null
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && wide && moveEpisodeActionFocus(event.keyCode)) return true
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
             currentFocus == null &&
             lastEpisode != null &&
             binding.tmdbSeriesResumeCard.isVisible
@@ -246,35 +263,78 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun configureResponsiveLayout() {
-        val configuration = resources.configuration
-        val wide = configuration.screenWidthDp >= 600
-        val density = resources.displayMetrics.density
-        if (wide) {
-            binding.tmdbSeriesPresentation.orientation = LinearLayout.HORIZONTAL
-            binding.tmdbSeriesPoster.layoutParams = LinearLayout.LayoutParams(
-                (200 * density).toInt(),
-                (300 * density).toInt(),
-            ).apply { marginEnd = (24 * density).toInt() }
-            binding.tmdbSeriesInfo.layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f,
-            )
-            binding.tmdbSeriesTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32f)
-        } else {
-            binding.tmdbSeriesPresentation.orientation = LinearLayout.VERTICAL
-            binding.tmdbSeriesPoster.layoutParams = LinearLayout.LayoutParams(
-                (112 * density).toInt(),
-                (168 * density).toInt(),
-            ).apply { bottomMargin = (16 * density).toInt() }
-            binding.tmdbSeriesInfo.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
-            binding.tmdbSeriesTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f)
+    private fun moveEpisodeActionFocus(keyCode: Int): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        val focused = currentFocus ?: window.decorView.findFocus() ?: binding.root.findFocus() ?: return false
+        val row = episodeRows.values.firstOrNull { it.root === focused || it.episodePlay === focused } ?: return false
+        val towardsAction = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) ==
+            (row.root.layoutDirection != View.LAYOUT_DIRECTION_RTL)
+        return when {
+            towardsAction && row.root === focused && row.episodePlay.isFocusable && row.episodePlay.isEnabled ->
+                row.episodePlay.requestFocusFromTouch()
+            !towardsAction && row.episodePlay === focused -> row.root.requestFocusFromTouch()
+            else -> false
         }
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            userInteracted = true
+            browserState = null
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun configureResponsiveLayout() = with(binding) {
+        wide = resources.configuration.screenWidthDp >= 600
+        if (wide) {
+            tmdbSeriesPresentation.gravity = android.view.Gravity.TOP
+            tmdbSeriesPrimaryActions.gravity = android.view.Gravity.TOP
+            tmdbSeriesFavorite.updateLayoutParams<LinearLayout.LayoutParams> { marginStart = dp(7) }
+            if (resources.configuration.screenWidthDp >= 760) {
+                tmdbSeriesActions.removeView(tmdbSeriesSecondaryActions)
+                tmdbSeriesPrimaryActions.addView(
+                    tmdbSeriesSecondaryActions,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = dp(7) },
+                )
+            }
+            tmdbSeriesBrowser.orientation = LinearLayout.HORIZONTAL
+            tmdbSeriesSeasonsPane.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = dp(154)
+                marginEnd = dp(13)
+            }
+            tmdbSeriesEpisodesPane.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = 0
+                weight = 1f
+                topMargin = 0
+            }
+            tmdbSeriesSeasonsList.orientation = LinearLayout.VERTICAL
+            tmdbSeriesSeasonsScroll.removeView(tmdbSeriesSeasonsList)
+            tmdbSeriesSeasonsPane.removeView(tmdbSeriesSeasonsScroll)
+            tmdbSeriesSeasonsPane.addView(
+                tmdbSeriesSeasonsList,
+                0,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+        } else {
+            for ((index, view) in listOf(tmdbSeriesSynopsis, tmdbSeriesActions).withIndex()) {
+                tmdbSeriesInfo.removeView(view)
+                tmdbSeriesContent.addView(view, index + 1)
+            }
+            tmdbSeriesPrimaryActions.orientation = LinearLayout.VERTICAL
+            tmdbSeriesResumeCard.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+            }
+            tmdbSeriesFavorite.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun load() {
         seriesRequest?.cancel()
@@ -288,7 +348,7 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         episodeProgress.clear()
         episodeCandidates.clear()
         episodeWebPages.clear()
-        selectedEpisodeKey = null
+        searchingEpisodeKey = null
         series = null
         selectedSeason = null
         binding.tmdbSeriesContent.isVisible = false
@@ -337,17 +397,12 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         } else {
             binding.tmdbSeriesOriginal.isVisible = false
         }
-        val metadata = mutableListOf<String>()
-        value.firstAirDate?.take(4)?.takeIf { it.length == 4 }?.let {
-            metadata += getString(R.string.tmdb_series_first_air, it)
-        }
-        value.rating?.takeIf { value.voteCount > 0 }?.let {
-            metadata += getString(R.string.tmdb_rating, it, value.voteCount)
-        }
-        value.status?.takeIf { it.isNotBlank() }?.let { metadata += it }
-        value.numberOfSeasons?.let { metadata += getString(R.string.tmdb_series_season_count, it) }
-        value.numberOfEpisodes?.let { metadata += getString(R.string.tmdb_series_episode_count, it) }
-        binding.tmdbSeriesMetadata.text = metadata.joinToString(" | ")
+        val metadata = listOfNotNull(
+            value.firstAirDate?.take(4)?.takeIf { it.length == 4 },
+            value.numberOfSeasons?.let { getString(R.string.tmdb_series_season_count, it) },
+            value.rating?.takeIf { value.voteCount > 0 }?.let { getString(R.string.beswatch_series_rating, it) },
+        )
+        binding.tmdbSeriesMetadata.text = metadata.joinToString("  ·  ")
         binding.tmdbSeriesMetadata.isVisible = metadata.isNotEmpty()
 
         binding.tmdbSeriesGenres.removeAllViews()
@@ -365,7 +420,14 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                     ContextCompat.getColor(context, R.color.app_text_secondary)
                 )
                 chipStrokeWidth = resources.displayMetrics.density
-                chipCornerRadius = 12f * resources.displayMetrics.density
+                chipMinHeight = dp(21).toFloat()
+                chipStartPadding = dp(6).toFloat()
+                chipEndPadding = dp(6).toFloat()
+                textStartPadding = 0f
+                textEndPadding = 0f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
+                setEnsureMinTouchTargetSize(false)
+                chipCornerRadius = dp(12).toFloat()
             })
         }
         binding.tmdbSeriesGenres.isVisible = value.genres.isNotEmpty()
@@ -373,11 +435,6 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         val overview = value.overview.orEmpty()
         binding.tmdbSeriesOverview.text = overview
         binding.tmdbSeriesOverview.isVisible = overview.isNotBlank()
-        summaryOverflows = false
-        binding.tmdbSeriesSummaryToggle.isVisible = false
-        applySummary()
-        if (overview.isNotBlank()) measureSummaryOverflow()
-
         if (value.creators.isNotEmpty()) {
             binding.tmdbSeriesCreators.text = getString(R.string.tmdb_series_creators, value.creators.joinToString(", "))
             binding.tmdbSeriesCreators.isVisible = true
@@ -392,10 +449,10 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         }
         binding.tmdbSeriesFavorite.isVisible = true
         binding.tmdbSeriesFavorite.isEnabled = true
-        if (!initialControlFocused && lastEpisode == null) {
-            initialControlFocused = true
-            binding.tmdbSeriesFavorite.requestFocus()
-        }
+        summaryOverflows = value.originalName.isNotBlank() && value.originalName != value.name ||
+            value.creators.isNotEmpty() || value.cast.isNotEmpty()
+        applySummary()
+        if (overview.isNotBlank()) measureSummaryOverflow()
         renderSeasons(value)
     }
 
@@ -409,14 +466,19 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         binding.tmdbSeriesSeasonStatus.isVisible = false
         for (season in value.seasons.sortedBy { it.seasonNumber }) {
             val button = Button(this).apply {
-                styleButton()
-                text = seasonLabel(season)
-                contentDescription = text
+                id = View.generateViewId()
+                styleSeasonButton()
+                text = seasonDisplayLabel(season)
+                contentDescription = seasonLabel(season)
                 tag = season.seasonNumber
                 isSelected = selectedSeasonNumber == season.seasonNumber
                 setOnClickListener { selectSeason(season) }
             }
-            binding.tmdbSeriesSeasonsList.addView(button)
+            val params = LinearLayout.LayoutParams(
+                if (wide) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { if (wide) bottomMargin = dp(6) else marginEnd = dp(7) }
+            binding.tmdbSeriesSeasonsList.addView(button, params)
         }
     }
 
@@ -434,6 +496,18 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         return parts.joinToString(" | ")
     }
 
+    private fun seasonDisplayLabel(season: TmdbSeasonSummary): String {
+        if (season.seasonNumber == 0) {
+            val special = getString(R.string.beswatch_series_season_label, 0, getString(R.string.beswatch_series_specials))
+            val localized = season.name?.trim()?.takeUnless { it.isBlank() || it == "Specials" }
+                ?.let { if (it == SPECIAL_SEASON_MOJIBAKE) SPECIAL_SEASON_LABEL else it }
+            return listOfNotNull(special, localized).joinToString("\n")
+        }
+        val name = season.name?.trim()?.takeUnless { it.isBlank() || it == "Sezon ${season.seasonNumber}" }
+            ?: getString(R.string.beswatch_series_season_number, season.seasonNumber)
+        return getString(R.string.beswatch_series_season_label, season.seasonNumber, name)
+    }
+
     private fun loadLastEpisode(value: TmdbSeries, current: Int) {
         lifecycleScope.launch {
             if (lastEpisode != null) {
@@ -446,7 +520,11 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                     .firstOrNull { it.seriesId == value.id }
                     ?.let { EpisodeRef(it.seasonNumber, it.episodeNumber) }
             } else null
-            val ref = stored ?: fallback ?: return@launch
+            val ref = stored ?: fallback
+            if (ref == null) {
+                if (current == seriesGeneration) focusInitialControl(binding.tmdbSeriesFavorite)
+                return@launch
+            }
             val position = runCatching {
                 loadEpisodeProgress(value.id, ref.seasonNumber, ref.episodeNumber)
             }.getOrDefault(0L)
@@ -460,32 +538,37 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
     private fun renderSeriesResume() {
         val ref = lastEpisode
         val card = binding.tmdbSeriesResumeCard
-        if (ref == null) {
-            card.isVisible = false
-            return
+        card.isVisible = ref != null
+        binding.tmdbSeriesSecondaryActions.isVisible = ref != null
+        binding.tmdbSeriesFavorite.updateLayoutParams<LinearLayout.LayoutParams> {
+            if (wide) marginStart = if (ref != null) dp(7) else 0
+            else topMargin = if (ref != null) dp(6) else 0
         }
-        card.isVisible = true
+        if (ref == null) return
+
         binding.tmdbSeriesResumeTitle.text = getString(
+            R.string.beswatch_series_episode_code,
+            ref.seasonNumber,
+            ref.episodeNumber,
+        )
+        binding.tmdbSeriesResumeTitle.contentDescription = getString(
             R.string.tmdb_series_resume_title,
             ref.seasonNumber,
             ref.episodeNumber,
         )
-        binding.tmdbSeriesResumeProgress.text = if (lastEpisodeProgress > 0) {
-            getString(R.string.tmdb_series_resume_progress, formatProgress(lastEpisodeProgress))
-        } else {
-            getString(R.string.tmdb_series_resume_unverified)
+        binding.tmdbSeriesResumeProgress.isVisible = lastEpisodeProgress > 0
+        if (lastEpisodeProgress > 0) {
+            val position = formatProgress(lastEpisodeProgress)
+            binding.tmdbSeriesResumeProgress.text = getString(R.string.beswatch_series_resume_position, position)
+            binding.tmdbSeriesResumeProgress.contentDescription = getString(R.string.tmdb_series_resume_progress, position)
         }
-        if (!initialControlFocused) {
-            initialControlFocused = true
-        }
-        binding.tmdbSeriesResumeContinue.isFocusableInTouchMode = true
-        binding.tmdbSeriesResumeContinue.requestFocus()
-        binding.tmdbSeriesResumeContinue.post {
-            if (!isFinishing && !isDestroyed) {
-                binding.tmdbSeriesResumeContinue.requestFocus()
-                binding.tmdbSeriesResumeContinue.requestFocusFromTouch()
-            }
-        }
+        focusInitialControl(binding.tmdbSeriesResumeContinue)
+    }
+
+    private fun focusInitialControl(control: View) {
+        if (initialControlFocused || userInteracted || browserState != null || isFinishing || isDestroyed) return
+        initialControlFocused = true
+        control.requestFocus()
     }
 
     private fun resumeLastEpisode(restart: Boolean) {
@@ -511,7 +594,6 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             discoverEpisode(episodeValues.getValue(key), row, key)
         } else {
             startEpisodePlayback(key, pending.second)
-            pendingAutoPlay = null
         }
     }
 
@@ -532,6 +614,8 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
 
     private fun selectSeason(season: TmdbSeasonSummary) {
         if (selectedSeason?.number == season.seasonNumber) return
+        selectedEpisodeKey = null
+        expandedEpisodeKey = null
         selectedSeason = TmdbSeriesSeason(season.seasonNumber)
         selectedSeasonNumber = season.seasonNumber
         updateSeasonSelection()
@@ -542,7 +626,6 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         for (index in 0 until binding.tmdbSeriesSeasonsList.childCount) {
             val child = binding.tmdbSeriesSeasonsList.getChildAt(index) as? Button ?: continue
             child.isSelected = child.tag == selectedSeasonNumber
-            child.alpha = if (child.isSelected) 1f else 0.72f
         }
     }
 
@@ -556,7 +639,7 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         episodeProgress.clear()
         episodeCandidates.clear()
         episodeWebPages.clear()
-        selectedEpisodeKey = null
+        searchingEpisodeKey = null
         val current = ++seasonGeneration
         binding.tmdbSeriesEpisodesList.removeAllViews()
         binding.tmdbSeriesEpisodeProgress.isVisible = true
@@ -594,46 +677,55 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             bindEpisode(row, episode, current)
             binding.tmdbSeriesEpisodesList.addView(row.root)
         }
+        updateEpisodeFocusLinks()
+        restoreBrowse()
         activatePendingEpisode()
+        applyPlayerReturn()
     }
 
     private fun bindEpisode(row: ItemTmdbEpisodeBinding, episode: TmdbEpisode, current: Int) {
         val key = episodeKey(episode)
         episodeRows[key] = row
         episodeValues[key] = episode
-        val fallback = getString(R.string.tmdb_series_episode_fallback, episode.episodeNumber)
-        val rawName = episode.name?.takeIf { it.isNotBlank() } ?: fallback
-        val displayTitle = when {
-            rawName == fallback -> rawName
-            rawName.startsWith("${episode.episodeNumber}.") -> rawName
-            else -> "${episode.episodeNumber}. $rawName"
+        row.root.id = View.generateViewId()
+        if (!wide) {
+            row.root.removeView(row.episodePlay)
+            row.episodeInfo.addView(row.episodePlay, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(5) })
         }
-        row.episodeTitle.text = displayTitle
-        val meta = mutableListOf<String>()
-        episode.airDate?.takeIf { it.isNotBlank() }?.let { meta += it }
-        episode.runtimeMinutes?.takeIf { it > 0 }?.let {
-            meta += getString(R.string.tmdb_series_episode_runtime, it)
+        val title = episode.name?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.tmdb_series_episode_fallback, episode.episodeNumber)
+        val code = getString(R.string.beswatch_series_episode_code, episode.seasonNumber, episode.episodeNumber)
+        val runtime = episode.runtimeMinutes?.takeIf { it > 0 }?.let {
+            getString(R.string.tmdb_series_episode_runtime, it)
         }
-        row.episodeMeta.text = meta.joinToString(" | ")
-        row.episodeMeta.isVisible = meta.isNotEmpty()
-        row.episodeOverview.text = episode.overview.orEmpty()
-        row.episodeOverview.isVisible = !episode.overview.isNullOrBlank()
-        row.episodeProgress.isVisible = false
-        row.episodeSourceStatus.isVisible = false
-        var expanded = false
-        var discoveryStarted = false
-        row.root.contentDescription = displayTitle
+        row.episodeTitle.text = title
+        row.episodeMeta.text = listOfNotNull(code, runtime).joinToString(" · ")
+        row.episodeOverview.text = listOfNotNull(
+            episode.overview?.takeIf { it.isNotBlank() },
+            episode.airDate?.takeIf { it.isNotBlank() },
+        ).joinToString("\n")
+        row.root.contentDescription = listOfNotNull(code, title, runtime).joinToString(", ")
+        row.root.tag = key
+        renderEpisodeSelection(key, row)
+        renderPlayerOutcome(key, row)
+        var sourceRequested = false
         row.root.setOnClickListener {
-            expanded = !expanded
-            row.episodeOverview.maxLines = if (expanded) Int.MAX_VALUE else 2
-            row.episodeOverview.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
-            row.root.isSelected = expanded
-            if (!discoveryStarted) {
-                discoveryStarted = true
+            val previous = selectedEpisodeKey
+            selectedEpisodeKey = key
+            expandedEpisodeKey = key.takeUnless { it == expandedEpisodeKey }
+            if (previous != key) {
+                previous?.let { priorKey -> episodeRows[priorKey]?.let { renderEpisodeSelection(priorKey, it) } }
+            }
+            renderEpisodeSelection(key, row)
+            updateEpisodeFocusLinks()
+            if (!sourceRequested && row.episodeSourceStatus.visibility == View.GONE) {
+                sourceRequested = true
                 discoverEpisode(episode, row, key)
             }
         }
-        row.root.tag = key
         renderEpisodePlayback(row, key)
         row.episodePlay.setOnClickListener {
             if (episodeWebPages.containsKey(key)) startEpisodeWebPlayback(key)
@@ -646,6 +738,13 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                 if (current == seasonGeneration && bitmap != null) row.episodeStill.setImageBitmap(bitmap)
             }
         }
+    }
+
+    private fun renderEpisodeSelection(key: String, row: ItemTmdbEpisodeBinding) {
+        val expanded = expandedEpisodeKey == key
+        row.root.isSelected = selectedEpisodeKey == key
+        row.episodeOverview.maxLines = if (expanded) Int.MAX_VALUE else 2
+        row.episodeOverview.isVisible = expanded && row.episodeOverview.text.isNotBlank()
     }
 
     private fun episodeKey(episode: TmdbEpisode): String =
@@ -680,39 +779,42 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             PlaybackResolverRegistry.find(it.resolverId) != null
         } == true
         val ready = (candidates.isNotEmpty() && resolverReady) || episodeWebPages.containsKey(key)
+        if (!ready && row.episodePlay.hasFocus()) row.root.requestFocus()
         row.episodePlay.isEnabled = ready
         row.episodePlay.isFocusable = ready
-        row.episodePlay.alpha = if (ready) 1f else 0.45f
-        row.episodePlay.isVisible = true
-        row.episodePlay.setText(
-            if (progress > 0 && ready) R.string.tmdb_episode_continue else R.string.tmdb_series_play
-        )
-        row.episodePlay.contentDescription = if (ready) {
-            getString(if (progress > 0) R.string.tmdb_episode_continue else R.string.tmdb_series_play)
-        } else {
-            getString(R.string.tmdb_series_play_unavailable)
-        }
-        row.episodePlayNote.setText(
-            if (ready) R.string.tmdb_playback_ready else R.string.tmdb_series_play_unavailable
-        )
-        row.episodePlayNote.isVisible = true
+        row.episodePlay.isVisible = ready
+        val action = if (progress > 0) R.string.tmdb_episode_continue else R.string.tmdb_series_play
+        row.episodePlay.setText(action)
     }
 
     private fun discoverEpisode(episode: TmdbEpisode, row: ItemTmdbEpisodeBinding, key: String) {
         val loaded = series ?: return
         episodeDiscoveryJob?.cancel()
+        searchingEpisodeKey?.let { episodeRows[it]?.episodeSourceStatus?.isVisible = false }
+        val previous = selectedEpisodeKey
         selectedEpisodeKey = key
+        if (previous != key) {
+            expandedEpisodeKey = null
+            previous?.let { priorKey -> episodeRows[priorKey]?.let { renderEpisodeSelection(priorKey, it) } }
+        }
+        renderEpisodeSelection(key, row)
+        updateEpisodeFocusLinks()
         val current = ++episodeDiscoveryGeneration
         episodeCandidates.remove(key)
         renderEpisodePlayback(row, key)
-        row.episodeSourceStatus.isVisible = true
-        row.episodeSourceStatus.setText(R.string.tmdb_source_discovery_pending)
-        val sources = runCatching { readDiscoverySources() }.getOrDefault(emptyList())
-            .take(WebDiscoveryCoordinator.MAX_SOURCES)
+        val sources = runCatching { readDiscoverySources().take(WebDiscoveryCoordinator.MAX_SOURCES) }
+            .getOrElse {
+                setEpisodeSource(row, EpisodeSource.ERROR)
+                searchingEpisodeKey = null
+                return
+            }
         if (sources.isEmpty()) {
-            row.episodeSourceStatus.setText(R.string.tmdb_source_discovery_empty)
+            setEpisodeSource(row, EpisodeSource.EMPTY)
+            searchingEpisodeKey = null
             return
         }
+        searchingEpisodeKey = key
+        setEpisodeSource(row, EpisodeSource.SEARCHING)
         val subject = episodeSubject(episode)
         val request = DiscoveryRequest.episode(
             subject = subject,
@@ -727,18 +829,39 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             adapters = createDiscoveryAdapters(),
             hostResolver = { resolveDiscoveryHost(it) },
             onResult = { result ->
-                if (!isFinishing && !isDestroyed && current == episodeDiscoveryGeneration) {
-                    row.episodeSourceStatus.isVisible = true
-                    row.episodeSourceStatus.text = "${result.sourceLabel}: ${episodeDiscoveryStatus(result)}"
-                    if (result.status == WebDiscoveryStatus.FOUND) {
-                        refreshEpisodeCandidate(key, subject, result, row)
-                    }
+                if (!isFinishing && !isDestroyed && current == episodeDiscoveryGeneration &&
+                    result.status == WebDiscoveryStatus.FOUND
+                ) {
+                    searchingEpisodeKey = null
+                    setEpisodeSource(row, EpisodeSource.FOUND)
+                    refreshEpisodeCandidate(key, subject, result, row)
                 }
             },
         )
         episodeDiscoveryJob = lifecycleScope.launch {
-            coordinator.discover(sources, request)
+            val results = coordinator.discover(sources, request)
+            if (current != episodeDiscoveryGeneration || isFinishing || isDestroyed || searchingEpisodeKey != key) {
+                return@launch
+            }
+            searchingEpisodeKey = null
+            val failed = results.any {
+                it.status in setOf(WebDiscoveryStatus.ERROR, WebDiscoveryStatus.TIMEOUT, WebDiscoveryStatus.PERMISSION_DENIED)
+            }
+            setEpisodeSource(row, if (failed) EpisodeSource.ERROR else EpisodeSource.EMPTY)
         }
+    }
+
+    private fun setEpisodeSource(row: ItemTmdbEpisodeBinding, state: EpisodeSource) {
+        row.episodeSourceStatus.setText(state.label)
+        row.episodeSourceStatus.setTextColor(ContextCompat.getColor(this, state.color))
+        row.episodeSourceStatus.isVisible = true
+    }
+
+    private enum class EpisodeSource(val label: Int, val color: Int) {
+        SEARCHING(R.string.beswatch_series_source_searching, R.color.beswatch_series_source_searching),
+        EMPTY(R.string.beswatch_series_source_empty, R.color.app_text_secondary),
+        FOUND(R.string.beswatch_series_source_found, R.color.beswatch_series_source_found),
+        ERROR(R.string.beswatch_series_source_error, R.color.app_text_secondary),
     }
 
     private fun refreshEpisodeCandidate(
@@ -764,7 +887,6 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                     target.episodeNumber == pending.first.episodeNumber
                 ) {
                     startEpisodeWebPlayback(key, pending.second)
-                    pendingAutoPlay = null
                 }
             }
             return
@@ -791,17 +913,43 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                 target.episodeNumber == pending.first.episodeNumber
             ) {
                 startEpisodePlayback(key, pending.second)
-                pendingAutoPlay = null
             }
         }
     }
 
-    private fun handleEpisodeNavigation(action: String) {
-        val currentKey = selectedEpisodeKey ?: return
-        val current = episodeValues[currentKey] ?: return
+    private fun returnFromPlayer(navigation: String? = null, confirmed: Boolean? = null) {
+        val key = playingEpisodeKey ?: return
+        playerReturnPending = true
+        pendingPlayerNavigation = navigation
+        if (confirmed != null) playerOutcome = key to confirmed
+        applyPlayerReturn()
+    }
+
+    private fun applyPlayerReturn() {
+        if (!playerReturnPending) return
+        val key = playingEpisodeKey ?: return
+        val episode = episodeValues[key] ?: return
+        val row = episodeRows[key] ?: return
+        playerReturnPending = false
+        playingEpisodeKey = null
+        val navigation = pendingPlayerNavigation
+        pendingPlayerNavigation = null
+        renderPlayerOutcome(key, row)
+        refreshEpisodeProgress(key, episode, row)
+        if (navigation != null) handleEpisodeNavigation(navigation, episode)
+    }
+
+    private fun renderPlayerOutcome(key: String, row: ItemTmdbEpisodeBinding) {
+        val outcome = playerOutcome?.takeIf { it.first == key }?.second
+        row.episodePlayNote.isVisible = outcome != null
+        if (outcome != null) {
+            row.episodePlayNote.setText(if (outcome) R.string.tmdb_playback_confirmed else R.string.tmdb_playback_failed)
+        }
+    }
+
+    private fun handleEpisodeNavigation(action: String, current: TmdbEpisode) {
         if (action == ArchivePlayerActivity.EPISODE_NAV_LIST) {
-            binding.tmdbSeriesScroll.smoothScrollTo(0, binding.tmdbSeriesEpisodesList.top)
-            binding.tmdbSeriesEpisodesList.requestFocus()
+            focusEpisodes()
             return
         }
         val ordered = episodeValues.values.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
@@ -862,7 +1010,7 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
                 posterUrl = loaded.posterUrl,
             ),
         )
-        selectedEpisodeKey = key
+        preparePlayerLaunch(key, episode)
         val intent = Intent(this, WebPlaybackActivity::class.java)
             .putExtra(WebPlaybackActivity.EXTRA_URL, pageUrl)
             .putExtra(WebPlaybackActivity.EXTRA_PAGE_TOKEN, token)
@@ -900,20 +1048,22 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             posterUrl = loaded.posterUrl,
             startPositionMillis = forcedStartPositionMs ?: episodeProgress[key] ?: 0L,
         )
-        selectedEpisodeKey = key
+        preparePlayerLaunch(key, episode)
         playbackResult.launch(ArchivePlayerActivity.resolvedIntent(this, sessionId, title))
     }
 
-    private fun episodeDiscoveryStatus(result: WebDiscoveryResult): String = getString(
-        when (result.status) {
-            WebDiscoveryStatus.FOUND -> R.string.tmdb_episode_discovery_found
-            WebDiscoveryStatus.NOT_FOUND -> R.string.tmdb_episode_discovery_not_found
-            WebDiscoveryStatus.UNSUPPORTED -> R.string.tmdb_source_discovery_unsupported
-            WebDiscoveryStatus.PERMISSION_DENIED -> R.string.tmdb_source_discovery_permission
-            WebDiscoveryStatus.ERROR -> R.string.tmdb_source_discovery_error
-            WebDiscoveryStatus.TIMEOUT -> R.string.tmdb_source_discovery_timeout
+    private fun preparePlayerLaunch(key: String, episode: TmdbEpisode) {
+        if (pendingAutoPlay?.first == EpisodeRef(episode.seasonNumber, episode.episodeNumber)) {
+            pendingAutoPlay = null
         }
-    )
+        playingEpisodeKey = key
+        val previous = selectedEpisodeKey
+        selectedEpisodeKey = key
+        if (previous != key) {
+            previous?.let { priorKey -> episodeRows[priorKey]?.let { renderEpisodeSelection(priorKey, it) } }
+            episodeRows[key]?.let { renderEpisodeSelection(key, it) }
+        }
+    }
 
     private fun formatProgress(position: Long): String {
         val totalSeconds = position.coerceAtLeast(0) / 1000
@@ -991,17 +1141,20 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
             if (summaryExpanded) R.string.archive_summary_collapse else R.string.archive_summary_expand
         )
         binding.tmdbSeriesSummaryToggle.isVisible = summaryOverflows
+        for (detail in listOf(binding.tmdbSeriesOriginal, binding.tmdbSeriesCreators, binding.tmdbSeriesCast)) {
+            detail.isVisible = summaryExpanded && detail.text.isNotBlank()
+        }
     }
 
     private fun measureSummaryOverflow() {
-        binding.tmdbSeriesOverview.post {
-            if (isFinishing || isDestroyed || series == null) return@post
-            binding.tmdbSeriesOverview.maxLines = SUMMARY_LINES
-            val layout = binding.tmdbSeriesOverview.layout
-            val textLength = binding.tmdbSeriesOverview.text.length
-            summaryOverflows = textLength > SUMMARY_FALLBACK_CHARS || (layout != null &&
-                (layout.lineCount > SUMMARY_LINES || layout.getEllipsisCount(SUMMARY_LINES - 1) > 0))
-            applySummary()
+        binding.tmdbSeriesOverview.doOnLayout { overview ->
+            val layout = (overview as android.widget.TextView).layout ?: return@doOnLayout
+            val lastLine = layout.lineCount - 1
+            val truncated = lastLine >= 0 && layout.getEllipsisCount(lastLine) > 0
+            if (!summaryOverflows && (layout.lineCount > SUMMARY_LINES || truncated)) {
+                summaryOverflows = true
+                applySummary()
+            }
         }
     }
 
@@ -1027,9 +1180,70 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         TmdbCatalogException.InvalidRequest -> getString(R.string.tmdb_series_invalid_request)
     }
 
+    private fun focusEpisodes() {
+        val row = episodeRows[selectedEpisodeKey]?.root ?: episodeRows.values.firstOrNull()?.root ?: return
+        row.requestFocus()
+        val bounds = Rect()
+        row.getDrawingRect(bounds)
+        binding.tmdbSeriesScroll.offsetDescendantRectToMyCoords(row, bounds)
+        binding.tmdbSeriesScroll.smoothScrollTo(0, bounds.top - dp(6))
+    }
+
+    private fun updateEpisodeFocusLinks() {
+        if (!wide) return
+        val seasonButtons = binding.tmdbSeriesSeasonsList.children.toList()
+        val season = seasonButtons.firstOrNull { it.tag == selectedSeasonNumber }
+        val episode = episodeRows[selectedEpisodeKey]?.root ?: episodeRows.values.firstOrNull()?.root
+        for (button in seasonButtons) button.nextFocusRightId = episode?.id ?: View.NO_ID
+        for (row in episodeRows.values) row.root.nextFocusLeftId = season?.id ?: View.NO_ID
+    }
+
+    private fun restoreBrowse() {
+        val state = browserState ?: return
+        binding.tmdbSeriesScroll.doOnLayout {
+            if (browserState !== state || isFinishing || isDestroyed) return@doOnLayout
+            browserState = null
+            initialControlFocused = true
+            val focus = state.getString(KEY_FOCUS_EPISODE)?.let { episodeRows[it]?.root }
+                ?: state.getInt(KEY_FOCUS_SEASON, NO_SEASON).takeUnless { it == NO_SEASON }?.let { number ->
+                    binding.tmdbSeriesSeasonsList.children.firstOrNull { it.tag == number }
+                }
+                ?: findViewById<View>(state.getInt(KEY_FOCUS_VIEW, View.NO_ID))
+            focus?.requestFocus()
+            binding.tmdbSeriesScroll.scrollTo(0, state.getInt(KEY_SCROLL))
+            if (!wide) binding.tmdbSeriesSeasonsScroll.scrollTo(state.getInt(KEY_SEASONS_SCROLL), 0)
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(KEY_SUMMARY, summaryExpanded)
         outState.putInt(KEY_SEASON, selectedSeasonNumber ?: NO_SEASON)
+        val state = browserState ?: Bundle().apply {
+            putString(KEY_SELECTED_EPISODE, selectedEpisodeKey)
+            putString(KEY_EXPANDED_EPISODE, expandedEpisodeKey)
+            putInt(KEY_SCROLL, binding.tmdbSeriesScroll.scrollY)
+            putInt(KEY_SEASONS_SCROLL, binding.tmdbSeriesSeasonsScroll.scrollX)
+            val row = episodeRows.entries.firstOrNull { it.value.root.hasFocus() }
+            val season = binding.tmdbSeriesSeasonsList.children.firstOrNull { it.hasFocus() }?.tag as? Int
+            when {
+                row != null -> putString(KEY_FOCUS_EPISODE, row.key)
+                season != null -> putInt(KEY_FOCUS_SEASON, season)
+                else -> putInt(KEY_FOCUS_VIEW, currentFocus?.id ?: View.NO_ID)
+            }
+        }
+        outState.putBundle(KEY_BROWSER, state)
+        pendingAutoPlay?.let { (ref, position) ->
+            outState.putInt(KEY_PENDING_SEASON, ref.seasonNumber)
+            outState.putInt(KEY_PENDING_EPISODE, ref.episodeNumber)
+            outState.putLong(KEY_PENDING_POSITION, position)
+        }
+        outState.putString(KEY_PLAYING_EPISODE, playingEpisodeKey)
+        outState.putBoolean(KEY_PLAYER_RETURN_PENDING, playerReturnPending)
+        outState.putString(KEY_PLAYER_NAVIGATION, pendingPlayerNavigation)
+        playerOutcome?.let { (key, confirmed) ->
+            outState.putString(KEY_PLAYER_OUTCOME, key)
+            outState.putBoolean(KEY_PLAYER_CONFIRMED, confirmed)
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -1057,19 +1271,20 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
      */
     private data class TmdbSeriesSeason(val number: Int)
 
-    private fun Button.styleButton() {
-        minHeight = (48 * resources.displayMetrics.density).toInt()
+    private fun Button.styleSeasonButton() {
+        minHeight = dp(if (wide) 36 else 45)
         minWidth = 0
-        setPadding(
-            (16 * resources.displayMetrics.density).toInt(),
-            0,
-            (16 * resources.displayMetrics.density).toInt(),
-            0,
-        )
-        background = ContextCompat.getDrawable(this@TmdbSeriesDetailsActivity, R.drawable.catalog_card_background)
+        setPaddingRelative(dp(9), dp(4), dp(9), dp(4))
+        background = ContextCompat.getDrawable(this@TmdbSeriesDetailsActivity, R.drawable.beswatch_series_season)
+        backgroundTintList = null
+        stateListAnimator = null
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         setTextColor(ContextCompat.getColor(this@TmdbSeriesDetailsActivity, R.color.app_text_primary))
         isAllCaps = false
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        isFocusable = true
+        gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
     }
 
     companion object {
@@ -1082,15 +1297,25 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         private const val KEY_SUMMARY = "tmdb.series.summary"
         private const val KEY_SEASON = "tmdb.series.season"
         private const val NO_SEASON = Int.MIN_VALUE
-        private const val SUMMARY_LINES = 4
-        private const val SUMMARY_FALLBACK_CHARS = 320
+        private const val SUMMARY_LINES = 2
+        private const val KEY_BROWSER = "tmdb.series.browser"
+        private const val KEY_SELECTED_EPISODE = "selectedEpisode"
+        private const val KEY_EXPANDED_EPISODE = "expandedEpisode"
+        private const val KEY_FOCUS_EPISODE = "focusEpisode"
+        private const val KEY_FOCUS_SEASON = "focusSeason"
+        private const val KEY_FOCUS_VIEW = "focusView"
+        private const val KEY_SCROLL = "scroll"
+        private const val KEY_SEASONS_SCROLL = "seasonsScroll"
+        private const val KEY_PENDING_SEASON = "tmdb.series.pendingSeason"
+        private const val KEY_PENDING_EPISODE = "tmdb.series.pendingEpisode"
+        private const val KEY_PENDING_POSITION = "tmdb.series.pendingPosition"
+        private const val KEY_PLAYING_EPISODE = "tmdb.series.playingEpisode"
+        private const val KEY_PLAYER_RETURN_PENDING = "tmdb.series.playerReturnPending"
+        private const val KEY_PLAYER_NAVIGATION = "tmdb.series.playerNavigation"
+        private const val KEY_PLAYER_OUTCOME = "tmdb.series.playerOutcome"
+        private const val KEY_PLAYER_CONFIRMED = "tmdb.series.playerConfirmed"
 
         fun intent(context: Context, seriesId: Int): Intent =
             Intent(context, TmdbSeriesDetailsActivity::class.java).putExtra(EXTRA_SERIES_ID, seriesId)
     }
 }
-
-
-
-
-

@@ -189,6 +189,13 @@ Unit evidence: PlayerTrackControls 10, SubtitlePreferences 2, ArchivePlayerActiv
 
 ## Evidence pointers
 
+- UI 08 B+ responsive series detail is implemented; UI 08.3's decor/root focus fallback fixes the
+  Next Episode D-pad fixture. Focused **20/20**, full **883/883**, lint **0 errors/295 warnings**;
+  TV 720p and Pixel 8a basic navigation PASS; prior 1080p/tablet-width simulation PASS. Dedicated
+  tablet AVD, physical TV remote, live video/audio/subtitles, live Next Episode and live resume remain
+  **NOT RUN**. This is a development checkpoint, not final acceptance. Emulator evidence:
+  `.gradle/beswatch-ui08/validation.md`.
+
 - Ignored local artifacts (`.gradle/…`) and historical commands/counts/hashes: `docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`.
 
 ## Maintenance rule

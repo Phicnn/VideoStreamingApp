@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="beswatch_series_page">#0D0E12</color>
+    <color name="beswatch_series_surface">#17181F</color>
+    <color name="beswatch_series_control_border">#43444E</color>
+    <color name="beswatch_series_primary">#E9092A</color>
+    <color name="beswatch_series_selection">#FF3756</color>
+    <color name="beswatch_series_accent_text">#FF5370</color>
+    <color name="beswatch_series_source_found">#87DFC0</color>
+    <color name="beswatch_series_source_searching">#FAC47D</color>
+
+    <dimen name="beswatch_series_backdrop_height">340dp</dimen>
+    <dimen name="beswatch_series_gutter">18dp</dimen>
+    <dimen name="beswatch_series_poster_width">94dp</dimen>
+    <dimen name="beswatch_series_poster_height">141dp</dimen>
+    <dimen name="beswatch_series_poster_gap">12dp</dimen>
+    <dimen name="beswatch_series_title_size">27sp</dimen>
+    <dimen name="beswatch_series_still_width">92dp</dimen>
+    <dimen name="beswatch_series_still_height">52dp</dimen>
+    <dimen name="beswatch_series_action_height">44dp</dimen>
+    <dimen name="beswatch_series_secondary_action_height">48dp</dimen>
+
+    <string name="beswatch_series_back">‹ Geri</string>
+    <string name="beswatch_series_continue">▶  Kaldığın Yerden Devam Et</string>
+    <string name="beswatch_series_seasons_and_episodes">Sezonlar ve Bölümler</string>
+    <string name="beswatch_series_season_number">%1$d. Sezon</string>
+    <string name="beswatch_series_season_label">S%1$d %2$s</string>
+    <string name="beswatch_series_specials" translatable="false">Specials</string>
+    <string name="beswatch_series_episode_code" translatable="false">S%1$dE%2$d</string>
+    <string name="beswatch_series_resume_position">· %1$s</string>
+    <string name="beswatch_series_rating">TMDb %1$.1f</string>
+    <string name="beswatch_series_source_searching">◌  Kaynak aranıyor</string>
+    <string name="beswatch_series_source_empty">○  Kaynak bulunamadı</string>
+    <string name="beswatch_series_source_found">●  Kaynak bulundu</string>
+    <string name="beswatch_series_source_error">○  Kaynak araması tamamlanamadı</string>
+
+    <style name="BeswatchSeriesControl" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/beswatch_series_control</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="backgroundTint">@null</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">@dimen/beswatch_series_action_height</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/app_text_primary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="BeswatchSeriesDetailText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/app_text_secondary</item>
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>

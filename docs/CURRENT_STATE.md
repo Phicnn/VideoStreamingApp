@@ -7,11 +7,9 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
 - **BUL-02:** `79f83fa`. **BUL-03:** `20abd55`. **BUL-05:** `4174b16`.
-- **BUL-16:** `93bc3a9`. **S0 label fix:** local commit immediately after `93bc3a9`; use
-  `git log -1 --oneline`.
-- Tester/PO suspended. UI 08 is handed to Codex; do not start it here. Do not start lint cleanup or
-  unrelated refactoring without direction.
-- `opencode.json` removed; no active build/script/CI/startup reference remains. Do not restore it.
+- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** working tree; local checkpoint next.
+- Tester/PO suspended. UI 08 B+ is complete; do not start UI 08.4 live playback, lint cleanup or unrelated
+  refactoring. `opencode.json` is removed; do not restore it.
 
 ## UI 07 / 07.1
 
@@ -23,6 +21,18 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - TV may attempt a validated film-matched source; mobile still requires `playbackUserConfirmed`.
   Discovery/playback does not set confirmation flags, and page opening is not playback proof.
 - Advanced `FilmSourcesActivity` remains. UI 01–07.1 layouts and playback/resume/favourites are unchanged.
+
+## UI 08 B+ — Series detail
+
+- One TMDb-backed view for all devices. Wide layouts place seasons beside episodes; narrow layouts use a
+  swipeable season strip. First episode activation starts discovery; playback still needs the existing
+  eligible route, with source status separate from confirmation.
+- UI 08.3 adds a decor/root focus fallback for D-pad action focus; `nextPlayerResult...` reaches first
+  play, Next Episode and the second session's own 37.000 ms position. The structural 720p geometry test
+  passes; the old Robolectric viewport assertion is not reopened. Focused **20/20**, full **883/883**;
+  Debug/Release/AndroidTest **PASS**; lint **0 errors, 295 warnings**; TV 720p and Pixel 8a **PASS**;
+  prior 1080p/tablet-width simulation **PASS**. Dedicated tablet, physical TV/remote, real video/audio/
+  subtitles, live Next Episode/resume: **NOT RUN**. This is a development checkpoint, not acceptance.
 
 ## Source data safety — BUL-06 / BUL-04
 
@@ -52,8 +62,8 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 ## Historical cleanup
 
-- BUL-01/02/03 source, episode-sheet and catalog dead-code removals remain recorded in handoff §§15–17
-  and `docs/archive/`; their active resources, models and player paths were retained.
+- BUL-01/02/03 dead-code cleanup remains recorded in handoff §§15–17 and `docs/archive/`; active
+  resources, models and player paths were retained.
 
 ## BUL-05 — Duplicate WEB sources
 
@@ -69,26 +79,20 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 ## BUL-16 — AppCompat tint lint
 
-- Replaced five `android:tint` attributes with `app:tint`: four in `activity_tmdb_search.xml` and one in
-  `dialog_unified_source_edit.xml`; added the required `xmlns:app` namespace to the dialog. View types,
-  drawables, colors, state-lists and hierarchy are unchanged.
-- `lintDebug` now **PASS: 0 errors, 287 warnings**. Full unit suite **878/878 PASS**; Debug/Release/
-  AndroidTest builds **PASS**; TV 720p and Pixel 8a search/source-form regressions **PASS**. The 287
-  warnings were not cleaned up. Tablet/physical TV/1080p/4K, real playback and instrumentation: **NOT RUN**.
+- Five `android:tint` attributes became `app:tint` in the two UI 05/06 layouts; no view, drawable, color,
+  state-list or hierarchy change. Historical BUL-16 was 0/287; UI 08 supersedes it at 0/295; not cleaned.
 
 ## Verification
 
-- BUL-05 focused **16/16 PASS** (Unified 10, deduplicator 6); full **877/877 PASS**; Debug **PASS**,
-  Release **PASS** (unsigned), AndroidTest compile **PASS**; TV and Pixel source-management **PASS**.
-- BUL-16 lint **PASS — 0 errors, 287 warnings**; TV search/form and Pixel search/form **PASS**.
-- S0 focused **20/20 PASS** (detail 15, formatter 5); full **878/878 PASS**; TV and Pixel S0/S1/S2 PASS.
-- Real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and instrumentation:
+- UI 08.3 focused **20/20**, full **883/883**; Debug/Release/AndroidTest **PASS**; lint **0 errors, 295
+  warnings**; TV 720p and Pixel 8a basic navigation **PASS**; prior 1080p/tablet-width **PASS**.
+- Real video/audio/subtitles, live Next Episode/resume, dedicated tablet, physical TV and instrumentation:
   **NOT RUN**.
 
 ## Remaining work / limits
 
-- Real playback/Next Episode/resume, tablet/physical TV, instrumentation; 287 warnings, BUL-05
-  follow-ups and UI 08 remain untouched. UI 08 belongs to Codex.
+- UI 08.4 live playback, subtitles and Next Episode/resume; dedicated tablet and physical TV QA.
+- 295 lint warnings and BUL-05 follow-ups remain open; no UI 08.4 work has started.
 
 ## Reading
 

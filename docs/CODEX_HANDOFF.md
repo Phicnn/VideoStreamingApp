@@ -6,13 +6,13 @@ Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
 Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02,
-BUL-03, BUL-05, BUL-16 and the S0 label fix. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1
-is `d0b0264`; data safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is
-`79f83fa`; BUL-03 is `20abd55`; BUL-05 is `4174b16`; BUL-16 is `93bc3a9`; the S0 checkpoint follows
-it locally. Run `git log -1 --oneline` on the branch to identify the current checkpoint. Start with
-`docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
-Tester and PO remain suspended until the user re-enables them. Do not push without explicit
-direction; Stage 8, UI 08 and warning cleanup have not started. UI 08 is handed to Codex.
+BUL-03, BUL-05, BUL-16, the S0 label fix and UI 08 B+. The UI 01–06 checkpoint is `6e860f9`; UI 07 +
+UI 07.1 is `d0b0264`; data safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is
+`79f83fa`; BUL-03 is `20abd55`; BUL-05 is `4174b16`; BUL-16 is `93bc3a9`; S0 is `c8baa07`; the UI 08
+checkpoint follows locally. Run `git log -1 --oneline` on the branch to identify the current
+checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
+specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
+without explicit direction; Stage 8, UI 08.4 live playback and warning cleanup have not started.
 
 ## 1. Architecture
 
@@ -331,12 +331,13 @@ truth; historical snapshots are in `docs/archive/`.
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
   full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**; BUL-03
   **90/90 focused, 867/867 full**; BUL-05 **16/16 focused, 877/877 full**; S0 **20/20 focused,
-  878/878 full**. Debug passes; see §11. Lint is **PASS: 0 errors, 287 warnings** after BUL-16.
-  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+  878/878 full**; UI 08 B+ **20/20 focused, 883/883 full**. Debug passes; see §11. Lint is
+  **PASS: 0 errors, 295 warnings** at UI 08 B+; see §22.
+  Evidence: `docs/evidence/ui07-*.png`, `docs/evidence/ui071-*.png` and `.gradle/beswatch-ui08/validation.md`.
 - BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
   completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. BUL-05 completed after
-  BUL-03; see §18. BUL-16 completed after BUL-05; see §19. S0 label fix completed after BUL-16; see
-  §20. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, handed to Codex and not started here.
+  BUL-03; see §18. BUL-16 completed after BUL-05; see §19. S0 completed after BUL-16; see §20.
+  UI 08 B+ completed after S0; see §22. Next work: UI 08.4 live playback, only when requested.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -486,10 +487,30 @@ truth; historical snapshots are in `docs/archive/`.
   **PASS**; lint **PASS — 0 errors, 287 warnings**; TV 720p and Pixel 8a S0/S1/S2 regressions **PASS**.
 - NOT RUN: real video/audio, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
   instrumentation. `EpisodeTitleFormatter`, `EpisodeNavigation`, resume keys, Room v1,
-  `applicationId`, source stores, playback and UI 08 are unchanged. BUL-04/BUL-06/BUL-07 protections
-  remain unchanged.
+  `applicationId` and source stores are unchanged. BUL-04/BUL-06/BUL-07 protections and UI 08 B+ are
+  preserved; see §22.
 
-## 21. Safe working rules
+## 22. UI 08 B+ — responsive series detail
+
+- One TMDb-backed detail for TV, phone and tablet. Wide layouts put the season pane beside full-width
+  episode rows; narrow layouts use a horizontal season strip. The approved B+ hero, poster/backdrop,
+  red selected season, white focus frame and resume action were retained; UI 07 film detail was not
+  touched.
+- UI 08.3 fixes D-pad action focus by falling back from `Activity.currentFocus` to
+  `window.decorView.findFocus()` / root `findFocus()` when Robolectric or the window does not report
+  the child focus. On-device current focus remains the first choice. The complete Test A flow now
+  reaches play, Next Episode and the second episode's own 37.000 ms position.
+  `tvPlacesEpisodeRowsBesideFullWidthSeasonControlsWithResumePresent` covers the structural 720p
+  geometry; the old Robolectric viewport assertion is intentionally not reopened.
+- Verification: UI 08 focused **20/20 PASS**, full **883/883 PASS**; Debug **PASS**, Release **PASS**
+  (unsigned), AndroidTest compile **PASS**; lint **PASS — 0 errors, 295 warnings**; TV 720p and Pixel
+  8a basic navigation **PASS**; prior 1080p TV and tablet-width simulation **PASS**. Dedicated tablet
+  AVD, physical Android TV/remote, real video/audio/subtitles, live Next Episode and live resume:
+  **NOT RUN**. This is a development checkpoint, not final acceptance.
+- Preserved: UI 01–07.1, BUL-04/BUL-06 source safety, BUL-07 `EpisodeTitleFormatter`, S0 label fix,
+  WebView/Media3 paths, Room v1, `applicationId` and user data. Tester/PO suspended.
+
+## 23. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

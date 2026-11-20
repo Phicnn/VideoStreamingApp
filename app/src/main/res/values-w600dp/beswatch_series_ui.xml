@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="beswatch_series_backdrop_height">290dp</dimen>
+    <dimen name="beswatch_series_gutter">32dp</dimen>
+    <dimen name="beswatch_series_poster_width">114dp</dimen>
+    <dimen name="beswatch_series_poster_height">171dp</dimen>
+    <dimen name="beswatch_series_poster_gap">20dp</dimen>
+    <dimen name="beswatch_series_title_size">34sp</dimen>
+    <dimen name="beswatch_series_still_width">100dp</dimen>
+    <dimen name="beswatch_series_still_height">56dp</dimen>
+    <dimen name="beswatch_series_action_height">34dp</dimen>
+    <dimen name="beswatch_series_secondary_action_height">30dp</dimen>
+</resources>

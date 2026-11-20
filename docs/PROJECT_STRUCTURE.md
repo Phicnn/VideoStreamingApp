@@ -217,7 +217,10 @@ https://example.com/episode-2.mp4
   detayı, gerçek sezonları (Specials dahil), tembel sezon/bölüm yüklemesini ve favoriyi sunar.
   Home'daki Diziler "Tümünü gör" bu listeyi açar; Ana Diziler hedefi ise ortak kabuktaki
   `TMDB_SERIES` grid'idir.
-  Bölüm Oynat yalnız yetkili aday/resolver varsa açılır; aksi halde pasif ve odak dışıdır.
+  UI 08 B+ ortak hero ve bölüm kartlarını kullanır. Geniş görünümde sezonlar bölüm listesinin yanında,
+  dar görünümde yatay şerittedir. Activity sezonu, bölüm odağını ve kaydırmayı yeniden oluşturulurken geri yükler.
+  İlk bölüm seçimi kaynak arar. Geçerli Diziyou sayfası veya yetkili aday/resolver Oynat eylemini açar.
+  Keşif sonucu ile oynatma onayı ayrı durumlardır.
 - BUL-02 ile eski `EpisodeBottomSheet`, `EpisodeAdapter`, `layout_episode_bottom_sheet.xml` ve
   `item_episode.xml` kaldırıldı; aktif sezon/bölüm seçimi `TmdbSeriesDetailsActivity` +
   `ItemTmdbEpisodeBinding` üzerinden yürür. `EpisodeNavigation`, `EpisodeTitleFormatter` ve
