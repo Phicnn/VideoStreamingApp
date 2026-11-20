@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.beswatch.app.BuildConfig
 import com.beswatch.app.R
+import com.beswatch.app.data.library.EpisodeTitleFormatter
 import com.beswatch.app.data.library.TmdbLibraryStore
 import com.beswatch.app.data.library.SeriesResumeStore
 import com.beswatch.app.data.playback.PlaybackSubject
@@ -431,7 +432,7 @@ open class WebPlaybackActivity : Activity() {
     private fun progressTitle(): String? {
         val title = mediaTitle.takeIf { it.isNotBlank() } ?: return null
         return if (playbackSubject is PlaybackSubject.SeriesEpisode) {
-            title.replace(Regex("\\s*[·ÂÃ].*$"), "").trim().takeIf { it.isNotBlank() }
+            EpisodeTitleFormatter.baseTitle(title).takeIf { it.isNotBlank() }
         } else {
             title
         }

@@ -4,89 +4,81 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 ## Checkpoint
 
-- **UI 01–06 checkpoint:** completed at commit `6e860f9` on `app/filmhub-new-architecture`.
-- **UI 07 + UI 07.1 checkpoint:** completed at commit `d0b0264`. No push; Stage 8 not started.
-- **Data-safety checkpoint (BUL-06 + BUL-04):** completed in the local commit immediately following
-  `d0b0264`; use `git log -1 --oneline` for the exact hash. No push.
-- Tester and PO remain suspended until the user re-enables them. Do not start UI 08 or another
-  review item without explicit direction.
-- `opencode.json` was unused and is removed. No active Gradle/script/CI/startup reference remains;
-  archive mentions are historical. Do not restore it.
+- **UI 01–06 checkpoint:** `6e860f9` on `app/filmhub-new-architecture`.
+- **UI 07 + UI 07.1 checkpoint:** `d0b0264`. No push; Stage 8 not started.
+- **Data-safety checkpoint (BUL-06 + BUL-04):** `3251393`.
+- **BUL-07 checkpoint:** local commit immediately after `3251393`; use `git log -1 --oneline`.
+- Tester/PO remain suspended. Do not start UI 08, BUL-01 or BUL-05 without explicit direction.
+- `opencode.json` was removed; no active build/script/CI/startup reference remains. Do not restore it.
 
 ## UI 07 — Film detail
 
-- Poster, backdrop, TMDb metadata, overview/“Daha fazla”, director and cast are retained.
-- One primary action is shown: **Oynat**, or **Kaldığın Yerden Devam Et** at 5+ seconds of progress.
-  **Baştan Başlat** and **Listeme Ekle** are secondary.
-- **Kaynaklarda Ara** and **Kaynakları Yönet** are separate D-pad buttons; the redundant
-  “Film Kaynakları” heading is gone. Existing playback, favourites, progress and resume are intact.
-- TV/phone evidence: `docs/evidence/ui07-*.png`.
+- Poster/backdrop/TMDb metadata/overview/“Daha fazla”/director/cast retained.
+- Primary action is **Oynat** or **Kaldığın Yerden Devam Et** (5+ seconds). **Baştan Başlat** and
+  **Listeme Ekle** are secondary; **Kaynaklarda Ara** and **Kaynakları Yönet** are separate D-pad
+  buttons. The redundant “Film Kaynakları” heading is removed.
+- Playback, favourites, progress/resume are unchanged. Evidence: `docs/evidence/ui07-*.png`.
 
 ## UI 07.1 — Android TV source find and watch
 
-- TV flow: **Kaynaklarda Ara → Kaynak Seç → Bu Kaynaktan İzle → mevcut WebPlaybackActivity**.
+- Flow: **Kaynaklarda Ara → Kaynak Seç → Bu Kaynaktan İzle → mevcut WebPlaybackActivity**.
 - `TvSourcePickerDialog` is TV-only via `Configuration.UI_MODE_TYPE_TELEVISION`; phone/tablet retain
-  the existing technical search dialog and responsive detail. Width alone never selects TV UI.
-- One/multiple/no-source states are supported. D-pad up/down/left/right, source selection, close and
-  Back work; closing restores focus to **Kaynaklarda Ara**. The modal shows source count, provider,
-  short URL, `WEB` type, film-match and “playback not tried” status, without technical status codes.
-- Discovered pages persist through `FilmSourceStore` / `FilmDiscoveryService.persistFounds()` with
-  `tmdbId:providerId` identity. No Room schema or migration was added.
-- TV may attempt a stored source when film match, provider URL and `WEBVIEW_EMBED` validate; manual
-  confirmation is not required on TV. Mobile still requires `playbackUserConfirmed`.
-- The existing `WebPlaybackActivity` is used; `EXTRA_ALLOW_UNCONFIRMED` is ignored outside TV UI.
-  The stored row is re-read before launch, so deleted/edited stale rows are rejected.
-- Discovery/playback never sets `playbackUserConfirmed` or `playbackTechnicallyConfirmed`; opening a
-  provider page is not playback proof. Advanced `FilmSourcesActivity` test/verify/edit/delete remain.
-- Next visit can use Play/Continue without re-discovery; multiple sources reopen the selector and
-  confirmed sources are ordered first. Evidence: `docs/evidence/ui071-*.png`.
+  the technical search dialog and responsive detail. One/multiple/no-source states work with D-pad.
+- Sources persist by `tmdbId:providerId`; no Room schema/migration. TV may attempt a stored source
+  when film match, valid provider URL and `WEBVIEW_EMBED` validate; mobile still requires
+  `playbackUserConfirmed`. The stored row is re-read before launch.
+- Discovery/playback never sets confirmation flags or treats page opening as playback proof.
+  Advanced `FilmSourcesActivity` remains. Evidence: `docs/evidence/ui071-*.png`.
 
-## Source data safety — BUL-06 and BUL-04
+## Source data safety — BUL-06 / BUL-04
 
-- **BUL-06 fail-closed writes:** `read()` keeps tolerant display behavior, but every write path uses
-  `readForWrite()` with strict decoding. Malformed JSON, unsupported version, document/entry limit,
-  invalid/duplicate rows and wrong preference type produce `Result.failure` and never call `write()`.
-- BUL-06 covers film `upsert`, `upsertDiscovered`, `delete`, `markPlaybackUserConfirmed`,
-  `seedLegacy`; and site `upsert`, `delete`, `setEnabled`, `setCategories`. Original bytes are kept;
-  there is no automatic reset, repair or deletion. Valid empty stores and valid empty documents
-  still allow writes.
-- **BUL-04 provider eligibility:** discovered film sources are checked against
-  `SiteSourceStore.providerId`; a valid registry row must be enabled. Disabled or deleted providers
-  are excluded from TV candidates and rechecked by `openFilmSource()` before launching.
-- No site document means fresh install/legacy, and an unreadable/corrupt/wrong-type registry also
-  fails open: these are not treated as deletion and do not disable every discovered source.
-  A valid empty document or a valid document without the provider row means removal/disable.
-- `origin=MANUAL` film sources bypass site eligibility; `origin=DISCOVERED` follows it. Legacy
-  `seedLegacy` rows are MANUAL. Site state is not copied into FilmSource, so re-enabling a site
-  restores the same discovered link without changing match/confirmation flags.
-- Room v1, `WatchHistoryEntity`, `applicationId=com.yourname.app`, UI 01–07.1 layouts, WebPlayback,
-  resume/favourites and provider profiles are unchanged.
+- BUL-06: every write uses strict `readForWrite()`. Malformed JSON, unsupported version, limits,
+  invalid/duplicate rows and wrong preference type return `Result.failure`; the original document is
+  not overwritten, repaired or reset. All film/site write paths are covered; valid empty stores work.
+- BUL-04: `FilmSource.providerId` maps to `SiteSource.providerId`. `DISCOVERED` TV sources require a
+  matching enabled site; disabled/deleted providers are excluded and rechecked before playback.
+- Missing, corrupt or wrong-type site data fails open because it is not deletion evidence. A valid
+  empty document or missing provider row means removal/disable. `MANUAL` rows bypass site state;
+  re-enabling restores the same link without changing flags or deleting rows.
+- Room v1, UI layouts, WebPlayback, resume/favourites, provider profiles and `applicationId` remain.
+
+## BUL-07 — Episode titles
+
+- `EpisodeTitleFormatter` builds new titles (`format`) and cleans stored/Home titles (`baseTitle`,
+  `continueTitle`) using `Series · S1E2` formatting with an exact `S<season>E<episode>` marker.
+- New titles preserve Turkish/Unicode text and the existing numbering format (`S1E2`, not zero
+  padded). Episode names are retained where the existing playback path had them; empty names are
+  safe. The old broad `[·ÂÃ]` regex is gone.
+- Legacy Room rows are not deleted, migrated or bulk-rewritten. Only the known historical mojibake
+  separators are recognized, so healthy `Â`/`Ã` and Turkish characters are preserved. Device data
+  contained `Lost Ollie Â· S1E1`; it remains intact and Home now renders `Lost Ollie · S1E2` from
+  the latest row.
+- Known open item: a separate season-label comparison in `TmdbSeriesDetailsActivity` still contains
+  a mojibake literal; it is outside BUL-07 and was not changed.
 
 ## Verification
 
-- Source-safety focused tests: **38/38 PASS** — FilmSourceStore 10, SiteSourceStore 10,
-  TmdbMovieDetailsActivity 18.
-- Full unit suite: **882/882 PASS**.
-- Debug **PASS**; Release/AndroidTest were not re-run for this data-safety checkpoint.
-- TV 720p: active FullHD showed enabled Play/Continue; disabling it disabled Play/Continue;
-  re-enabling restored them; UI 07.1 selector still showed its stored source. Site restored to
-  enabled after the test.
-- Phone/tablet: mobile rules unchanged; phone unit test PASS. Device UI was not re-run.
-- Lint baseline remains **FAIL** with the 5 existing UI 05/06 `UseAppTint` errors and 321 warnings;
-  not “fixed” here.
+- BUL-07 focused: **57/57 PASS** (`EpisodeTitleFormatterTest` 5, `TmdbSeriesLibraryStoreTest` 6,
+  `TmdbSeriesDetailsActivityTest` 14, `TmdbHomeRailsTest` 32).
+- Full unit suite: **888/888 PASS**. Debug build: **PASS**.
+- TV 720p: Home continued card showed `Lost Ollie · S1E2`; old Room row remained intact.
+- Real video/audio, Next Episode and live resume: **NOT RUN**. Mobile/tablet/physical TV,
+  1080p/4K: **NOT RUN**.
+- Lint baseline remains **FAIL** with 5 existing UI 05/06 `UseAppTint` errors and 321 warnings.
 
-## Open tests (NOT RUN)
+## Open tests / work
 
-- Physical Android TV/remote; 1080p/4K and dedicated tablet AVD.
-- Real video/audio playback after UI 07.1; playback failure/alternate source.
-- Live deleted/disabled provider end-to-end and provider change while the modal is open.
-- Corrupt `SiteSourceStore` on a real device; actual mobile device regression.
+- Real video/audio playback after UI 07.1; Next Episode and live resume.
+- Physical Android TV/remote; 1080p/4K; dedicated tablet AVD; mobile-device regression.
+- Playback-failure/alternate source; live deleted/disabled provider and modal-open provider change.
+- Corrupt site registry on a real device.
+- Season-label mojibake comparison in `TmdbSeriesDetailsActivity`.
 - Diziyou/Next Episode live regression; Archive playback smoke.
-- Independent Tester/PO review.
+- Independent Tester/PO review; BUL-01 and BUL-05 are not started.
 
 ## Next
 
-- **UI 08 — Dizi Detay Ekranı**, only when requested. No UI 08 or BUL-07 work has started.
+- **UI 08 — Dizi Detay Ekranı**, only when requested. No UI 08 work has started.
 
 ## Reading
 

@@ -112,6 +112,22 @@ class TmdbSeriesLibraryStoreTest {
         assertTrue(dao.getById("archive:keep")!!.isFavorite)
     }
 
+    @Test fun legacyMojibakeTitleStaysInRoomAndResumeIdentityIsUnchanged() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val library = TmdbLibraryStore(dao = { dao })
+        val legacyTitle =
+            "Lost Ollie \u00C3\u0192\u00E2\u20AC\u0161\u00C3\u201A\u00C2\u00B7 S1E2"
+
+        library.saveEpisodeProgress(7, 1, 2, 42_000, legacyTitle).getOrThrow()
+
+        assertEquals("tmdb:tv:7:s01e02", dao.getById("tmdb:tv:7:s01e02")!!.id)
+        assertEquals(legacyTitle, dao.getById("tmdb:tv:7:s01e02")!!.title)
+        assertEquals(42_000L, library.loadEpisodeProgress(7, 1, 2))
+        assertEquals(legacyTitle, library.continuingEpisodes(10).single().title)
+        assertEquals(1, library.continuingEpisodes(10).single().seasonNumber)
+        assertEquals(2, library.continuingEpisodes(10).single().episodeNumber)
+    }
+
     @Test fun roomVersionStaysOneAndNoMigrationIsNeeded() {
         val cursor = database.openHelper.writableDatabase.query("PRAGMA user_version")
         cursor.use {

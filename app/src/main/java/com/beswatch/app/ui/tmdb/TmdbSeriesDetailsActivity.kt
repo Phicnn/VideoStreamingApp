@@ -27,6 +27,7 @@ import com.beswatch.app.data.discovery.WebDiscoveryResult
 import com.beswatch.app.data.discovery.WebDiscoverySource
 import com.beswatch.app.data.discovery.WebDiscoveryStatus
 import com.beswatch.app.data.library.EpisodeRef
+import com.beswatch.app.data.library.EpisodeTitleFormatter
 import com.beswatch.app.data.library.SeriesResumeStore
 import com.beswatch.app.data.library.TmdbLibraryKey
 import com.beswatch.app.data.library.TmdbLibraryStore
@@ -846,7 +847,11 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         val pageUrl = episodeWebPages[key] ?: return
         val subject = episodeSubject(episode)
         resumeStore.save(loaded.id, episode.seasonNumber, episode.episodeNumber)
-        val title = "${loaded.name} Ã‚Â· S${episode.seasonNumber}E${episode.episodeNumber}"
+        val title = EpisodeTitleFormatter.format(
+            loaded.name,
+            episode.seasonNumber,
+            episode.episodeNumber,
+        )
         val token = WebPlaybackPageStore.create(
             WebPlaybackPage(
                 pageUrl = pageUrl,
@@ -879,14 +884,12 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         val subject = episodeSubject(episode)
         resumeStore.save(loaded.id, episode.seasonNumber, episode.episodeNumber)
         val episodeName = episode.name?.takeIf { it.isNotBlank() }
-        val title = buildString {
-            append(loaded.name)
-            append(" Ãƒâ€šÃ‚Â· S")
-            append(episode.seasonNumber)
-            append('E')
-            append(episode.episodeNumber)
-            if (episodeName != null) append(" Ãƒâ€šÃ‚Â· ").append(episodeName)
-        }
+        val title = EpisodeTitleFormatter.format(
+            loaded.name,
+            episode.seasonNumber,
+            episode.episodeNumber,
+            episodeName,
+        )
         val sessionId = PlaybackSessionStore.create(
             candidates = candidates,
             resolverId = resolver.id,

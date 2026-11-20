@@ -37,6 +37,7 @@ import com.beswatch.app.data.tmdb.TmdbCatalogRepository
 import com.beswatch.app.data.tmdb.TmdbCatalogSeries
 import com.beswatch.app.data.tmdb.TmdbSeriesPage
 import com.beswatch.app.data.tmdb.TmdbTvRepository
+import com.beswatch.app.data.library.EpisodeTitleFormatter
 import com.beswatch.app.data.library.LibraryList
 import com.beswatch.app.data.library.SeriesContinuePicker
 import com.beswatch.app.data.library.SeriesResumeStore
@@ -544,8 +545,11 @@ open class CatalogHomeActivity : AppCompatActivity() {
                                     progress.seasonNumber,
                                     progress.episodeNumber,
                                 ),
-                                title = "${progress.title.replace(Regex("\\s*[·ÂÃ].*$"), "").trim()} · " +
-                                    "S${progress.seasonNumber}E${progress.episodeNumber}",
+                                title = EpisodeTitleFormatter.continueTitle(
+                                    progress.title,
+                                    progress.seasonNumber,
+                                    progress.episodeNumber,
+                                ),
                                 tmdbSeriesId = progress.seriesId,
                                 seasonNumber = progress.seasonNumber,
                                 episodeNumber = progress.episodeNumber,

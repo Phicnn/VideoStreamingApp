@@ -5,12 +5,12 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07/07.1 and the BUL-06/BUL-04 data-safety work.
-The UI 01–06 checkpoint is `6e860f9`; the UI 07 + UI 07.1 checkpoint is `d0b0264`; the data-safety
-checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the current
-checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
-specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
-without explicit direction; Stage 8 and UI 08 have not started.
+Codex → DeepSeek Harness handoff after UI 07/07.1, the BUL-06/BUL-04 data-safety work and BUL-07.
+The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is `3251393`; the
+BUL-07 checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the
+current checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking
+a specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not
+push without explicit direction; Stage 8 and UI 08 have not started.
 
 ## 1. Architecture
 
@@ -239,6 +239,13 @@ truth; historical snapshots are in `docs/archive/`.
 - Data-safety verification: focused **38/38 PASS** (FilmSourceStore 10, SiteSourceStore 10,
   TmdbMovieDetailsActivity 18); full unit suite **882/882 PASS**; Debug **PASS**. Release and
   AndroidTest were not re-run for the data-safety checkpoint.
+- BUL-07 verification: focused **57/57 PASS**, full unit suite **888/888 PASS**, Debug **PASS**.
+  TV 720p Home showed `Lost Ollie · S1E2`; the old device Room row `Lost Ollie Â· S1E1` was preserved.
+  Real video/audio, Next Episode and live resume were **NOT RUN**.
+- Known open item: the season-label comparison in `TmdbSeriesDetailsActivity` still contains a
+  mojibake literal; it is outside BUL-07 and was not changed. The title formatter must not use a
+  broad strip of `Â`/`Ã`/`·`. It only recognizes exact known legacy separators plus a valid
+  `S<number>E<number>` marker.
 - TV 720p data-safety smoke: active FullHD enabled Play/Continue, disabling it disabled both,
   re-enabling restored both; site was restored to enabled afterwards. UI 07.1 selector still opened.
 - Lint remains **FAIL**: 5 existing `UseAppTint` errors in UI 05/06 layouts
@@ -248,6 +255,8 @@ truth; historical snapshots are in `docs/archive/`.
   proof, playback-failure/alternate-source retry, live disabled/deleted provider end-to-end,
   provider change while the selector is open, corrupt-site device run, mobile device regression,
   Diziyou/Next Episode live regression, Archive smoke and independent Tester/PO.
+- BUL-07 NOT RUN: real video/audio playback, Next Episode and live resume, plus mobile/tablet,
+  physical TV and 1080p/4K verification. Old buggy rows are not rewritten in bulk.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -275,13 +284,12 @@ truth; historical snapshots are in `docs/archive/`.
     proof of successful video playback.
   - Advanced `FilmSourcesActivity` test/verify/edit/delete operations remain available.
 - Verification for the UI checkpoint: UI 07.1 focused **16/16 PASS**, Debug/Release **PASS**
-  (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. The later
-  data-safety checkpoint supersedes the unit count with **38/38 focused and 882/882 full PASS**;
-  see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors; see §11.
-  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
-- Open tests are listed in §11 and `docs/CURRENT_STATE.md`; do not convert them to PASS without a
-  real run.
-- **Next UI candidate: UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
+  (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
+  supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
+  full**; both Debug **PASS**. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint`
+  errors; see §11. Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+- BUL-07 completed after data safety; see §14. Next UI candidate: **UI 08 — Dizi Detay Ekranı**,
+  only when requested. Stage 8 has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -310,7 +318,27 @@ truth; historical snapshots are in `docs/archive/`.
 - Room v1, UI 01–07.1 layouts, WebPlayback, resume/favourites, provider flags and applicationId must
   remain unchanged by further work.
 
-## 14. Safe working rules
+## 14. Episode titles — BUL-07
+
+- `EpisodeTitleFormatter` is the single formatter for new episode titles and compatibility cleanup:
+  `format(seriesTitle, season, episode, episodeName?)`, `baseTitle(storedTitle)` and
+  `continueTitle(storedTitle, season, episode)`.
+- New titles use the existing `Series · S1E2` format, preserve Turkish/Unicode and optional episode
+  names, and keep the existing non-zero-padded season/episode numbering. Empty episode names do not
+  add a trailing separator.
+- Historical Room rows are not deleted, migrated or bulk-rewritten. `baseTitle` only removes a
+  suffix when an exact known legacy mojibake separator (or the normal `·`) precedes a valid
+  `S<number>E<number>` marker. It must not strip arbitrary `Â`, `Ã` or Turkish characters.
+- `WebPlaybackActivity.progressTitle()` and `CatalogHomeActivity` both use the formatter; the old
+  broad `[·ÂÃ]` regexes are removed. Existing records such as `Lost Ollie Â· S1E1` remain intact and
+  render as `Lost Ollie · S1E1`/`Lost Ollie · S1E2` on the Home path.
+- Tests: `EpisodeTitleFormatterTest` 5, `TmdbSeriesLibraryStoreTest` 6, `TmdbSeriesDetailsActivityTest`
+  14, `TmdbHomeRailsTest` 32; focused **57/57**, full **888/888**, Debug **PASS**. TV 720p Home title
+  PASS; real playback/Next Episode/live resume NOT RUN.
+- Open: the separate season-label mojibake comparison in `TmdbSeriesDetailsActivity` remains; other
+  unknown legacy mojibake variants are intentionally not guessed.
+
+## 15. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.
@@ -322,4 +350,5 @@ truth; historical snapshots are in `docs/archive/`.
 - Do not bypass `readForWrite()` or convert its failures into empty-list writes.
 - Preserve the BUL-04 rule: MANUAL rows bypass site eligibility; DISCOVERED rows require a valid
   enabled provider, but unreadable site data fails open rather than mass-disabling candidates.
+- Do not reintroduce broad episode-title stripping; use `EpisodeTitleFormatter`.
 - If a check is not actually run, report **NOT RUN**, not PASS.
