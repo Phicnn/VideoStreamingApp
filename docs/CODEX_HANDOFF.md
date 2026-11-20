@@ -5,13 +5,13 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07 and BUL-01.
+Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01 and BUL-02.
 The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is `3251393`;
-BUL-07 is `e48228d`; the BUL-01 checkpoint follows it locally. Run `git log -1 --oneline` on the
-branch to identify the current checkpoint. Start with `docs/CURRENT_STATE.md`. Read
-`.dsh/agent-adapters.md` when invoking a specialist. Independent Tester and PO remain suspended
-until the user re-enables them. Do not push without explicit direction; Stage 8, UI 08, BUL-02,
-BUL-03 and BUL-05 have not started.
+BUL-07 is `e48228d`; BUL-01 is `26521a3`; the BUL-02 checkpoint follows it locally. Run
+`git log -1 --oneline` on the branch to identify the current checkpoint. Start with
+`docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
+Tester and PO remain suspended until the user re-enables them. Do not push without explicit
+direction; Stage 8, UI 08, BUL-03, BUL-05 and the season-label fix have not started.
 
 ## 1. Architecture
 
@@ -244,6 +244,16 @@ truth; historical snapshots are in `docs/archive/`.
   tests that belonged only to the obsolete SourceManagementActivity. Debug **PASS**, Release
   **PASS** (unsigned), AndroidTest compile **PASS**. TV 720p source management and Pixel 8a
   screen/form/touch/Back **PASS**. Five TV sources remained intact; tablet/instrumentation NOT RUN.
+- BUL-02 verification: focused **31/31 PASS**; full unit suite remains **867/867 PASS** with no
+  tests removed; Debug **PASS**, Release **PASS** (unsigned), AndroidTest compile **PASS**. TV 720p
+  and Pixel 8a series/season/episode selection **PASS**; real playback/Next Episode/live resume,
+  tablet and physical TV are **NOT RUN**. The four deleted files had no remaining Kotlin/XML/test/
+  navigation reference.
+- Retain `Series`, `Season` and `Episode` in `data/model/MediaModels.kt`: `Series` is used by
+  `ExoPlayerManager` and the model types remain live. Retain `EpisodeNavigation`,
+  `EpisodeTitleFormatter`, `ItemTmdbEpisodeBinding` and `TmdbSeriesDetailsActivity`.
+- Season-label comparison in `TmdbSeriesDetailsActivity` still exposes the `Özel Gösterim` label;
+  this is a known separate mojibake follow-up, not BUL-02.
 - BUL-07 verification: focused **57/57 PASS**, full unit suite **888/888 PASS** at its checkpoint,
   Debug **PASS**. TV 720p Home showed `Lost Ollie · S1E2`; the old device Room row
   `Lost Ollie Â· S1E1` was preserved. Real video/audio, Next Episode and live resume were **NOT RUN**.
@@ -264,6 +274,8 @@ truth; historical snapshots are in `docs/archive/`.
   physical TV and 1080p/4K verification. Old buggy rows are not rewritten in bulk.
 - BUL-01 NOT RUN: instrumentation execution, tablet AVD, physical TV/1080p/4K. The removed activity
   must not be re-declared or linked from new code.
+- BUL-02 NOT RUN: real video/audio playback, Next Episode, live resume, tablet AVD, physical
+  TV/1080p/4K and instrumentation execution. The active episode selector was not rewritten.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -293,11 +305,12 @@ truth; historical snapshots are in `docs/archive/`.
 - Verification for the UI checkpoint: UI 07.1 focused **16/16 PASS**, Debug/Release **PASS**
   (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
-  full**; BUL-01 **17/17 focused, 867/867 full** after 21 obsolete tests were removed. Debug passes;
-  see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors. Evidence:
-  `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
-- BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. Next UI
-  candidate: **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
+  full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**. Debug
+  passes; see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors.
+  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+- BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
+  completed after BUL-01; see §16. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, only when
+  requested. Stage 8 has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -365,7 +378,28 @@ truth; historical snapshots are in `docs/archive/`.
 - Do not re-add the removed activity or add a new source-management implementation. Keep
   `applicationId`, Room v1, BUL-04/BUL-06/BUL-07 behavior and the active UI 06 screen intact.
 
-## 16. Safe working rules
+## 16. Episode bottom sheet cleanup — BUL-02
+
+- Deleted `ui/bottomsheet/EpisodeBottomSheet.kt`, `ui/adapter/EpisodeAdapter.kt`,
+  `layout/layout_episode_bottom_sheet.xml` and `layout/item_episode.xml` (**149 lines**). The only
+  references were inside this four-file cluster; no manifest, Kotlin, XML, navigation, ViewBinding,
+  reflection, debug/release or test reference remained.
+- Active series detail remains `TmdbSeriesDetailsActivity` with `ItemTmdbEpisodeBinding`, season
+  switching, episode rows, D-pad selection, source discovery and Back. `EpisodeNavigation`,
+  `EpisodeTitleFormatter`, `TmdbLibraryStore`, `SeriesResumeStore`, Diziyou discovery,
+  WebPlaybackActivity, ArchivePlayerActivity, Media3, subtitles, Next Episode and resume are kept.
+- `Series`, `Season` and `Episode` in `data/model/MediaModels.kt` are live: `Series` is used by
+  `ExoPlayerManager`, and the nested models are required by it. Do not delete or rename them as part
+  of an episode-sheet cleanup.
+- Verification: focused **31/31 PASS**, full **867/867 PASS**, Debug **PASS**, Release **PASS**
+  (unsigned), AndroidTest compile **PASS**. TV 720p and Pixel 8a season/episode selection and Back
+  PASS; Home continue card `Lost Ollie · S1E2` PASS. No test was removed.
+- NOT RUN: real video/audio playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K
+  and instrumentation execution. The active selector was not rewritten.
+- Open separately: the S0 season-label mojibake comparison still shows `Özel Gösterim`; do not fold
+  that fix into an unrelated episode-sheet change.
+
+## 17. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

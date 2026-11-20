@@ -209,6 +209,11 @@ https://example.com/episode-2.mp4
   Home'daki Diziler "Tümünü gör" bu listeyi açar; Ana Diziler hedefi ise ortak kabuktaki
   `TMDB_SERIES` grid'idir.
   Bölüm Oynat yalnız yetkili aday/resolver varsa açılır; aksi halde pasif ve odak dışıdır.
+- BUL-02 ile eski `EpisodeBottomSheet`, `EpisodeAdapter`, `layout_episode_bottom_sheet.xml` ve
+  `item_episode.xml` kaldırıldı; aktif sezon/bölüm seçimi `TmdbSeriesDetailsActivity` +
+  `ItemTmdbEpisodeBinding` üzerinden yürür. `EpisodeNavigation`, `EpisodeTitleFormatter` ve
+  `data/model/MediaModels.kt` (`Series`/`Season`/`Episode`) canlıdır; `Series` özellikle
+  `ExoPlayerManager` tarafından kullanılır ve kaldırılmamalıdır.
 - **Stage 7C:** `PlaybackSubject` film ile `SeriesEpisode` kimliğini ayırır; `DiscoveryRequest`
   episode alanlarını ve `DiscoveryHit` açık `SERIES_EPISODE` + doğrulanmış sezon/bölüm taşır.
   `WebDiscoveryCoordinator` başlık benzerliğiyle bölüm `FOUND` üretmez; film/bölüm çapraz eşleşmez.
