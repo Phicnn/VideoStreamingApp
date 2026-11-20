@@ -84,6 +84,94 @@ class SiteSourceStoreTest {
         assertEquals(saved.drop(1) + replacement, SiteSourceStore(prefs).read())
     }
 
+    @Test fun validEmptySiteStoreAllowsFirstWrite() {
+        val prefs = context.getSharedPreferences("site_empty_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = SiteSourceStore(prefs)
+        val site = SiteSourceFactory.fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+        assertTrue(store.upsert(site).isSuccess)
+        assertEquals(listOf(site), SiteSourceStore(prefs).read())
+    }
+
+    @Test fun corruptSiteDocumentBlocksAllWritePathsAndPreservesBytes() {
+        val prefs = context.getSharedPreferences("site_corrupt_paths_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val raw = "{broken"
+        val store = SiteSourceStore(prefs)
+        val site = SiteSourceFactory.fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+        fun corrupt() {
+            assertTrue(prefs.edit().putString(SiteSourceStore.DOCUMENT, raw).commit())
+        }
+
+        corrupt()
+        assertTrue(store.upsert(site).isFailure)
+        assertEquals(raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.delete(site.sourceId).isFailure)
+        assertEquals(raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.setEnabled(site.sourceId, false).isFailure)
+        assertEquals(raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.setCategories(site.sourceId, setOf(com.beswatch.app.data.catalog.ContentCategory.MOVIE)).isFailure)
+        assertEquals(raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+    }
+
+    @Test fun oversizedUnsupportedAndInvalidSiteDocumentsFailClosed() {
+        val prefs = context.getSharedPreferences("site_bad_documents_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = SiteSourceStore(prefs)
+        val site = SiteSourceFactory.fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+        val documents = mapOf(
+            "oversized" to "x".repeat(128 * 1024 + 1),
+            "unsupportedVersion" to """{"version":2,"entries":[]}""",
+            "entryLimit" to """{"version":1,"entries":[${List(11) { "{}" }.joinToString(",")}]}""",
+            "invalidEntry" to """{"version":1,"entries":[{}]}""",
+        )
+        documents.forEach { (name, raw) ->
+            assertTrue(prefs.edit().putString(SiteSourceStore.DOCUMENT, raw).commit())
+            assertTrue(name, store.upsert(site).isFailure)
+            assertEquals(name, raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+        }
+    }
+
+    @Test fun wrongSitePreferenceTypeBlocksWritesAndIsNotOverwritten() {
+        val prefs = context.getSharedPreferences("site_wrong_type_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertTrue(prefs.edit().putInt(SiteSourceStore.DOCUMENT, 7).commit())
+        val store = SiteSourceStore(prefs)
+        assertTrue(store.upsert(SiteSourceFactory.fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()).isFailure)
+        assertEquals(7, prefs.all[SiteSourceStore.DOCUMENT])
+    }
+
+    @Test fun discoveredProviderEligibilityTracksEnabledDeletedAndUnreadableSites() {
+        val prefs = context.getSharedPreferences("site_eligibility_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = SiteSourceStore(prefs)
+        val site = SiteSourceFactory.fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+
+        assertTrue(store.allowsDiscoveredProvider(site.providerId))
+        assertTrue(store.upsert(site).isSuccess)
+        assertTrue(store.allowsDiscoveredProvider(site.providerId))
+        assertTrue(store.setEnabled(site.sourceId, false).isSuccess)
+        assertFalse(store.allowsDiscoveredProvider(site.providerId))
+        assertTrue(store.setEnabled(site.sourceId, true).isSuccess)
+        assertTrue(store.allowsDiscoveredProvider(site.providerId))
+        assertTrue(store.delete(site.sourceId).isSuccess)
+        assertFalse(store.allowsDiscoveredProvider(site.providerId))
+
+        val corrupt = "{broken"
+        assertTrue(prefs.edit().putString(SiteSourceStore.DOCUMENT, corrupt).commit())
+        assertTrue(store.allowsDiscoveredProvider(site.providerId))
+        assertEquals(corrupt, prefs.getString(SiteSourceStore.DOCUMENT, null))
+        assertTrue(prefs.edit().putInt(SiteSourceStore.DOCUMENT, 7).commit())
+        assertTrue(store.allowsDiscoveredProvider(site.providerId))
+        assertEquals(7, prefs.all[SiteSourceStore.DOCUMENT])
+    }
+
     @Test fun strategiesRequireAProviderProfileAndDirectMediaForMedia3() {
         assertEquals(PlaybackStrategy.WEBVIEW_EMBED, PlaybackStrategies.choose(WebProviders.FULLHD))
         assertEquals(PlaybackStrategy.WEBVIEW_EMBED, PlaybackStrategies.choose(WebProviders.FILMDOZU))

@@ -1,16 +1,16 @@
 # BESWatch — Codex Handoff
 
-Updated: 2026-11-19
+Updated: 2026-11-20
 Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingApp`
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07 and UI 07.1 on top of the UI 01–06 checkpoint.
-The UI 01–06 checkpoint is `6e860f9`; the UI 07 + UI 07.1 local checkpoint follows it. Run
-`git log -1 --oneline` on the branch to identify the current checkpoint.
-Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist.
-Independent Tester and PO remain suspended until the user re-enables them. Do not push without
-explicit direction; Stage 8 has not started.
+Codex → DeepSeek Harness handoff after UI 07/07.1 and the BUL-06/BUL-04 data-safety work.
+The UI 01–06 checkpoint is `6e860f9`; the UI 07 + UI 07.1 checkpoint is `d0b0264`; the data-safety
+checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the current
+checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
+specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
+without explicit direction; Stage 8 and UI 08 have not started.
 
 ## 1. Architecture
 
@@ -236,14 +236,18 @@ truth; historical snapshots are in `docs/archive/`.
 - Archive playback smoke is open; M3U has prior PASS.
 - Audio-language/quality native controls are unsupported.
 - Release signing, physical remote/TalkBack and QA/PO are open.
-- UI 07.1 verification: focused **16/16 PASS**, full unit suite **871/871 PASS**, Debug/Release
-  **PASS** (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**.
+- Data-safety verification: focused **38/38 PASS** (FilmSourceStore 10, SiteSourceStore 10,
+  TmdbMovieDetailsActivity 18); full unit suite **882/882 PASS**; Debug **PASS**. Release and
+  AndroidTest were not re-run for the data-safety checkpoint.
+- TV 720p data-safety smoke: active FullHD enabled Play/Continue, disabling it disabled both,
+  re-enabling restored both; site was restored to enabled afterwards. UI 07.1 selector still opened.
 - Lint remains **FAIL**: 5 existing `UseAppTint` errors in UI 05/06 layouts
   (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`) and 321 warnings. Do not report
   these as fixed.
-- UI 07.1 NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
-  playback proof, playback-failure/alternate-source retry, disabled/deleted-source end-to-end,
-  Diziyou/Next Episode live regression, Archive playback smoke and independent Tester/PO.
+- Data-safety NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
+  proof, playback-failure/alternate-source retry, live disabled/deleted provider end-to-end,
+  provider change while the selector is open, corrupt-site device run, mobile device regression,
+  Diziyou/Next Episode live regression, Archive smoke and independent Tester/PO.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -270,15 +274,43 @@ truth; historical snapshots are in `docs/archive/`.
     `playbackUserConfirmed`/`playbackTechnicallyConfirmed` are not synthesized. Page opening is not
     proof of successful video playback.
   - Advanced `FilmSourcesActivity` test/verify/edit/delete operations remain available.
-- Verification for this checkpoint: UI 07.1 focused **16/16 PASS**, full unit suite **871/871 PASS**,
-  Debug/Release **PASS** (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a
-  **PASS**. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors; see §11.
+- Verification for the UI checkpoint: UI 07.1 focused **16/16 PASS**, Debug/Release **PASS**
+  (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. The later
+  data-safety checkpoint supersedes the unit count with **38/38 focused and 882/882 full PASS**;
+  see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors; see §11.
   Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
 - Open tests are listed in §11 and `docs/CURRENT_STATE.md`; do not convert them to PASS without a
   real run.
 - **Next UI candidate: UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
 
-## 13. Safe working rules
+## 13. Source data safety — BUL-06 / BUL-04
+
+- **BUL-06 fail-closed writes:** `read()` retains tolerant display behavior, but all writes use
+  `readForWrite()` with strict document decoding. Malformed JSON, unsupported version,
+  document/entry limits, invalid/duplicate rows and wrong preference types return `Result.failure`
+  before `write()`. Original bytes remain; there is no reset, repair or silent success.
+- BUL-06 explicitly covers film `upsert`, `upsertDiscovered`, `delete`,
+  `markPlaybackUserConfirmed`, `seedLegacy`; and site `upsert`, `delete`, `setEnabled`,
+  `setCategories`. Valid empty stores/documents still allow writes.
+- **BUL-04 provider eligibility:** `FilmSource.providerId` maps to `SiteSource.providerId`; no host
+  or title guessing. A discovered film source requires a matching enabled site row. Disabled or
+  deleted providers are excluded from `tvSourcesFor`/`playableSource` and rechecked in
+  `openFilmSource()` immediately before playback.
+- A missing site document means fresh install/legacy and fails open. An unreadable/corrupt/wrong-type
+  site registry also fails open and is not evidence of deletion. A valid empty document, or a valid
+  document with no matching provider row, means removal/disable.
+- `origin=MANUAL` bypasses site eligibility; `origin=DISCOVERED` follows it. `seedLegacy` creates
+  MANUAL rows. Site state is read-only for film rows: no flags are changed and re-enabling restores
+  availability. FilmSource rows are never deleted because a site is disabled/deleted.
+- Verification: focused **38/38 PASS**, full **882/882 PASS**, Debug **PASS**. TV 720p active →
+  disabled → re-enabled Play/Continue transitioned as expected; UI 07.1 selector still opened.
+- Open risks: valid-registry/no-row may block an imported DISCOVERED legacy row; corrupt registry
+  fails open so disabled sites cannot be enforced until repaired; modal-open provider-change race
+  has a code guard but was not live-tested; real video/audio and mobile-device runs are NOT RUN.
+- Room v1, UI 01–07.1 layouts, WebPlayback, resume/favourites, provider flags and applicationId must
+  remain unchanged by further work.
+
+## 14. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.
@@ -287,4 +319,7 @@ truth; historical snapshots are in `docs/archive/`.
 - Work on the existing branch. Commit or push only when explicitly requested.
 - `opencode.json` was removed as unused; no active build/script/CI/startup dependency was found.
   Do not restore it. Historical archive notes are not active configuration.
+- Do not bypass `readForWrite()` or convert its failures into empty-list writes.
+- Preserve the BUL-04 rule: MANUAL rows bypass site eligibility; DISCOVERED rows require a valid
+  enabled provider, but unreadable site data fails open rather than mass-disabling candidates.
 - If a check is not actually run, report **NOT RUN**, not PASS.

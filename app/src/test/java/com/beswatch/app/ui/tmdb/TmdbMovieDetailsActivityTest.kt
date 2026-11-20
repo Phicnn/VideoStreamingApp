@@ -293,6 +293,129 @@ class TmdbMovieDetailsActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun tvDiscoveredSourceFollowsSiteEnabledDeletedAndUnreadableState() {
+        val id = 4244
+        Fixture.movie = movie().copy(
+            id = id,
+            title = "Site Eligibility Film",
+            originalTitle = "Site Eligibility Film",
+            year = "2024",
+        )
+        val context = androidx.test.platform.app.InstrumentationRegistry
+            .getInstrumentation().targetContext
+        val sitePrefs = context.getSharedPreferences("site_source_registry", android.content.Context.MODE_PRIVATE)
+        val siteStore = com.beswatch.app.data.web.SiteSourceStore(sitePrefs)
+        val site = com.beswatch.app.data.web.SiteSourceFactory
+            .fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+        val source = com.beswatch.app.data.web.FilmSource(
+            tmdbId = id,
+            title = "Site Eligibility Film",
+            year = "2024",
+            providerId = "fullhd",
+            providerName = "FullHD Filmizlesene",
+            pageUrl = "https://www.fullhdfilmizlesene.now/film/site-eligibility-film/",
+            filmMatchVerified = true,
+            playbackUserConfirmed = false,
+            playbackTechnicallyConfirmed = false,
+            lastVerifiedAt = 1L,
+            origin = com.beswatch.app.data.web.FilmSourceOrigin.DISCOVERED,
+            discoveryMethod = "AUTOCOMPLETE",
+        )
+        assertTrue(
+            com.beswatch.app.data.web.FilmSourceStore(context)
+                .upsertDiscovered(source).isSuccess,
+        )
+        sitePrefs.edit().clear().commit()
+
+        fun playEnabled(): Boolean {
+            val (controller, activity) = screen(id)
+            val enabled = activity.findViewById<Button>(R.id.tmdbDetailsPlay).isEnabled
+            controller.pause().stop().destroy()
+            return enabled
+        }
+
+        try {
+            // No site document is legacy/initial data, not proof of deletion.
+            assertTrue(playEnabled())
+
+            assertTrue(siteStore.upsert(site).isSuccess)
+            assertTrue(playEnabled())
+
+            assertTrue(siteStore.setEnabled(site.sourceId, false).isSuccess)
+            assertFalse(playEnabled())
+
+            assertTrue(siteStore.setEnabled(site.sourceId, true).isSuccess)
+            assertTrue(playEnabled())
+
+            assertTrue(siteStore.delete(site.sourceId).isSuccess)
+            assertFalse(playEnabled())
+
+            val corrupt = "{broken"
+            assertTrue(sitePrefs.edit().putString(
+                com.beswatch.app.data.web.SiteSourceStore.DOCUMENT,
+                corrupt,
+            ).commit())
+            assertTrue(playEnabled())
+            assertEquals(corrupt, sitePrefs.getString(
+                com.beswatch.app.data.web.SiteSourceStore.DOCUMENT,
+                null,
+            ))
+        } finally {
+            sitePrefs.edit().clear().commit()
+        }
+    }
+
+    @Test fun tvManualSourceIgnoresDisabledAndDeletedSite() {
+        val id = 4245
+        Fixture.movie = movie().copy(
+            id = id,
+            title = "Manual Source Film",
+            originalTitle = "Manual Source Film",
+            year = "2024",
+        )
+        val context = androidx.test.platform.app.InstrumentationRegistry
+            .getInstrumentation().targetContext
+        val sitePrefs = context.getSharedPreferences("site_source_registry", android.content.Context.MODE_PRIVATE)
+        val siteStore = com.beswatch.app.data.web.SiteSourceStore(sitePrefs)
+        val site = com.beswatch.app.data.web.SiteSourceFactory
+            .fromUrl("https://www.fullhdfilmizlesene.now").getOrThrow()
+        val source = com.beswatch.app.data.web.FilmSource(
+            tmdbId = id,
+            title = "Manual Source Film",
+            year = "2024",
+            providerId = "fullhd",
+            providerName = "FullHD Filmizlesene",
+            pageUrl = "https://www.fullhdfilmizlesene.now/film/manual-source-film/",
+            filmMatchVerified = true,
+            playbackUserConfirmed = false,
+            playbackTechnicallyConfirmed = false,
+            lastVerifiedAt = 1L,
+            origin = com.beswatch.app.data.web.FilmSourceOrigin.MANUAL,
+        )
+        assertTrue(
+            com.beswatch.app.data.web.FilmSourceStore(context)
+                .upsert(source).isSuccess,
+        )
+        sitePrefs.edit().clear().commit()
+
+        fun playEnabled(): Boolean {
+            val (controller, activity) = screen(id)
+            val enabled = activity.findViewById<Button>(R.id.tmdbDetailsPlay).isEnabled
+            controller.pause().stop().destroy()
+            return enabled
+        }
+
+        try {
+            assertTrue(siteStore.upsert(site).isSuccess)
+            assertTrue(siteStore.setEnabled(site.sourceId, false).isSuccess)
+            assertTrue(playEnabled())
+            assertTrue(siteStore.delete(site.sourceId).isSuccess)
+            assertTrue(playEnabled())
+        } finally {
+            sitePrefs.edit().clear().commit()
+        }
+    }
+
     @Test fun phoneUnconfirmedDiscoveredSourceKeepsPlayDisabled() {
         val id = 4243
         Fixture.movie = movie().copy(

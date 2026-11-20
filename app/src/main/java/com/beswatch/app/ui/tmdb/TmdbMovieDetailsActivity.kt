@@ -24,6 +24,7 @@ import com.beswatch.app.data.discovery.FilmDiscoveryService
 import com.beswatch.app.data.web.SiteSourceStore
 import com.beswatch.app.data.web.FilmSource
 import com.beswatch.app.data.web.FilmSourceContract
+import com.beswatch.app.data.web.FilmSourceOrigin
 import com.beswatch.app.data.web.FilmSourceStore
 import com.beswatch.app.data.web.WebProviders
 import com.beswatch.app.ui.web.WebPlaybackActivity
@@ -183,9 +184,17 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
 
     private fun playableSource(source: FilmSource): Boolean {
         if (!source.filmMatchVerified) return false
-        if (isTelevision) return tvSourceUsable(source)
+        if (isTelevision) {
+            if (!tvProviderEligible(source)) return false
+            return tvSourceUsable(source)
+        }
         return source.playbackUserConfirmed
     }
+
+    /** MANUAL rows stay available; DISCOVERED rows follow their general site's enabled state. */
+    private fun tvProviderEligible(source: FilmSource): Boolean =
+        source.origin != FilmSourceOrigin.DISCOVERED ||
+            SiteSourceStore(this).allowsDiscoveredProvider(source.providerId)
 
     private fun tvSourceUsable(source: FilmSource): Boolean {
         if (!source.filmMatchVerified) return false
@@ -284,6 +293,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
             return
         }
         if (!stored.playbackUserConfirmed && !(allowUnconfirmed && isTelevision)) return
+        if (isTelevision && !tvProviderEligible(stored)) return
         if (!tvSourceUsable(stored)) return
         val profile = WebProviders.byId(stored.providerId) ?: return
         val url = profile.sanitizePageUrl(stored.pageUrl) ?: return

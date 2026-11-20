@@ -39,8 +39,23 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
     )
 
     fun read(): List<FilmSource> = synchronized(lock) {
-        val raw = preferences.all[DOCUMENT] as? String ?: return emptyList()
-        runCatching { decode(raw) }.getOrDefault(emptyList())
+        val raw = runCatching { rawDocument() }.getOrNull() ?: return emptyList()
+        runCatching { decode(raw, strict = false) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Writes need a fail-closed read: an unreadable document must not become an empty list that is
+     * then persisted over the original bytes.
+     */
+    private fun readForWrite(): List<FilmSource> = synchronized(lock) {
+        val raw = rawDocument() ?: return emptyList()
+        decode(raw, strict = true)
+    }
+
+    private fun rawDocument(): String? {
+        val values = preferences.all
+        if (!values.containsKey(DOCUMENT)) return null
+        return values[DOCUMENT] as? String ?: error("Unreadable film source registry")
     }
 
     fun forMovie(tmdbId: Int): List<FilmSource> = read().filter { it.tmdbId == tmdbId }
@@ -60,7 +75,7 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
             "User playback confirmation requires film match"
         }
         synchronized(lock) {
-            val rows = read().filterNot { it.id == source.id }
+            val rows = readForWrite().filterNot { it.id == source.id }
             require(rows.size < MAX_SOURCES)
             write(
                 rows + source.copy(
@@ -79,7 +94,7 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
         val profile = requireNotNull(WebProviders.byId(source.providerId)) { "Unknown provider" }
         val canonical = requireNotNull(profile.sanitizePageUrl(source.pageUrl)) { "Invalid page URL" }
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             val existing = rows.firstOrNull { it.id == source.id }
             if (existing?.origin == FilmSourceOrigin.MANUAL) return@synchronized false
             val sameUrl = existing?.pageUrl == canonical
@@ -100,14 +115,14 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
     }
 
     fun delete(id: String): Result<Unit> = runCatching {        synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             require(rows.any { it.id == id })
             write(rows.filterNot { it.id == id })
         }
     }
 
     fun markPlaybackUserConfirmed(id: String, verifiedAt: Long): Result<Unit> = runCatching {        synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             val current = requireNotNull(rows.firstOrNull { it.id == id }) { "Source missing" }
             require(current.filmMatchVerified) { "Film match not verified" }
             write(
@@ -121,7 +136,7 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
 
     /** Imports only the already reviewed legacy entries; this is a debug migration, not a network claim. */
     fun seedLegacy(resources: Resources, now: Long): Result<Unit> = runCatching {
-        val existing = read()
+        val existing = readForWrite()
         val additions = WebPageCatalog.fromResources(resources).mapNotNull { page ->
             val profile = WebProviders.FULLHD
             if (profile.sanitizePageUrl(page.pageUrl) == null) return@mapNotNull null
@@ -140,28 +155,51 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
         }.filterNot { candidate -> existing.any { it.id == candidate.id } }
         if (additions.isEmpty()) return@runCatching
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             val merged = rows + additions.filterNot { candidate -> rows.any { it.id == candidate.id } }
             require(merged.size <= MAX_SOURCES)
             write(merged)
         }
     }
 
-    private fun decode(raw: String): List<FilmSource> {
-        if (raw.length > MAX_DOCUMENT) return emptyList()
+    /** strict=true is the fail-closed write path; strict=false preserves the existing display behavior. */
+    private fun decode(raw: String, strict: Boolean): List<FilmSource> {
+        if (raw.length > MAX_DOCUMENT) {
+            throw IllegalArgumentException("Film source registry is too large")
+        }
         val json = JSONObject(raw)
         val version = json.optInt("version", 1)
-        if (version !in 1..VERSION) return emptyList()
-        val entries = json.optJSONArray("entries") ?: return emptyList()
-        if (entries.length() > MAX_SOURCES) return emptyList()
-        return (0 until entries.length()).mapNotNull { index ->
-            val item = entries.optJSONObject(index) ?: return@mapNotNull null
-            val profile = WebProviders.byId(item.optString("providerId")) ?: return@mapNotNull null
-            val url = profile.sanitizePageUrl(item.optString("pageUrl")) ?: return@mapNotNull null
+        if (version !in 1..VERSION) {
+            throw IllegalArgumentException("Unsupported film source version")
+        }
+        val entries = json.optJSONArray("entries")
+            ?: throw IllegalArgumentException("Film source entries are missing")
+        if (entries.length() > MAX_SOURCES) {
+            throw IllegalArgumentException("Film source limit exceeded")
+        }
+        val decoded = (0 until entries.length()).mapNotNull { index ->
+            val item = entries.optJSONObject(index)
+            if (item == null) {
+                if (strict) throw IllegalArgumentException("Malformed film source entry")
+                return@mapNotNull null
+            }
+            val profile = WebProviders.byId(item.optString("providerId"))
+            if (profile == null) {
+                if (strict) throw IllegalArgumentException("Unknown film source provider")
+                return@mapNotNull null
+            }
+            val url = profile.sanitizePageUrl(item.optString("pageUrl"))
+            if (url == null) {
+                if (strict) throw IllegalArgumentException("Invalid film source URL")
+                return@mapNotNull null
+            }
             val id = item.optInt("tmdbId", 0)
             val title = item.optString("title").trim()
             val year = item.optString("year").trim()
-            if (id <= 0 || title.isEmpty() || !year.matches(Regex("[0-9]{4}"))) return@mapNotNull null
+            if (id <= 0 || title.isEmpty() || !year.matches(Regex("[0-9]{4}"))) {
+                if (strict) throw IllegalArgumentException("Invalid film source identity")
+                return@mapNotNull null
+            }
             val filmMatch = item.optBoolean("filmMatchVerified", false)
             val userConfirmed = when {
                 version >= 2 -> item.optBoolean("playbackUserConfirmed", false)
@@ -191,7 +229,13 @@ class FilmSourceStore internal constructor(private val preferences: SharedPrefer
                     null
                 },
             )
-        }.distinctBy { it.id }
+        }
+        if (strict) {
+            require(decoded.size == decoded.distinctBy { it.id }.size) {
+                "Duplicate film source identities"
+            }
+        }
+        return decoded.distinctBy { it.id }
     }
 
     private fun write(rows: List<FilmSource>) {

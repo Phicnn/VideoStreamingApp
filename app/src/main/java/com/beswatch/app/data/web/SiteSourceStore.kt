@@ -71,8 +71,23 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
     )
 
     fun read(): List<SiteSource> = synchronized(lock) {
-        val raw = preferences.all[DOCUMENT] as? String ?: return emptyList()
-        runCatching { decode(raw) }.getOrDefault(emptyList())
+        val raw = runCatching { rawDocument() }.getOrNull() ?: return emptyList()
+        runCatching { decode(raw, strict = false) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Writes need a fail-closed read: an unreadable document must not become an empty list that is
+     * then persisted over the original bytes.
+     */
+    private fun readForWrite(): List<SiteSource> = synchronized(lock) {
+        val raw = rawDocument() ?: return emptyList()
+        decode(raw, strict = true)
+    }
+
+    private fun rawDocument(): String? {
+        val values = preferences.all
+        if (!values.containsKey(DOCUMENT)) return null
+        return values[DOCUMENT] as? String ?: error("Unreadable site source registry")
     }
 
     fun upsert(source: SiteSource, replacingId: String? = null): Result<Unit> = runCatching {
@@ -80,7 +95,7 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
         require(source.baseUrl.startsWith("https://"))
         require(source.allowedHosts.isNotEmpty())
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             if (replacingId != null) require(rows.any { it.sourceId == replacingId }) { "Site missing" }
             val remaining = rows.filterNot { it.sourceId == source.sourceId || it.sourceId == replacingId }
             require(remaining.size < MAX_SITES) { "Site limit reached" }
@@ -90,7 +105,7 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
 
     fun delete(sourceId: String): Result<Unit> = runCatching {
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             require(rows.any { it.sourceId == sourceId })
             write(rows.filterNot { it.sourceId == sourceId })
         }
@@ -98,7 +113,7 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
 
     fun setEnabled(sourceId: String, enabled: Boolean): Result<Unit> = runCatching {
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             require(rows.any { it.sourceId == sourceId })
             write(rows.map { if (it.sourceId == sourceId) it.copy(enabled = enabled) else it })
         }
@@ -106,7 +121,7 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
 
     fun setCategories(sourceId: String, categories: Set<com.beswatch.app.data.catalog.ContentCategory>): Result<Unit> = runCatching {
         synchronized(lock) {
-            val rows = read()
+            val rows = readForWrite()
             require(rows.any { it.sourceId == sourceId })
             write(rows.map { if (it.sourceId == sourceId) it.copy(contentCategories = categories) else it })
         }
@@ -114,18 +129,53 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
 
     fun enabled(): List<SiteSource> = read().filter { it.enabled }
 
-    private fun decode(raw: String): List<SiteSource> {
-        if (raw.length > MAX_DOCUMENT) return emptyList()
+    /**
+     * Read-only eligibility for a discovered film source. A missing registry is not proof of a
+     * deletion (fresh install/legacy data), and an unreadable registry must not disable every
+     * discovered film row. A valid registry with no matching enabled site is a real removal/disable.
+     * MANUAL film rows deliberately bypass this check in the UI.
+     */
+    fun allowsDiscoveredProvider(providerId: String): Boolean = synchronized(lock) {
+        val raw = try {
+            rawDocument()
+        } catch (_: Exception) {
+            return true
+        } ?: return true
+        val sites = try {
+            decode(raw, strict = true)
+        } catch (_: Exception) {
+            return true
+        }
+        sites.any { it.providerId == providerId && it.enabled }
+    }
+
+    /** strict=true is the fail-closed write path; strict=false preserves the existing display behavior. */
+    private fun decode(raw: String, strict: Boolean): List<SiteSource> {
+        if (raw.length > MAX_DOCUMENT) {
+            throw IllegalArgumentException("Site source registry is too large")
+        }
         val json = JSONObject(raw)
-        if (json.optInt("version") != VERSION) return emptyList()
-        val entries = json.optJSONArray("entries") ?: return emptyList()
-        if (entries.length() > MAX_SITES) return emptyList()
-        return (0 until entries.length()).mapNotNull { index ->
-            val item = entries.optJSONObject(index) ?: return@mapNotNull null
+        if (json.optInt("version") != VERSION) {
+            throw IllegalArgumentException("Unsupported site source version")
+        }
+        val entries = json.optJSONArray("entries")
+            ?: throw IllegalArgumentException("Site source entries are missing")
+        if (entries.length() > MAX_SITES) {
+            throw IllegalArgumentException("Site source limit exceeded")
+        }
+        val decoded = (0 until entries.length()).mapNotNull { index ->
+            val item = entries.optJSONObject(index)
+            if (item == null) {
+                if (strict) throw IllegalArgumentException("Malformed site source entry")
+                return@mapNotNull null
+            }
             val providerId = item.optString("providerId")
             val sourceId = item.optString("sourceId")
             val baseUrl = item.optString("baseUrl")
-            if (sourceId.isBlank() || providerId.isBlank() || !baseUrl.startsWith("https://")) return@mapNotNull null
+            if (sourceId.isBlank() || providerId.isBlank() || !baseUrl.startsWith("https://")) {
+                if (strict) throw IllegalArgumentException("Invalid site source identity")
+                return@mapNotNull null
+            }
             val strategies = item.optJSONArray("playerCapabilities")
                 ?.let { array ->
                     (0 until array.length()).mapNotNull { index ->
@@ -133,7 +183,7 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
                     }.toSet()
                 }
                 ?: emptySet()
-            SiteSource(
+            val site = SiteSource(
                 sourceId = sourceId,
                 providerId = providerId,
                 siteName = if (item.isNull("siteName")) baseUrl else {
@@ -162,7 +212,18 @@ class SiteSourceStore internal constructor(private val preferences: SharedPrefer
                         emptySet()
                     },
             )
-        }.filter { it.allowedHosts.isNotEmpty() }.distinctBy { it.sourceId }
+            if (site.allowedHosts.isEmpty()) {
+                if (strict) throw IllegalArgumentException("Site source has no allowed hosts")
+                return@mapNotNull null
+            }
+            site
+        }
+        if (strict) {
+            require(decoded.size == decoded.distinctBy { it.sourceId }.size) {
+                "Duplicate site source identities"
+            }
+        }
+        return decoded.distinctBy { it.sourceId }
     }
 
     private fun write(rows: List<SiteSource>) {

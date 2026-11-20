@@ -107,6 +107,89 @@ class FilmSourceStoreTest {
         assertEquals(FilmSourceOrigin.DISCOVERED, store.forMovie(157336).first { it.providerId == "filmdozu" }.origin)
     }
 
+    @Test fun validEmptyAndExistingFilmStoresStillWrite() {
+        val prefs = prefs("film_sources_test_valid_empty")
+        prefs.edit().clear().commit()
+        val store = FilmSourceStore(prefs)
+        assertTrue(store.upsert(source(WebProviders.FULLHD, "https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/")).isSuccess)
+        assertTrue(
+            store.upsert(
+                source(WebProviders.FILMDOZU, "https://filmdozu.com/film/yildizlararasi"),
+            ).isSuccess,
+        )
+        assertEquals(2, FilmSourceStore(prefs).forMovie(157336).size)
+        assertTrue(
+            store.upsert(
+                source(WebProviders.FULLHD, "https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/", true)
+                    .copy(providerId = "unknown"),
+            ).isFailure,
+        )
+        assertEquals(2, store.read().size)
+    }
+
+    @Test fun corruptFilmDocumentBlocksAllWritePathsAndPreservesBytes() {
+        val prefs = prefs("film_sources_test_corrupt_paths")
+        prefs.edit().clear().commit()
+        val raw = "{broken"
+        val store = FilmSourceStore(prefs)
+        val fullhd = source(WebProviders.FULLHD, "https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/")
+        val discovered = fullhd.copy(
+            playbackUserConfirmed = false,
+            origin = FilmSourceOrigin.DISCOVERED,
+            discoveryMethod = "AUTOCOMPLETE",
+        )
+        fun corrupt() {
+            assertTrue(prefs.edit().putString(FilmSourceStore.DOCUMENT, raw).commit())
+        }
+
+        corrupt()
+        assertTrue(store.upsert(fullhd).isFailure)
+        assertEquals(raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.upsertDiscovered(discovered).isFailure)
+        assertEquals(raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.delete(fullhd.id).isFailure)
+        assertEquals(raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.markPlaybackUserConfirmed(fullhd.id, 99L).isFailure)
+        assertEquals(raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+
+        corrupt()
+        assertTrue(store.seedLegacy(context.resources, 99L).isFailure)
+        assertEquals(raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+    }
+
+    @Test fun oversizedUnsupportedAndInvalidFilmDocumentsFailClosed() {
+        val prefs = prefs("film_sources_test_bad_documents")
+        prefs.edit().clear().commit()
+        val store = FilmSourceStore(prefs)
+        val valid = source(WebProviders.FULLHD, "https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/")
+        val documents = mapOf(
+            "oversized" to "x".repeat(256 * 1024 + 1),
+            "unsupportedVersion" to """{"version":99,"entries":[]}""",
+            "entryLimit" to """{"version":3,"entries":[${List(201) { "{}" }.joinToString(",")}]}""",
+            "invalidEntry" to """{"version":3,"entries":[{}]}""",
+        )
+        documents.forEach { (name, raw) ->
+            assertTrue(prefs.edit().putString(FilmSourceStore.DOCUMENT, raw).commit())
+            assertTrue(name, store.upsert(valid).isFailure)
+            assertEquals(name, raw, prefs.getString(FilmSourceStore.DOCUMENT, null))
+        }
+    }
+
+    @Test fun wrongFilmPreferenceTypeBlocksWritesAndIsNotOverwritten() {
+        val prefs = prefs("film_sources_test_wrong_type")
+        prefs.edit().clear().commit()
+        assertTrue(prefs.edit().putInt(FilmSourceStore.DOCUMENT, 7).commit())
+        val store = FilmSourceStore(prefs)
+        assertTrue(store.upsert(source(WebProviders.FULLHD, "https://www.fullhdfilmizlesene.now/film/yildizlararasi-2/")).isFailure)
+        assertEquals(7, prefs.all[FilmSourceStore.DOCUMENT])
+    }
+
     @Test fun oldUserPlaybackFlagMigratesWithoutClaimingTechnicalObservation() {
         val prefs = prefs("film_sources_test_migration")
         prefs.edit().clear().commit()
