@@ -292,6 +292,99 @@ class UnifiedSourcesActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun corruptSiteDocumentDoesNotHideLegacyOrGetRewritten() {
+        val source = requireNotNull(HomeSources.fromUrl("https://legacy-only.example"))
+        SourceRegistryStore(app).confirmWeb(source).getOrThrow()
+        val prefs = app.getSharedPreferences("site_source_registry", 0)
+        val raw = "{not-json"
+        prefs.edit().putString(SiteSourceStore.DOCUMENT, raw).commit()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        assertEquals(raw, prefs.getString(SiteSourceStore.DOCUMENT, null))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun legacyWebOnlyRemainsVisible() {
+        val source = requireNotNull(HomeSources.fromUrl("https://legacy-only.example"))
+        SourceRegistryStore(app).confirmWeb(source).getOrThrow()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        assertEquals("Web Sitesi", card(activity, 0).findViewById<TextView>(R.id.sourceTitle).text.toString())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun differentSiteProviderIdsRemainSeparateCards() {
+        val store = SiteSourceStore(app)
+        store.upsert(SiteSourceFactory.fromUrl("https://example.com").getOrThrow()
+            .copy(sourceId = "site-a", providerId = "provider-a", siteName = "Site A")).getOrThrow()
+        store.upsert(SiteSourceFactory.fromUrl("https://example.com").getOrThrow()
+            .copy(sourceId = "site-b", providerId = "provider-b", siteName = "Site B")).getOrThrow()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(2, list(activity).adapter!!.itemCount)
+        assertEquals(setOf("Site A", "Site B"),
+            (0..1).map { card(activity, it).findViewById<TextView>(R.id.sourceTitle).text.toString() }.toSet())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun duplicateWebSiteUsesTheSiteCardAndLeavesLegacyDataOnlyWhenSiteIsRemoved() {
+        val siteUrl = "https://www.fullhdfilmizlesene.now"
+        val legacyUrl = "https://fullhdfilmizlesene.now"
+        val legacySource = requireNotNull(HomeSources.fromUrl(legacyUrl))
+        val site = SiteSourceFactory.fromUrl(siteUrl).getOrThrow().copy(
+            siteName = "Yeni Site",
+            contentCategories = setOf(ContentCategory.MOVIE),
+        )
+        SiteSourceStore(app).upsert(site).getOrThrow()
+        SourceRegistryStore(app).confirmWeb(legacySource).getOrThrow()
+        SourceRegistryStore(app).setPresentation(
+            legacySource.key, "Eski Site", setOf(ContentCategory.TV_SERIES),
+        ).getOrThrow()
+
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        assertEquals("Yeni Site", card(activity, 0).findViewById<TextView>(R.id.sourceTitle).text.toString())
+        assertEquals("1 / 1 kaynak gösteriliyor",
+            activity.findViewById<TextView>(R.id.unifiedCount).text.toString())
+
+        val filters = activity.findViewById<ViewGroup>(R.id.unifiedFilters)
+        filters.getChildAt(1).performClick(); layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        filters.getChildAt(2).performClick(); layout(activity)
+        assertEquals(0, list(activity).adapter!!.itemCount)
+        assertEquals("0 / 1 kaynak gösteriliyor",
+            activity.findViewById<TextView>(R.id.unifiedCount).text.toString())
+        filters.getChildAt(0).performClick(); layout(activity)
+
+        val editMenu = openMenu(activity, 0)
+        editMenu.window!!.decorView.findViewById<ViewGroup>(android.R.id.content).descendants
+            .filterIsInstance<TextView>().first { it.text.toString() == "Düzenle" }.performClick()
+        val editor = activeDialog()
+        editor.findViewById<EditText>(R.id.unifiedEditName).setText("Düzenlenmiş Site")
+        editor.findViewById<View>(R.id.unifiedEditConfirm).performClick(); layout(activity)
+        assertEquals("Düzenlenmiş Site", SiteSourceStore(activity).read().single().siteName)
+        assertEquals("Eski Site", SourceRegistryStore(activity).read().single().displayName)
+
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuToggle).performClick(); layout(activity)
+        assertFalse(SiteSourceStore(activity).read().single().enabled)
+        assertTrue(SourceRegistryStore(activity).read().single().enabled)
+
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuRemove).performClick()
+        (activeDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick(); layout(activity)
+        assertEquals(1, list(activity).adapter!!.itemCount)
+        assertEquals("Eski Site", card(activity, 0).findViewById<TextView>(R.id.sourceTitle).text.toString())
+        assertEquals(1, SourceRegistryStore(activity).read().size)
+        assertTrue(SiteSourceStore(activity).read().isEmpty())
+        controller.pause().stop().destroy()
+    }
+
     private fun populate() {
         val sites = SiteSourceStore(app)
         val movie = setOf(ContentCategory.MOVIE)

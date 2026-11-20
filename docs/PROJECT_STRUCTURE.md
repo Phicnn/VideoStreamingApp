@@ -137,6 +137,11 @@ kalırsa satır/etiket düşer.
   `catalog_series_art.xml`, üç eski detay stringi, `catalog_detail_art_*` dimens girdileri ve
   `CatalogNavigationItem.Television` alt stili kaldırıldı. `CatalogHomeActivity`, poster/grid yolları
   ve `CatalogNavigationItem` üst stili aktiftir; kaynakları topluca silmeyin.
+- BUL-05 ile `UnifiedSourcesActivity` liste üretiminde legacy `SourceRegistryStore` WEB satırları,
+  eşdeğer bir `SiteSourceStore` kartı varsa yalnız görüntüleme için gizlenir. İki store ayrı kalır;
+  eşleşme HTTPS + allowed host + varsayılan port + tam normalize path ve query/fragment yokluğuyla
+  muhafazakâr yapılır. Site kartı ad/kategori/enabled/detay/eylemlerde canonical'dır; farklı path,
+  query, host veya site kimlikleri ayrı kalır. Filtre/sayaçlar tekilleştirme sonrası hesaplanır.
 - `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
   kaynak başına hash'li çip filtresi; tuş başına ağ isteği yok.
 

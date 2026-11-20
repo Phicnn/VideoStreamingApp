@@ -5,13 +5,13 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02
-and BUL-03. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is
-`3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; the BUL-03 checkpoint
-follows it locally. Run `git log -1 --oneline` on the branch to identify the current checkpoint. Start
-with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
-Tester and PO remain suspended until the user re-enables them. Do not push without explicit
-direction; Stage 8, UI 08, BUL-05, lint cleanup and the season-label fix have not started.
+Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02,
+BUL-03 and BUL-05. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is
+`3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; BUL-03 is `20abd55`; the
+BUL-05 checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the current
+checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
+specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
+without explicit direction; Stage 8, UI 08, lint cleanup and the season-label fix have not started.
 
 ## 1. Architecture
 
@@ -257,6 +257,15 @@ truth; historical snapshots are in `docs/archive/`.
 - BUL-03 lint: **FAIL** with the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; no new
   BUL-03 error. `catalog_detail_metadata` remains an unused-resource warning outside the requested
   set. Real playback/Next Episode/live resume, tablet, physical TV and instrumentation are NOT RUN.
+- BUL-05 verification: focused **16/16 PASS** (Unified 10, deduplicator 6); full **877/877 PASS**;
+  Debug **PASS**, Release **PASS** (unsigned), AndroidTest compile **PASS**. TV 720p and Pixel 8a
+  source-management basics **PASS**; the real device five-source data had no duplicate pair. The
+  duplicate scenario is covered by isolated Robolectric stores. Real playback/Next Episode/live
+  resume, tablet, physical TV and instrumentation are **NOT RUN**. Lint was not rerun for BUL-05.
+- BUL-05 display policy: SiteSourceStore is canonical when a legacy `SourceRegistryStore` WEB row
+  matches by HTTPS/allowed host/default port/exact path with no query/fragment. Different paths,
+  queries, hosts or separate site IDs remain separate; filters/counts are after dedupe. Hidden
+  legacy data is never migrated, rewritten or deleted, and deleting the site can reveal it again.
 - Retain `Series`, `Season` and `Episode` in `data/model/MediaModels.kt`: `Series` is used by
   `ExoPlayerManager` and the model types remain live. Retain `EpisodeNavigation`,
   `EpisodeTitleFormatter`, `ItemTmdbEpisodeBinding` and `TmdbSeriesDetailsActivity`.
@@ -286,6 +295,8 @@ truth; historical snapshots are in `docs/archive/`.
   TV/1080p/4K and instrumentation execution. The active episode selector was not rewritten.
 - BUL-03 NOT RUN: real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
   instrumentation execution. `catalog_detail_metadata` remains an unused-resource warning.
+- BUL-05 NOT RUN: real duplicate-store device verification, real playback, Next Episode, live
+  resume, tablet AVD, physical TV/1080p/4K and instrumentation execution.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -316,12 +327,13 @@ truth; historical snapshots are in `docs/archive/`.
   (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
   full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**; BUL-03
-  **90/90 focused, 867/867 full**. Debug passes; see §11. Lint remains **FAIL** with the 5 pre-existing
-  UI 05/06 `UseAppTint` errors and 287 warnings. Evidence: `docs/evidence/ui07-*.png` and
-  `docs/evidence/ui071-*.png`.
+  **90/90 focused, 867/867 full**; BUL-05 **16/16 focused, 877/877 full**. Debug passes; see §11.
+  Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors and 287 warnings.
+  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
 - BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
-  completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. Next UI candidate:
-  **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
+  completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. BUL-05 completed after
+  BUL-03; see §18. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8
+  has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -427,7 +439,25 @@ truth; historical snapshots are in `docs/archive/`.
 - NOT RUN: real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
   instrumentation execution. Do not remove the parent style or active catalog resources in follow-up.
 
-## 18. Safe working rules
+## 18. Duplicate WEB sources — BUL-05
+
+- `UnifiedSourcesActivity.render()` applies `LegacyWebSourceDeduplicator.withoutSiteDuplicates` to the
+  legacy rows only. `SourceRegistryStore` and `SiteSourceStore` remain separate and untouched; no
+  migration, merge, rewrite or auto-repair exists.
+- Matching is conservative and display-only: HTTPS, an allowed host, default port, exact normalized
+  path and no query/fragment. Different hosts/paths/queries and separate site provider/source IDs stay
+  separate; site-site rows are never collapsed.
+- The SiteSourceStore card is canonical for name, categories, enabled, details, menu, edit, toggle,
+  delete and connection check. Hidden legacy metadata is not copied or mutated. Filters/counts run
+  after dedupe. Deleting the site can reveal the preserved legacy card; no automatic loop.
+- Verification: `UnifiedSourcesActivityTest` 10 and `LegacyWebSourceDeduplicatorTest` 6 = focused
+  **16/16 PASS**; full **877/877 PASS**; Debug **PASS**, Release **PASS** (unsigned), AndroidTest
+  compile **PASS**; TV 720p/Pixel 8a basic source management **PASS**. The real TV data had five
+  distinct sources and no duplicate pair; duplicate behavior is covered by isolated Robolectric data.
+- NOT RUN: real duplicate-store device verification, real playback, Next Episode, live resume, tablet,
+  physical TV/1080p/4K and instrumentation. BUL-04/BUL-06/BUL-07 and store formats are unchanged.
+
+## 19. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

@@ -197,7 +197,8 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         val confirmed = filmStore.read().filter {
             it.filmMatchVerified && (it.playbackTechnicallyConfirmed || it.playbackUserConfirmed)
         }.groupingBy { it.providerId }.eachCount()
-        val sites = siteStore.read().map { site ->
+        val siteSources = siteStore.read()
+        val sites = siteSources.map { site ->
             val providerCount = confirmed[site.providerId] ?: 0
             Row(
                 HomeSource(site.sourceId, site.baseUrl, HomeProvider.WEB),
@@ -208,10 +209,11 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
                 site = site,
             )
         }
-        val legacy = runCatching { legacyStore.read() }.getOrElse {
+        val legacySources = runCatching { legacyStore.read() }.getOrElse {
             status(R.string.registry_read_error)
             emptyList()
-        }.map { registered ->
+        }
+        val legacy = LegacyWebSourceDeduplicator.withoutSiteDuplicates(siteSources, legacySources).map { registered ->
             val source = registered.source
             val catalogue = when {
                 source.provider == HomeProvider.WEB -> discovery(registered.web?.canAutoSearch == true)

@@ -6,8 +6,9 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
-- **BUL-02:** `79f83fa`. **BUL-03:** local commit immediately after `79f83fa`; use `git log -1 --oneline`.
-- Tester/PO suspended. Do not start BUL-05, the season-label fix, lint cleanup or UI 08 without direction.
+- **BUL-02:** `79f83fa`. **BUL-03:** `20abd55`. **BUL-05:** local commit immediately after `20abd55`;
+  use `git log -1 --oneline`.
+- Tester/PO suspended. Do not start lint cleanup, the season-label fix or UI 08 without direction.
 - `opencode.json` removed; no active build/script/CI/startup reference remains. Do not restore it.
 
 ## UI 07 / 07.1
@@ -41,53 +42,55 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 ## BUL-01 — Obsolete source management removed
 
-- `SourceManagementActivity`, its adapter class, old layouts/dialog, manifest entry and 21 obsolete tests
-  were removed. Active management is `UnifiedSourcesActivity`; `FilmSourcesActivity` remains debug-only.
-- `SourceCardText` is live and moved to `ui/SourceCardText.kt`. Live `item_source_registry.xml`, dialogs,
-  stores/analyzers and `source_management_*` resources remain; only verified-orphan entries were removed.
+- Removed `SourceManagementActivity`, its adapter, old layouts/dialog, manifest entry and 21 obsolete tests.
+  Active management is `UnifiedSourcesActivity`; `SourceCardText` is live in `ui/SourceCardText.kt`, and
+  live dialogs/stores/`source_management_*` resources remain.
 
 ## BUL-02 — Legacy episode bottom sheet removed
 
-- Deleted `EpisodeBottomSheet.kt`, `EpisodeAdapter.kt`, `layout_episode_bottom_sheet.xml` and
-  `item_episode.xml` (149 lines). No Kotlin, XML, navigation, manifest, ViewBinding or test reference
-  remained; no test was removed and the 867-test total is unchanged.
-- Active season/episode selection remains `TmdbSeriesDetailsActivity` with `ItemTmdbEpisodeBinding`.
-  `EpisodeNavigation`, `EpisodeTitleFormatter`, `TmdbLibraryStore`, `SeriesResumeStore`, Diziyou discovery,
-  WebPlayback/Archive players, Media3, subtitles, Next Episode and resume are untouched.
-- `Series`, `Season` and `Episode` in `data/model/MediaModels.kt` are live (`Series` is used by
-  `ExoPlayerManager`) and must not be deleted as part of this cleanup.
+- Deleted `EpisodeBottomSheet.kt`, `EpisodeAdapter.kt`, both layouts (149 lines) with no remaining
+  Kotlin/XML/navigation/ViewBinding/test reference. Active selection is `TmdbSeriesDetailsActivity` with
+  `ItemTmdbEpisodeBinding`; `EpisodeNavigation`, `EpisodeTitleFormatter` and the live `Series`/`Season`/
+  `Episode` models (`Series` used by `ExoPlayerManager`) remain.
 
 ## BUL-03 — Obsolete catalog detail resources removed
 
-- Removed six old XML resources: four `activity_catalog_details.xml` variants, `item_catalog.xml` and
-  `catalog_series_art.xml`. Also removed 3 strings, 8 `catalog_detail_art_*` dimens definitions and the
-  unused `CatalogNavigationItem.Television` child style (**176 lines** total).
+- Removed four old `activity_catalog_details.xml` variants, `item_catalog.xml`, `catalog_series_art.xml`,
+  3 strings, 8 `catalog_detail_art_*` dimens and unused `CatalogNavigationItem.Television` (176 lines).
 - Active `CatalogHomeActivity`, Home/Keşfet/Filmler/Diziler/Listem, poster cards, TV navigation and the
-  parent `CatalogNavigationItem` style remain. Resource references/ViewBinding build checks pass.
-- Focused catalog/Home tests **90/90 PASS**; full suite **867/867 PASS**; Debug **PASS**; Release
-  **PASS** (unsigned); AndroidTest compile **PASS**; TV 720p and Pixel 8a regressions **PASS**.
-- Lint remains **FAIL**: the same 5 UI 05/06 `UseAppTint` errors, 287 warnings; no new BUL-03 error.
-  `catalog_detail_metadata` remains an unused-resource warning and was left outside the requested set.
-- Real playback, Next Episode, live resume, tablet AVD and physical TV/1080p/4K: **NOT RUN**.
+  parent `CatalogNavigationItem` style remain. Focused **90/90**; full **867/867**; TV/Pixel **PASS**.
+- Lint remains **FAIL** with the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; BUL-03 added no new
+  error. `catalog_detail_metadata` remains an unused-resource warning outside the requested set.
+
+## BUL-05 — Duplicate WEB sources
+
+- `UnifiedSourcesActivity.render()` hides only a legacy `SourceRegistryStore` WEB row equivalent to a
+  `SiteSourceStore` card. This is display-only: both stores/rows/metadata are preserved; no migration,
+  merge, rewrite or automatic repair.
+- Equivalence is conservative: HTTPS, allowed host, default port, exact normalized path and no
+  query/fragment. Different hosts, paths, queries or separate site provider/source IDs remain separate;
+  site-site rows are not collapsed.
+- The site card is canonical for name, categories, enabled, details, menu, edit, toggle, delete and check.
+  Filters/counters run after dedupe. Hidden legacy data is untouched; deleting the site can reveal it,
+  without an automatic loop. BUL-04/BUL-06/BUL-07 and store formats are unchanged.
 
 ## Verification
 
-- BUL-02 focused **31/31 PASS**; full unit suite **867/867 PASS**; Debug **PASS**; Release **PASS**
-  (unsigned); AndroidTest compile **PASS**. TV 720p and Pixel 8a series/season/episode selection **PASS**.
-- TV: Diziler → The Mentalist → seasons S0–S7 → S2 → episodes; D-pad moved through episodes; selection
-  expanded the row and started source discovery. Back returned to Diziler. Home `Lost Ollie · S1E2`
-  continued card remained intact.
-- Real video/audio, Next Episode, live resume, tablet AVD and physical TV/1080p/4K: **NOT RUN**.
-- Lint baseline still has the 5 pre-existing UI 05/06 `UseAppTint` errors; not fixed here.
+- BUL-05 focused **16/16 PASS** (Unified 10, deduplicator 6); full **877/877 PASS**; Debug **PASS**,
+  Release **PASS** (unsigned), AndroidTest compile **PASS**; TV 720p and Pixel 8a source management
+  **PASS**. The duplicate scenario used isolated Robolectric stores; the existing TV five sources have no
+  duplicate pair.
+- BUL-03 **90/90** and BUL-02 **31/31** remain historical evidence. Lint was not rerun for BUL-05; the last
+  BUL-03 run reports 5 existing `UseAppTint` errors and 287 warnings.
+- Real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and instrumentation:
+  **NOT RUN**.
 
 ## Remaining work / limits
 
 - Real playback, Next Episode, live resume, tablet/physical TV and instrumentation execution.
-- Season-label mojibake comparison remains open; BUL-05 is not started.
-- BUL-02 only deleted dead files; it did not redesign the active episode selector or player.
+- Season-label mojibake, lint cleanup, BUL-16, BUL-05 follow-ups and UI 08 remain untouched.
 
 ## Reading
 
-- Historical state: `docs/archive/`.
-- Handoff: `docs/CODEX_HANDOFF.md` and `.dsh/agent-adapters.md`.
+- Historical state: `docs/archive/`; handoff: `docs/CODEX_HANDOFF.md` and `.dsh/agent-adapters.md`.
 - Backlog/architecture: `docs/VALIDATION_BACKLOG.md`, `docs/PROJECT_STRUCTURE.md`.
