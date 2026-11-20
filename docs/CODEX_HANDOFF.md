@@ -6,13 +6,13 @@ Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
 Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02,
-BUL-03, BUL-05 and BUL-16. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data
-safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; BUL-03 is
-`20abd55`; BUL-05 is `4174b16`; the BUL-16 checkpoint follows it locally. Run
-`git log -1 --oneline` on the branch to identify the current checkpoint. Start with
+BUL-03, BUL-05, BUL-16 and the S0 label fix. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1
+is `d0b0264`; data safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is
+`79f83fa`; BUL-03 is `20abd55`; BUL-05 is `4174b16`; BUL-16 is `93bc3a9`; the S0 checkpoint follows
+it locally. Run `git log -1 --oneline` on the branch to identify the current checkpoint. Start with
 `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
 Tester and PO remain suspended until the user re-enables them. Do not push without explicit
-direction; Stage 8, UI 08, warning cleanup and the season-label fix have not started.
+direction; Stage 8, UI 08 and warning cleanup have not started. UI 08 is handed to Codex.
 
 ## 1. Architecture
 
@@ -270,20 +270,22 @@ truth; historical snapshots are in `docs/archive/`.
 - Retain `Series`, `Season` and `Episode` in `data/model/MediaModels.kt`: `Series` is used by
   `ExoPlayerManager` and the model types remain live. Retain `EpisodeNavigation`,
   `EpisodeTitleFormatter`, `ItemTmdbEpisodeBinding` and `TmdbSeriesDetailsActivity`.
-- Season-label comparison in `TmdbSeriesDetailsActivity` still exposes the `Özel Gösterim` label;
-  this is a known separate mojibake follow-up, not BUL-02.
+- Season-label mojibake was fixed separately after BUL-16; see §20. The formatter and navigation
+  remain unchanged.
 - BUL-07 verification: focused **57/57 PASS**, full unit suite **888/888 PASS** at its checkpoint,
   Debug **PASS**. TV 720p Home showed `Lost Ollie · S1E2`; the old device Room row
   `Lost Ollie Â· S1E1` was preserved. Real video/audio, Next Episode and live resume were **NOT RUN**.
-- Known open item: the season-label comparison in `TmdbSeriesDetailsActivity` still contains a
-  mojibake literal; it is outside BUL-07 and was not changed. The title formatter must not use a
-  broad strip of `Â`/`Ã`/`·`. It only recognizes exact known legacy separators plus a valid
-  `S<number>E<number>` marker.
+- The title formatter must not use a broad strip of `Â`/`Ã`/`·`. It only recognizes exact known
+  legacy separators plus a valid `S<number>E<number>` marker. The separate S0 display label is fixed
+  by normalizing only the exact TMDb mojibake value; see §20.
 - TV 720p data-safety smoke: active FullHD enabled Play/Continue, disabling it disabled both,
   re-enabling restored both; site was restored to enabled afterwards. UI 07.1 selector still opened.
 - Lint is **PASS after BUL-16: 0 errors, 287 warnings**. The historical BUL-03 run had the 5
   `UseAppTint` errors in `activity_tmdb_search.xml` and `dialog_unified_source_edit.xml`; those were
   fixed. Do not report the remaining warnings as errors or bulk-clean them.
+- S0 label fix verification: focused **20/20 PASS**, full **878/878 PASS**; Debug/Release/AndroidTest
+  **PASS**; lint **PASS — 0 errors, 287 warnings**; TV 720p and Pixel 8a **PASS**. Real playback,
+  Next Episode, live resume, tablet, physical TV/1080p/4K and instrumentation: **NOT RUN**.
 - Data-safety NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
   proof, playback-failure/alternate-source retry, live disabled/deleted provider end-to-end,
   provider change while the selector is open, corrupt-site device run, mobile device regression,
@@ -328,13 +330,13 @@ truth; historical snapshots are in `docs/archive/`.
   (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
   full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**; BUL-03
-  **90/90 focused, 867/867 full**; BUL-05 **16/16 focused, 877/877 full**. Debug passes; see §11.
-  Lint is **PASS: 0 errors, 287 warnings** after BUL-16. Evidence: `docs/evidence/ui07-*.png` and
-  `docs/evidence/ui071-*.png`.
+  **90/90 focused, 867/867 full**; BUL-05 **16/16 focused, 877/877 full**; S0 **20/20 focused,
+  878/878 full**. Debug passes; see §11. Lint is **PASS: 0 errors, 287 warnings** after BUL-16.
+  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
 - BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
   completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. BUL-05 completed after
-  BUL-03; see §18. BUL-16 completed after BUL-05; see §19. Next UI candidate: **UI 08 — Dizi Detay
-  Ekranı**, only when requested. Stage 8 has not started.
+  BUL-03; see §18. BUL-16 completed after BUL-05; see §19. S0 label fix completed after BUL-16; see
+  §20. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, handed to Codex and not started here.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -472,7 +474,22 @@ truth; historical snapshots are in `docs/archive/`.
 - NOT RUN: tablet AVD, physical TV/1080p/4K, real network search/playback and instrumentation.
   BUL-04/BUL-06/BUL-07, source data, Room v1 and applicationId are unchanged.
 
-## 20. Safe working rules
+## 20. S0 special season label
+
+- `TmdbSeriesDetailsActivity.seasonLabel` previously compared against a doubly-encoded literal that
+  never matched TMDb's `"\u00C3\u2013zel G\u00C3\u00B6sterim"` (UTF-8 mojibake of `Özel Gösterim`).
+  It now maps only that exact value, only for season number 0, to `"\u00D6zel G\u00F6sterim"`.
+- The Mentalist renders `S0 | Specials | Özel Gösterim | 2`; S1/S2 labels, order and episode lists are
+  unchanged. The English `Specials` base is retained; UI 08 may evaluate localized wording separately.
+- Verification: focused **20/20 PASS** (`TmdbSeriesDetailsActivityTest` 15, `EpisodeTitleFormatterTest`
+  5); full **878/878 PASS**; Debug **PASS**, Release **PASS** (unsigned), AndroidTest compile
+  **PASS**; lint **PASS — 0 errors, 287 warnings**; TV 720p and Pixel 8a S0/S1/S2 regressions **PASS**.
+- NOT RUN: real video/audio, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
+  instrumentation. `EpisodeTitleFormatter`, `EpisodeNavigation`, resume keys, Room v1,
+  `applicationId`, source stores, playback and UI 08 are unchanged. BUL-04/BUL-06/BUL-07 protections
+  remain unchanged.
+
+## 21. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

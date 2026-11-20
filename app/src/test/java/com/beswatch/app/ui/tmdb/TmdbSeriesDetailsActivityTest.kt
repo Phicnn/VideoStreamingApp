@@ -145,6 +145,7 @@ class TmdbSeriesDetailsActivityTest {
 
     @Before fun reset() {
         Fixture.calls.clear()
+        Fixture.specialName = "Specials"
         Fixture.favoriteState = false
         Fixture.failure = null
         Fixture.gateSeason = null
@@ -170,6 +171,34 @@ class TmdbSeriesDetailsActivityTest {
         assertEquals(listOf(1), Fixture.calls)
         assertEquals(1, episodeRows(activity).size)
         assertTrue(activity.findViewById<TextView>(R.id.tmdbSeriesCast).text.contains("Oyuncu Bir"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun localizedSpecialSeasonNameIsRepairedAndNormalSeasonsStayStable() {
+        Fixture.specialName = "\u00C3\u2013zel G\u00C3\u00B6sterim"
+        val (controller, activity) = screen()
+        val buttons = seasonButtons(activity)
+        assertEquals(
+            "S0 | Specials | \u00D6zel G\u00F6sterim | 1",
+            buttons.first { it.tag == 0 }.text.toString(),
+        )
+        assertEquals("S1 | 1", buttons.first { it.tag == 1 }.text.toString())
+        assertEquals("S2 | 1", buttons.first { it.tag == 2 }.text.toString())
+
+        buttons.first { it.tag == 0 }.performClick(); idle(activity)
+        assertEquals(listOf(1, 0), Fixture.calls)
+        assertTrue(buttons.first { it.tag == 0 }.isSelected)
+        assertEquals(1, episodeRows(activity).size)
+
+        buttons.first { it.tag == 1 }.performClick(); idle(activity)
+        assertEquals(listOf(1, 0, 1), Fixture.calls)
+        assertTrue(buttons.first { it.tag == 1 }.isSelected)
+        assertEquals(1, episodeRows(activity).size)
+
+        buttons.first { it.tag == 2 }.performClick(); idle(activity)
+        assertEquals(listOf(1, 0, 1, 2), Fixture.calls)
+        assertTrue(buttons.first { it.tag == 2 }.isSelected)
+        assertEquals(1, episodeRows(activity).size)
         controller.pause().stop().destroy()
     }
 
@@ -437,7 +466,7 @@ class TmdbSeriesDetailsActivityTest {
     class Fixture : TmdbSeriesDetailsActivity() {
         override suspend fun loadSeries(id: Int): TmdbSeries {
             failure?.let { throw it }
-            return fixtureSeries()
+            return fixtureSeries(specialName)
         }
 
         override suspend fun loadSeason(seriesId: Int, seasonNumber: Int): TmdbSeason {
@@ -476,6 +505,7 @@ class TmdbSeriesDetailsActivityTest {
 
         companion object {
             val calls = mutableListOf<Int>()
+            var specialName = "Specials"
             val favoriteWrites = mutableListOf<Boolean>()
             var favoriteState = false
             var failure: TmdbCatalogException? = null
@@ -518,7 +548,7 @@ private fun fixtureSeason(season: Int): TmdbSeason = TmdbSeason(
     episodes = listOf(fixtureEpisode(season, 1)),
 )
 
-private fun fixtureSeries(): TmdbSeries = TmdbSeries(
+private fun fixtureSeries(specialName: String = "Specials"): TmdbSeries = TmdbSeries(
     id = 7,
     name = "Test Dizisi",
     originalName = "Test Show",
@@ -538,7 +568,7 @@ private fun fixtureSeries(): TmdbSeries = TmdbSeries(
     backdropUrl = null,
     externalIds = TmdbExternalIds(imdbId = "tt1234567", tvdbId = 42),
     seasons = listOf(
-        TmdbSeasonSummary(0, "Specials", null, null, null, 1),
+        TmdbSeasonSummary(0, specialName, null, null, null, 1),
         TmdbSeasonSummary(1, "Sezon 1", null, null, null, 1),
         TmdbSeasonSummary(2, "Sezon 2", null, null, null, 1),
     ),

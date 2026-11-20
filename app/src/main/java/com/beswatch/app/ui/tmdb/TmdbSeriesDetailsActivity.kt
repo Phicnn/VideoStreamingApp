@@ -425,8 +425,9 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         val name = season.name?.trim()?.takeIf {
             it.isNotBlank() &&
                 it != "Specials" &&
-                it != "Sezon ${season.seasonNumber}" &&
-                it != "ÃƒÆ’Ã¢â‚¬â€œzel GÃƒÆ’Ã‚Â¶sterim"
+                it != "Sezon ${season.seasonNumber}"
+        }?.let {
+            if (season.seasonNumber == 0 && it == SPECIAL_SEASON_MOJIBAKE) SPECIAL_SEASON_LABEL else it
         }
         if (name != null) parts += name
         season.episodeCount?.takeIf { it >= 0 }?.let { parts += it.toString() }
@@ -1076,6 +1077,8 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         const val EXTRA_TARGET_SEASON = "tmdb.series.targetSeason"
         const val EXTRA_TARGET_EPISODE = "tmdb.series.targetEpisode"
         const val EXTRA_TARGET_POSITION = "tmdb.series.targetPosition"
+        private const val SPECIAL_SEASON_MOJIBAKE = "\u00C3\u2013zel G\u00C3\u00B6sterim"
+        private const val SPECIAL_SEASON_LABEL = "\u00D6zel G\u00F6sterim"
         private const val KEY_SUMMARY = "tmdb.series.summary"
         private const val KEY_SEASON = "tmdb.series.season"
         private const val NO_SEASON = Int.MIN_VALUE
