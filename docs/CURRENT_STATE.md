@@ -6,8 +6,8 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
-- **BUL-02:** local commit immediately after `26521a3`; use `git log -1 --oneline`.
-- Tester/PO suspended. Do not start BUL-03, BUL-05, the season-label fix or UI 08 without direction.
+- **BUL-02:** `79f83fa`. **BUL-03:** local commit immediately after `79f83fa`; use `git log -1 --oneline`.
+- Tester/PO suspended. Do not start BUL-05, the season-label fix, lint cleanup or UI 08 without direction.
 - `opencode.json` removed; no active build/script/CI/startup reference remains. Do not restore it.
 
 ## UI 07 / 07.1
@@ -57,6 +57,19 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - `Series`, `Season` and `Episode` in `data/model/MediaModels.kt` are live (`Series` is used by
   `ExoPlayerManager`) and must not be deleted as part of this cleanup.
 
+## BUL-03 — Obsolete catalog detail resources removed
+
+- Removed six old XML resources: four `activity_catalog_details.xml` variants, `item_catalog.xml` and
+  `catalog_series_art.xml`. Also removed 3 strings, 8 `catalog_detail_art_*` dimens definitions and the
+  unused `CatalogNavigationItem.Television` child style (**176 lines** total).
+- Active `CatalogHomeActivity`, Home/Keşfet/Filmler/Diziler/Listem, poster cards, TV navigation and the
+  parent `CatalogNavigationItem` style remain. Resource references/ViewBinding build checks pass.
+- Focused catalog/Home tests **90/90 PASS**; full suite **867/867 PASS**; Debug **PASS**; Release
+  **PASS** (unsigned); AndroidTest compile **PASS**; TV 720p and Pixel 8a regressions **PASS**.
+- Lint remains **FAIL**: the same 5 UI 05/06 `UseAppTint` errors, 287 warnings; no new BUL-03 error.
+  `catalog_detail_metadata` remains an unused-resource warning and was left outside the requested set.
+- Real playback, Next Episode, live resume, tablet AVD and physical TV/1080p/4K: **NOT RUN**.
+
 ## Verification
 
 - BUL-02 focused **31/31 PASS**; full unit suite **867/867 PASS**; Debug **PASS**; Release **PASS**
@@ -70,7 +83,7 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 ## Remaining work / limits
 
 - Real playback, Next Episode, live resume, tablet/physical TV and instrumentation execution.
-- Season-label mojibake comparison remains open; BUL-03 and BUL-05 are not started.
+- Season-label mojibake comparison remains open; BUL-05 is not started.
 - BUL-02 only deleted dead files; it did not redesign the active episode selector or player.
 
 ## Reading

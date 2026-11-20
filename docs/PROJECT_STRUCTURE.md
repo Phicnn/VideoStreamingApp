@@ -133,6 +133,10 @@ kalırsa satır/etiket düşer.
   Diziler artık ayrı Activity başlatmaz; sol TV rayı/telefon alt navigasyonu aynı kabukta kalır.
   TMDb kapalıyken Diziler hedefi kaynak `SERIES` yoluna düşer; kaynak dizi erişimi Keşfet tür
   filtresinden sürer.
+- BUL-03 ile eski `activity_catalog_details.xml` varyantları, `item_catalog.xml`,
+  `catalog_series_art.xml`, üç eski detay stringi, `catalog_detail_art_*` dimens girdileri ve
+  `CatalogNavigationItem.Television` alt stili kaldırıldı. `CatalogHomeActivity`, poster/grid yolları
+  ve `CatalogNavigationItem` üst stili aktiftir; kaynakları topluca silmeyin.
 - `SourceSearchActivity`: yerel pencere araması + kullanıcı eylemiyle katalog araması, sayfalama,
   kaynak başına hash'li çip filtresi; tuş başına ağ isteği yok.
 

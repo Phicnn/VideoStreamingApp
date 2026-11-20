@@ -5,13 +5,13 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01 and BUL-02.
-The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is `3251393`;
-BUL-07 is `e48228d`; BUL-01 is `26521a3`; the BUL-02 checkpoint follows it locally. Run
-`git log -1 --oneline` on the branch to identify the current checkpoint. Start with
-`docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
+Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02
+and BUL-03. The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is
+`3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is `79f83fa`; the BUL-03 checkpoint
+follows it locally. Run `git log -1 --oneline` on the branch to identify the current checkpoint. Start
+with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a specialist. Independent
 Tester and PO remain suspended until the user re-enables them. Do not push without explicit
-direction; Stage 8, UI 08, BUL-03, BUL-05 and the season-label fix have not started.
+direction; Stage 8, UI 08, BUL-05, lint cleanup and the season-label fix have not started.
 
 ## 1. Architecture
 
@@ -249,6 +249,14 @@ truth; historical snapshots are in `docs/archive/`.
   and Pixel 8a series/season/episode selection **PASS**; real playback/Next Episode/live resume,
   tablet and physical TV are **NOT RUN**. The four deleted files had no remaining Kotlin/XML/test/
   navigation reference.
+- BUL-03 verification: focused catalog/Home **90/90 PASS**; full unit suite **867/867 PASS**; Debug
+  **PASS**, Release **PASS** (unsigned), AndroidTest compile **PASS**. TV 720p and Pixel 8a Home/
+  Keşfet/Filmler/Diziler/Listem, film/series detail and Back **PASS**. Six dead XMLs, 3 strings,
+  8 dimension entries and the unused `CatalogNavigationItem.Television` child style were removed
+  (176 lines); parent style and active catalog resources remain.
+- BUL-03 lint: **FAIL** with the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; no new
+  BUL-03 error. `catalog_detail_metadata` remains an unused-resource warning outside the requested
+  set. Real playback/Next Episode/live resume, tablet, physical TV and instrumentation are NOT RUN.
 - Retain `Series`, `Season` and `Episode` in `data/model/MediaModels.kt`: `Series` is used by
   `ExoPlayerManager` and the model types remain live. Retain `EpisodeNavigation`,
   `EpisodeTitleFormatter`, `ItemTmdbEpisodeBinding` and `TmdbSeriesDetailsActivity`.
@@ -264,8 +272,8 @@ truth; historical snapshots are in `docs/archive/`.
 - TV 720p data-safety smoke: active FullHD enabled Play/Continue, disabling it disabled both,
   re-enabling restored both; site was restored to enabled afterwards. UI 07.1 selector still opened.
 - Lint remains **FAIL**: 5 existing `UseAppTint` errors in UI 05/06 layouts
-  (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`) and 321 warnings. Do not report
-  these as fixed.
+  (`activity_tmdb_search.xml`, `dialog_unified_source_edit.xml`); the latest BUL-03 run reports 287
+  warnings. Do not report these as fixed.
 - Data-safety NOT RUN: physical Android TV/remote, 1080p/4K, dedicated tablet AVD, real video/audio
   proof, playback-failure/alternate-source retry, live disabled/deleted provider end-to-end,
   provider change while the selector is open, corrupt-site device run, mobile device regression,
@@ -276,6 +284,8 @@ truth; historical snapshots are in `docs/archive/`.
   must not be re-declared or linked from new code.
 - BUL-02 NOT RUN: real video/audio playback, Next Episode, live resume, tablet AVD, physical
   TV/1080p/4K and instrumentation execution. The active episode selector was not rewritten.
+- BUL-03 NOT RUN: real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
+  instrumentation execution. `catalog_detail_metadata` remains an unused-resource warning.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -305,12 +315,13 @@ truth; historical snapshots are in `docs/archive/`.
 - Verification for the UI checkpoint: UI 07.1 focused **16/16 PASS**, Debug/Release **PASS**
   (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
-  full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**. Debug
-  passes; see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors.
-  Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+  full**; BUL-01 **17/17 focused, 867/867 full**; BUL-02 **31/31 focused, 867/867 full**; BUL-03
+  **90/90 focused, 867/867 full**. Debug passes; see §11. Lint remains **FAIL** with the 5 pre-existing
+  UI 05/06 `UseAppTint` errors and 287 warnings. Evidence: `docs/evidence/ui07-*.png` and
+  `docs/evidence/ui071-*.png`.
 - BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. BUL-02
-  completed after BUL-01; see §16. Next UI candidate: **UI 08 — Dizi Detay Ekranı**, only when
-  requested. Stage 8 has not started.
+  completed after BUL-01; see §16. BUL-03 completed after BUL-02; see §17. Next UI candidate:
+  **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -399,7 +410,24 @@ truth; historical snapshots are in `docs/archive/`.
 - Open separately: the S0 season-label mojibake comparison still shows `Özel Gösterim`; do not fold
   that fix into an unrelated episode-sheet change.
 
-## 17. Safe working rules
+## 17. Catalog detail resource cleanup — BUL-03
+
+- Removed four `activity_catalog_details.xml` variants, `layout/item_catalog.xml` and
+  `drawable/catalog_series_art.xml`. No Kotlin/ViewBinding/manifest/navigation/test/dynamic reference
+  remained; all were self-contained dead XML resources.
+- Removed `catalog_back`, `catalog_unavailable`, `catalog_detail_notice`; eight
+  `catalog_detail_art_width/height` entries across the four values variants; and the unused child style
+  `CatalogNavigationItem.Television`. Total **176 lines** removed; no test removed.
+- Preserve the parent `CatalogNavigationItem` style (used by active `activity_catalog_home.xml`), all
+  live `catalog_*`/`filmhub_*` resources, Home/Keşfet/Filmler/Diziler/Listem, poster grids and TV nav.
+- Verification: focused catalog/Home **90/90 PASS**, full **867/867 PASS**, Debug PASS, Release PASS
+  (unsigned), AndroidTest compile PASS. TV 720p and Pixel 8a Home/sections/film/series detail/Back
+  PASS. Lint remains FAIL with the same 5 UI 05/06 `UseAppTint` errors and 287 warnings; no new
+  BUL-03 error. `catalog_detail_metadata` is an unresolved unused-resource warning outside this scope.
+- NOT RUN: real playback, Next Episode, live resume, tablet AVD, physical TV/1080p/4K and
+  instrumentation execution. Do not remove the parent style or active catalog resources in follow-up.
+
+## 18. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

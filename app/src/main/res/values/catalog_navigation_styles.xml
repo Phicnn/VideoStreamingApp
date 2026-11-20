@@ -18,11 +18,4 @@
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
     </style>
-    <style name="CatalogNavigationItem.Television">
-        <item name="android:textSize">18sp</item>
-        <item name="android:gravity">start|center_vertical</item>
-        <item name="android:drawablePadding">12dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-    </style>
 </resources>

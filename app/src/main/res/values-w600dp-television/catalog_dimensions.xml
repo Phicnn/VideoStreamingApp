@@ -2,7 +2,5 @@
 <resources>
     <dimen name="catalog_gutter">40dp</dimen>
     <dimen name="catalog_card_height">220dp</dimen>
-    <dimen name="catalog_detail_art_width">220dp</dimen>
-    <dimen name="catalog_detail_art_height">280dp</dimen>
     <integer name="catalog_columns">5</integer>
 </resources>

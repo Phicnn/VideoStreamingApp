@@ -30,9 +30,6 @@
         <item quantity="one">%1$d sezon</item>
         <item quantity="other">%1$d sezon</item>
     </plurals>
-    <string name="catalog_back">Geri</string>
-    <string name="catalog_unavailable">Bu içerik bulunamadı. Kataloğa dönmek için Geri düğmesini kullanın.</string>
-    <string name="catalog_detail_notice">Bu içerik artık akış kaynağından açılır.</string>
     <string name="catalog_no_verified">Henüz doğrulanmış oynatılabilir içerik yok.</string>
     <string name="catalog_no_series">Sınıflandırılmış dizi bulunmuyor; kaynakların hiçbiri bölüm/seri bilgisi vermiyor.</string>
     <string name="archive_source_unknown">Kaynak bilgisi bu oturumda henüz yüklenmedi.</string>
