@@ -73,27 +73,25 @@ kalırsa satır/etiket düşer.
 - `SourceAnalyzer` bir URL'yi çözümler: Archive ayrıntı/kanal, Tilvids, M3U/M3U8, doğrudan akış.
 - `SourceRegistryStore`: onaylı kaynakların kalıcı kaydı; ekleme/kaldırma `Result` döndürür, kısmi
   yazma kabul edilmez. `SavedArchiveSourceStore` Archive kısayolunun kaydını tutar.
-- `SourceManagementActivity`: Kaynaklar ekranının sahibi. İki düzen varyantı vardır: taban
-  `activity_source_management.xml` telefon (<600 dp; başlık/açıklama altında tam genişlikte
-  `+ Kaynak Ekle`) ve `layout-w600dp/activity_source_management.xml` tablet/TV (geniş başlık satırı,
-  sağda ekle düğmesi). Her iki varyant aynı binding kimliklerini korur; geri/başlık/açıklama, dinamik
-  `Tümü/Etkin/Devre Dışı` filtreleri, `sourceRegistryList` RecyclerView ve ince `sourceRegistryFooter`
-  ortaktır. Analiz/onay/kaldırma semantiği eski formdan korunur; otomatik kayıt yoktur.
-  Ekran döndürmede `onPause`/`onSaveInstanceState` durumu yakalar; yeniden oluşturulan Activity filtreyi,
-  liste kaydırma konumunu, odaklanan kart eylemini ve açık ekle/menü/detay/kaldırma diyaloğunu geri yükler
-  (`restoreScroll`, `restoreFocusKey`, `restoreDialog*`).
-- `SourceRegistryAdapter` + `item_source_registry.xml` (`layout-w600dp` varyantı etiketli eylemler):
-  kartı tür rozeti, host, durum satırı ve `İçeriği Gör` / `⋯` eylemleriyle çizer. Host gösterilir,
-  sorgu parametreleri gösterilmez; "Oynatma kontrol edilmedi" metni değişmez.
-- Diyaloglar ayrı layout'lardadır: `dialog_source_add.xml` (URL, tür ipucu, analiz/onay, ilerleme),
-  `dialog_source_menu.xml` (Yeniden Analiz Et · Kaynak Detayları · Devre Dışı/Etkinleştir · Kaydı
-  Kaldır) ve `dialog_source_details.xml` (sağ panel). Kaldırma onayı `AlertDialog` ile yapılır.
-- **Odak mekanizması:** `SourceManagementActivity.dispatchKeyEvent` dikey D-pad'i sahiplenir —
-  header'dan Aşağı ilk kartı açar (`focusFirstCard`), kartlar arası `moveBetweenCards` + `focusCard`
-  `scrollToPosition` ile otomatik kaydırır. Menü/ekle/detay `Dialog` pencerelerdir; Back kapanışta
-  `focusBeforeDialog` (yoksa `+ Kaynak Ekle`) odağı geri alır, `restoreActivityFocus` touch modunda
-  `requestFocusFromTouch` kullanır. Ölçüler `values/source_management_dimens.xml`,
-  `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile ölçeklenir.
+- `UnifiedSourcesActivity`: production-facing Kaynaklar ekranının tek sahibi. Tek
+  `activity_unified_sources.xml` telefon/tablet/TV responsive düzenini kullanır; başlık, Geri,
+  `+ Kaynak Ekle`, `Tümü / Filmler / Diziler / Videolar / Etkin / Devre Dışı` filtreleri ve kompakt
+  kaynak kartlarını taşır. Kartlar `item_source_registry.xml` (+`layout-w600dp` etiketli varyantı)
+  ile çizilir; `SourceCardText` tür/rozet/host/durum metnini üretir.
+- Ekle/düzenle formu `dialog_unified_source_edit.xml`, işlem menüsü `dialog_source_menu.xml`, detay
+  paneli `dialog_source_details.xml` kullanır. Form ad, URL ve `ContentCategory`
+  (Film/Dizi/Video) alır; teknik tür `TechnicalSourceDetector` ile otomatik belirlenir. Otomatik
+  kayıt yoktur; ekleme, düzenleme, bağlantı kontrolü, yeniden analiz, etkinleştirme/pasifleştirme ve
+  silme onayı butonlarla yürür.
+- `SourceRegistryStore` M3U/Archive, `SiteSourceStore` WEB kayıtlarını ayrı tutar;
+  `UnifiedSourcesActivity` bunları tek sunumda birleştirir, tek veritabanına dönüştürmez. M3U/HLS
+  için `SourceResultsActivity`, Archive için `ArchiveCatalogActivity` açılır. Ekran durumu geri
+  dönüşte filtre, kaydırma ve odak bilgisini korur; D-pad ve Back aktif kart/dialog bağlamına göre
+  çalışır. Ölçüler `values/source_management_dimens.xml`, `values-television` (kısa TV) ve
+  `values-h720dp-television` (1080p) ile ölçeklenir.
+- BUL-01 ile eski `SourceManagementActivity`, `SourceRegistryAdapter` sınıfı,
+  `activity_source_management.xml` varyantları ve `dialog_source_add.xml` kaldırıldı; canlı
+  `SourceCardText` ayrı `ui/SourceCardText.kt` dosyasına taşındı.
 - `SourceResultsActivity`: kaynak sayfası/oynatma listesi; kart seçimi çözümleme sonrası oynatıcıyı açar,
   girişte otomatik oynatma yoktur. `SubmittedUrlHistoryStore` yalnız kullanıcı onaylı URL geçmişini tutar.
 
@@ -300,8 +298,8 @@ https://example.com/episode-2.mp4
   M3U/HTML içerik sniff'i ile iç teknik türü belirler; doğrulayamazsa UNKNOWN döner. WEB kayıtları
   SiteSourceStore'a, M3U/HLS/Archive legacy store'a `UNANALYZED` olarak yazılır; bilinmeyen legacy
   kategoriler boş bırakılıp inceleme olarak gösterilir. `SiteSourceEligibility` keşiften önce
-  kategori filtresi uygular; 10/4/host/15 sn sınırları korunur. Eski `SourceManagementActivity`
-  yalnız legacy test harness'ıdır ve navigasyondan erişilemez.
+  kategori filtresi uygular; 10/4/host/15 sn sınırları korunur. BUL-01 ile eski
+  `SourceManagementActivity` kaldırıldı; `UnifiedSourcesActivity` tek aktif kaynak yönetimi ekranıdır.
 - **Stage 5B.6.1 Kaynaklar tamamlama:** `UnifiedSourcesActivity` M3U/HLS için
   `SourceResultsActivity`, Archive için `ArchiveCatalogActivity` açar; M3U/Archive satırlarında
   `SourceAnalyzer` ile gerçek katalog sayımı yapan **Analiz Et** bulunur ve sonuç yalnız ilgili
@@ -399,8 +397,8 @@ https://example.com/episode-2.mp4
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli;
   TMDb etkinken başlığın altında **Diziler** kısayolu aynı `TMDB_SERIES` kabuk bölümünü açar.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
-  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar taban telefon düzeni +
-  `layout-w600dp` tablet/TV düzeni ve `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
+  aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar responsive
+  `activity_unified_sources.xml` ve `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;
   yalnız ölçüler `values-television` (kısa TV) ve `values-h720dp-television` (1080p) ile değişir.
 - **Listem gömülü panel:** `catalogNavMyList` ve ana sayfadaki "Tümünü gör" ayrı ekran açmaz;
   `CatalogHomeActivity` ray görünürken dört sütunlu `catalogMyListGrid` panelini `LibraryList.merge`
@@ -409,7 +407,7 @@ https://example.com/episode-2.mp4
   merge'i tam ekran Listem için kullanır; güncel gezinme onu çağırmaz.
 - Ekranlar: `CatalogHomeActivity` (raflar + bölümler + gömülü Listem), `SourceSearchActivity`,
   `ArchiveCatalogActivity`, `ArchiveDetailsActivity`, `ArchiveMyListActivity` (ortak merge'li tam ekran
-  Listem; gezinme çağırmıyor), `SourceManagementActivity`, `SourceResultsActivity`, `MainActivity` (URL girişi),
+  Listem; gezinme çağırmıyor), `UnifiedSourcesActivity`, `SourceResultsActivity`, `MainActivity` (URL girişi),
   `SettingsActivity` (Hakkında + kaynak kredileri), oynatıcılar.
 - Detay → Ana Sayfa dönüşü tek seferlik `CLEAR_TOP|SINGLE_TOP` niyetiyle yapılır (yığın çoğalması yok).
 - Manifest: tüm ekranlar `exported=false`; yalnız başlatıcı niyetleri dışa açıktır.

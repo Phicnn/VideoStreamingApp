@@ -1,28 +1,8 @@
 <resources>
-    <string name="registry_title">Kayıtlı kaynaklar</string>
     <string name="registry_manage">Kaynak kaydı ekle / yönet</string>
-    <string name="registry_explanation">Bu cihazdaki onaylı kaynaklar. URL geçmişinden bağımsızdır. Archive, Tilvids, M3U ve HLS desteklenir. Analiz yalnızca sınırlı katalog yanıtını inceler; oynatılabilirlik doğrulamaz.</string>
-    <string name="registry_analyze">Adresi analiz et</string>
-    <string name="registry_confirm">Onayla ve kaydet</string>
-    <string name="registry_cancel">Vazgeç</string>
     <string name="registry_analyzing">Kaynak analiz ediliyor…</string>
-    <string name="registry_interrupted">Analiz durduruldu. Kaydetmek için yeniden analiz edin.</string>
-    <string name="registry_unsupported">Bu adres kaynak kaydı için desteklenmiyor.</string>
-    <string name="registry_result">%1$s · Örnek/ilk sayfa analizinde %2$d katalog girdisi. Oynatma doğrulanmadı. Kaydetmek için onaylayın.</string>
     <string name="registry_saved">Kaynak kaydedildi.</string>
-    <string name="registry_empty">Henüz onaylı kaynak yok. URL geçmişi otomatik eklenmez.</string>
-    <string name="registry_duplicate_limit">Kaynak zaten kayıtlı veya 10 kaynak sınırına ulaşıldı.</string>
     <string name="registry_read_error">Kaynak kaydı okunamadı veya sürümü desteklenmiyor. Veriler değiştirilmedi.</string>
     <string name="registry_write_error">Kaynak kaydı yazılamadı. İşlem tamamlanmadı; yeniden deneyin.</string>
     <string name="registry_analysis_error">Analiz tamamlanamadı. Yeniden analiz edebilirsiniz; oynatma başlatılmadı.</string>
-    <string name="registry_enabled">Etkin</string>
-    <string name="registry_disabled">Devre dışı</string>
-    <string name="registry_enable">Etkinleştir</string>
-    <string name="registry_disable">Devre dışı bırak</string>
-    <string name="registry_refresh">Yeniden analiz et</string>
-    <string name="registry_remove">Kaydı kaldır</string>
-    <string name="registry_remove_message">%1$s kaydı kaldırılsın mı? URL geçmişi, Listem ve izleme ilerlemesi korunur.</string>
-    <string name="registry_row_result">Örnek/ilk sayfa analizi: %1$d katalog girdisi · Oynatma doğrulanmadı</string>
-    <string name="registry_legacy">Eski açık Archive kaydı aktarıldı. Henüz analiz edilmedi.</string>
-    <string name="registry_row_error">Son analiz başarısız. Önceki katalog sayısı oynatma kanıtı değildir.</string>
 </resources>

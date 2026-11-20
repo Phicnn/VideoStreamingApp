@@ -3,22 +3,12 @@
 <resources>
     <dimen name="source_screen_padding_horizontal">40dp</dimen>
     <dimen name="source_screen_padding_vertical">40dp</dimen>
-    <dimen name="source_top_gap">28dp</dimen>
-    <dimen name="source_header_gap">20dp</dimen>
-    <dimen name="source_list_gap">16dp</dimen>
-    <dimen name="source_title_size">40sp</dimen>
-    <dimen name="source_subtitle_size">18sp</dimen>
-    <dimen name="source_brand_size">22sp</dimen>
-    <dimen name="source_caption_size">13sp</dimen>
     <dimen name="source_body_size">16sp</dimen>
     <dimen name="source_small_size">14sp</dimen>
     <dimen name="source_footer_size">11sp</dimen>
     <dimen name="source_button_height">56dp</dimen>
     <dimen name="source_button_text_size">18sp</dimen>
     <dimen name="source_button_padding">24dp</dimen>
-    <dimen name="source_chip_height">48dp</dimen>
-    <dimen name="source_chip_padding">24dp</dimen>
-    <dimen name="source_chip_text_size">16sp</dimen>
     <dimen name="source_card_padding">20dp</dimen>
     <dimen name="source_card_min_height">112dp</dimen>
     <dimen name="source_card_gap">12dp</dimen>

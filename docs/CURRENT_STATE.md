@@ -7,8 +7,9 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - **UI 01–06 checkpoint:** `6e860f9` on `app/filmhub-new-architecture`.
 - **UI 07 + UI 07.1 checkpoint:** `d0b0264`. No push; Stage 8 not started.
 - **Data-safety checkpoint (BUL-06 + BUL-04):** `3251393`.
-- **BUL-07 checkpoint:** local commit immediately after `3251393`; use `git log -1 --oneline`.
-- Tester/PO remain suspended. Do not start UI 08, BUL-01 or BUL-05 without explicit direction.
+- **BUL-07 checkpoint:** `e48228d`.
+- **BUL-01 checkpoint:** local commit immediately after `e48228d`; use `git log -1 --oneline`.
+- Tester/PO remain suspended. Do not start UI 08, BUL-02, BUL-03 or BUL-05 without explicit direction.
 - `opencode.json` was removed; no active build/script/CI/startup reference remains. Do not restore it.
 
 ## UI 07 — Film detail
@@ -56,15 +57,26 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - Known open item: a separate season-label comparison in `TmdbSeriesDetailsActivity` still contains
   a mojibake literal; it is outside BUL-07 and was not changed.
 
+## BUL-01 — Obsolete source management removed
+
+- `SourceManagementActivity`, its adapter, old layouts/dialog and its 21 tests were removed. The
+  manifest no longer declares the activity; no active Kotlin/XML/intent/reflection reference remains.
+- Active source management is `UnifiedSourcesActivity`; `FilmSourcesActivity` remains the separate
+  debug film-source tool. `SourceCardText` was live for Unified and moved unchanged from the deleted
+  adapter file to `app/src/main/java/com/beswatch/app/ui/SourceCardText.kt`.
+- `item_source_registry.xml`, `dialog_source_details.xml`, `dialog_source_menu.xml`,
+  `dialog_unified_source_edit.xml`, source stores/analyzers and live `source_management_*` resources
+  remain. Only 73 verified-orphan resource definitions were removed; no resource file was bulk-deleted.
+- Five TV sources remained intact; form/menu/details/filters/M3U/Archive and Back/D-pad passed.
+
 ## Verification
 
-- BUL-07 focused: **57/57 PASS** (`EpisodeTitleFormatterTest` 5, `TmdbSeriesLibraryStoreTest` 6,
-  `TmdbSeriesDetailsActivityTest` 14, `TmdbHomeRailsTest` 32).
-- Full unit suite: **888/888 PASS**. Debug build: **PASS**.
-- TV 720p: Home continued card showed `Lost Ollie · S1E2`; old Room row remained intact.
-- Real video/audio, Next Episode and live resume: **NOT RUN**. Mobile/tablet/physical TV,
-  1080p/4K: **NOT RUN**.
-- Lint baseline remains **FAIL** with 5 existing UI 05/06 `UseAppTint` errors and 321 warnings.
+- BUL-01 focused: **17/17 PASS** (UnifiedSources 6, SourceHealthText 3, SourceCardImages 3,
+  ArchiveSourceManagement 5). Full unit suite: **867/867 PASS** (888 − 21 removed old-screen tests).
+- Debug **PASS**; Release **PASS** (unsigned); AndroidTest compile **PASS**.
+- TV 720p source management **PASS**; Pixel 8a source screen/form/touch/Back **PASS**.
+- BUL-07 focused **57/57 PASS** retained. Real playback/Next Episode/live resume and tablet AVD:
+  **NOT RUN**. Lint baseline still has 5 pre-existing UI 05/06 `UseAppTint` errors.
 
 ## Open tests / work
 
@@ -74,7 +86,7 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 - Corrupt site registry on a real device.
 - Season-label mojibake comparison in `TmdbSeriesDetailsActivity`.
 - Diziyou/Next Episode live regression; Archive playback smoke.
-- Independent Tester/PO review; BUL-01 and BUL-05 are not started.
+- Independent Tester/PO review; BUL-02, BUL-03 and BUL-05 are not started.
 
 ## Next
 

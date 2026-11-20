@@ -5,12 +5,13 @@ Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingA
 Branch: `app/filmhub-new-architecture`
 Application ID: `com.yourname.app` (must be preserved)
 
-Codex → DeepSeek Harness handoff after UI 07/07.1, the BUL-06/BUL-04 data-safety work and BUL-07.
-The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is `3251393`; the
-BUL-07 checkpoint follows it locally. Run `git log -1 --oneline` on the branch to identify the
-current checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking
-a specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not
-push without explicit direction; Stage 8 and UI 08 have not started.
+Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07 and BUL-01.
+The UI 01–06 checkpoint is `6e860f9`; UI 07 + UI 07.1 is `d0b0264`; data safety is `3251393`;
+BUL-07 is `e48228d`; the BUL-01 checkpoint follows it locally. Run `git log -1 --oneline` on the
+branch to identify the current checkpoint. Start with `docs/CURRENT_STATE.md`. Read
+`.dsh/agent-adapters.md` when invoking a specialist. Independent Tester and PO remain suspended
+until the user re-enables them. Do not push without explicit direction; Stage 8, UI 08, BUL-02,
+BUL-03 and BUL-05 have not started.
 
 ## 1. Architecture
 
@@ -239,9 +240,13 @@ truth; historical snapshots are in `docs/archive/`.
 - Data-safety verification: focused **38/38 PASS** (FilmSourceStore 10, SiteSourceStore 10,
   TmdbMovieDetailsActivity 18); full unit suite **882/882 PASS**; Debug **PASS**. Release and
   AndroidTest were not re-run for the data-safety checkpoint.
-- BUL-07 verification: focused **57/57 PASS**, full unit suite **888/888 PASS**, Debug **PASS**.
-  TV 720p Home showed `Lost Ollie · S1E2`; the old device Room row `Lost Ollie Â· S1E1` was preserved.
-  Real video/audio, Next Episode and live resume were **NOT RUN**.
+- BUL-01 verification: focused **17/17 PASS**; full unit suite **867/867 PASS** after removing 21
+  tests that belonged only to the obsolete SourceManagementActivity. Debug **PASS**, Release
+  **PASS** (unsigned), AndroidTest compile **PASS**. TV 720p source management and Pixel 8a
+  screen/form/touch/Back **PASS**. Five TV sources remained intact; tablet/instrumentation NOT RUN.
+- BUL-07 verification: focused **57/57 PASS**, full unit suite **888/888 PASS** at its checkpoint,
+  Debug **PASS**. TV 720p Home showed `Lost Ollie · S1E2`; the old device Room row
+  `Lost Ollie Â· S1E1` was preserved. Real video/audio, Next Episode and live resume were **NOT RUN**.
 - Known open item: the season-label comparison in `TmdbSeriesDetailsActivity` still contains a
   mojibake literal; it is outside BUL-07 and was not changed. The title formatter must not use a
   broad strip of `Â`/`Ã`/`·`. It only recognizes exact known legacy separators plus a valid
@@ -257,6 +262,8 @@ truth; historical snapshots are in `docs/archive/`.
   Diziyou/Next Episode live regression, Archive smoke and independent Tester/PO.
 - BUL-07 NOT RUN: real video/audio playback, Next Episode and live resume, plus mobile/tablet,
   physical TV and 1080p/4K verification. Old buggy rows are not rewritten in bulk.
+- BUL-01 NOT RUN: instrumentation execution, tablet AVD, physical TV/1080p/4K. The removed activity
+  must not be re-declared or linked from new code.
 - `Room v1` and all existing user data must remain untouched.
 - Do not introduce a new WEB provider, decoder, torrent stack or playback engine.
 
@@ -286,10 +293,11 @@ truth; historical snapshots are in `docs/archive/`.
 - Verification for the UI checkpoint: UI 07.1 focused **16/16 PASS**, Debug/Release **PASS**
   (Release unsigned), AndroidTest compile **PASS**, TV 720p and Pixel 8a **PASS**. Later checkpoints
   supersede the counts: data safety **38/38 focused, 882/882 full**; BUL-07 **57/57 focused, 888/888
-  full**; both Debug **PASS**. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint`
-  errors; see §11. Evidence: `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
-- BUL-07 completed after data safety; see §14. Next UI candidate: **UI 08 — Dizi Detay Ekranı**,
-  only when requested. Stage 8 has not started.
+  full**; BUL-01 **17/17 focused, 867/867 full** after 21 obsolete tests were removed. Debug passes;
+  see §11. Lint remains **FAIL** with the 5 pre-existing UI 05/06 `UseAppTint` errors. Evidence:
+  `docs/evidence/ui07-*.png` and `docs/evidence/ui071-*.png`.
+- BUL-07 completed after data safety; see §14. BUL-01 completed after BUL-07; see §15. Next UI
+  candidate: **UI 08 — Dizi Detay Ekranı**, only when requested. Stage 8 has not started.
 
 ## 13. Source data safety — BUL-06 / BUL-04
 
@@ -338,7 +346,26 @@ truth; historical snapshots are in `docs/archive/`.
 - Open: the separate season-label mojibake comparison in `TmdbSeriesDetailsActivity` remains; other
   unknown legacy mojibake variants are intentionally not guessed.
 
-## 15. Safe working rules
+## 15. Source management cleanup — BUL-01
+
+- Removed `SourceManagementActivity`, the `SourceRegistryAdapter` class, both
+  `activity_source_management.xml` variants, `dialog_source_add.xml` and
+  `SourceManagementActivityTest` (21 tests). The manifest declaration was removed.
+- Active source management is `UnifiedSourcesActivity`. `FilmSourcesActivity` remains the separate
+  debug film-source tool; `SourceHealthText`, stores, analyzers and the live dialogs/item layout
+  remain. No production or user-data write path was changed.
+- `SourceCardText` was still used by `UnifiedSourcesActivity` from the old adapter file. It was moved
+  unchanged to `ui/SourceCardText.kt`; this is a live dependency, not dead code.
+- Only 73 verified-orphan resource entries were removed (22 old form/filter strings, 20 legacy
+  `registry_*` strings, 1 color, 30 dimension entries). Live `source_management_*` names were not
+  renamed; `item_source_registry.xml` and all live modal/layout resources remain.
+- Verification: focused **17/17**, full **867/867** (888 − 21 obsolete tests), Debug PASS, Release
+  PASS (unsigned), AndroidTest compile PASS. TV 720p: five sources intact, filters/menu/details/form/
+  M3U/Archive/Back/D-pad PASS. Pixel 8a screen/form/touch/Back PASS. Tablet/instrumentation NOT RUN.
+- Do not re-add the removed activity or add a new source-management implementation. Keep
+  `applicationId`, Room v1, BUL-04/BUL-06/BUL-07 behavior and the active UI 06 screen intact.
+
+## 16. Safe working rules
 
 - Keep `applicationId=com.yourname.app`.
 - Do not delete Room data or user progress.

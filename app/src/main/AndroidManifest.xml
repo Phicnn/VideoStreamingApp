@@ -39,7 +39,6 @@
         <activity android:name=".ui.MainActivity" android:exported="true" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
         <activity android:name=".ui.AboutActivity" android:exported="false" />
-        <activity android:name=".ui.SourceManagementActivity" android:exported="false" />
         <activity android:name=".ui.UnifiedSourcesActivity" android:exported="false" />
         <activity android:name=".ui.SourceResultsActivity" android:exported="false" />
 

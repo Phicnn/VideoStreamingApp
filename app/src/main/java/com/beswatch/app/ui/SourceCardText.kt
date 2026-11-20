@@ -4,20 +4,15 @@ import android.content.Context
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.recyclerview.widget.RecyclerView
 import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveErrorKind
 import com.beswatch.app.data.catalog.HomeProvider
 import com.beswatch.app.data.catalog.HomeSource
 import com.beswatch.app.data.catalog.RegisteredSource
 import com.beswatch.app.data.catalog.SourceRegistryStore
-import com.beswatch.app.databinding.ItemSourceRegistryBinding
 import java.net.URI
 import java.util.Locale
 
@@ -134,69 +129,4 @@ internal object SourceCardText {
     private fun uri(raw: String): URI? = runCatching { URI(raw) }.getOrNull()
     private fun path(raw: String): String? = uri(raw)?.rawPath
     private const val HOST_FALLBACK = "kaynak"
-}
-
-/** RecyclerView adapter for the source cards; only the two actions are focusable (TV D-pad). */
-internal class SourceRegistryAdapter(
-    private val open: (RegisteredSource) -> Unit,
-    private val menu: (RegisteredSource, android.view.View) -> Unit
-) : RecyclerView.Adapter<SourceRegistryAdapter.Holder>() {
-    class Holder(val binding: ItemSourceRegistryBinding) : RecyclerView.ViewHolder(binding.root)
-
-    private var rows: List<RegisteredSource> = emptyList()
-
-    init { setHasStableIds(true) }
-
-    fun submit(items: List<RegisteredSource>) {
-        rows = items
-        notifyDataSetChanged()
-    }
-
-    fun rowAt(position: Int): RegisteredSource? = rows.getOrNull(position)
-
-    override fun getItemCount() = rows.size
-
-    override fun getItemId(position: Int) = rows[position].source.key.hashCode().toLong()
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
-        ItemSourceRegistryBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-    )
-
-    override fun onBindViewHolder(holder: Holder, position: Int) {
-        val row = rows[position]
-        val context = holder.itemView.context
-        val binding = holder.binding
-        holder.itemView.tag = row.source.key
-        binding.sourceBadge.text = SourceCardText.badge(context, row.source)
-        binding.sourceBadge.setBackgroundResource(SourceCardText.badgeBackground(row.source))
-        binding.sourceBadge.setTextColor(ContextCompat.getColor(context, SourceCardText.badgeColor(row.source)))
-        binding.sourceTitle.text = SourceCardText.title(context, row.source)
-        binding.sourceHost.text = SourceCardText.subtitle(row.source)
-        binding.sourceStatus.text = SourceCardText.status(context, row)
-        val error = SourceCardText.error(context, row)
-        binding.sourceError.isVisible = error != null
-        binding.sourceError.text = error.orEmpty()
-        binding.sourceOpen.contentDescription = context.getString(R.string.source_management_open) + " · " + binding.sourceTitle.text
-        binding.sourceOpen.isEnabled = row.source.provider != HomeProvider.WEB
-        binding.sourceOpen.alpha = if (binding.sourceOpen.isEnabled) 1f else 0.45f
-        binding.sourceMore.contentDescription = context.getString(
-            R.string.source_management_more_actions, binding.sourceTitle.text)
-        binding.sourceOpen.setOnClickListener { open(row) }
-        binding.sourceMore.setOnClickListener { menu(row, binding.sourceMore) }
-        val highlight = {
-            val focused = binding.sourceOpen.hasFocus() || binding.sourceMore.hasFocus()
-            binding.sourceCard.isSelected = focused
-            // Disabled sources stay legible but clearly muted until they take focus.
-            binding.sourceCard.alpha = if (row.enabled || focused) 1f else 0.72f
-            binding.sourceBadge.alpha = if (row.enabled || focused) 1f else 0.6f
-        }
-        binding.sourceOpen.setOnFocusChangeListener { _, _ -> highlight() }
-        binding.sourceMore.setOnFocusChangeListener { _, _ -> highlight() }
-        highlight()
-    }
-
-    override fun onViewRecycled(holder: Holder) {
-        holder.binding.sourceCard.isSelected = false
-        super.onViewRecycled(holder)
-    }
 }

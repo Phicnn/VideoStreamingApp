@@ -2,15 +2,9 @@
 <!-- Kaynaklar (source management) redesign copy. Existing registry_* strings stay valid. -->
 <resources>
     <string name="source_management_title">Kaynaklar</string>
-    <string name="source_management_subtitle">Film ve dizi kaynaklarını buradan yönet.</string>
-    <string name="source_management_caption">KAYNAK YÖNETİMİ</string>
     <string name="source_management_back">Geri</string>
     <string name="source_management_add">+ Kaynak Ekle</string>
-    <string name="source_management_filter_all">Tümü (%1$d)</string>
-    <string name="source_management_filter_enabled">Etkin (%1$d)</string>
-    <string name="source_management_filter_disabled">Devre Dışı (%1$d)</string>
     <string name="source_management_footer">Katalog analizi, videoların oynatılabileceğini garanti etmez.</string>
-    <string name="source_management_empty">Henüz kaynak eklenmedi. + Kaynak Ekle ile başlayın.</string>
     <string name="source_management_open">İçeriği Gör</string>
     <string name="source_management_more_actions">%1$s · kaynak işlemleri</string>
     <string name="source_management_state_enabled">Etkin</string>
@@ -36,27 +30,11 @@
     <string name="source_management_menu_reanalyze">Yeniden Analiz Et</string>
     <string name="source_management_menu_details">Kaynak Detayları</string>
     <string name="source_management_menu_disable">Devre Dışı Bırak</string>
-    <string name="source_management_menu_enable">Etkinleştir</string>
     <string name="source_management_menu_remove">Kaydı Kaldır</string>
 
     <string name="source_management_add_title">Yeni Kaynak Ekle</string>
-    <string name="source_management_add_description">Film, dizi veya video akışı için bir kaynak adresi gir.</string>
     <string name="source_management_add_url_label">Kaynak adresi</string>
-    <string name="source_management_add_type_label">Kaynak türü</string>
-    <string name="source_management_add_hint">https://example.com/playlist.m3u</string>
-    <string name="source_management_add_info">Önce adres analiz edilir ve bulunan içerikler gösterilir. Analiz başarılı olsa bile oynatma doğrulanmış sayılmaz.</string>
     <string name="source_management_add_cancel">İptal</string>
-    <string name="source_management_add_analyze">Kaynağı Analiz Et</string>
-    <string name="source_management_add_auto">Otomatik Algıla</string>
-    <string name="source_management_add_m3u">M3U</string>
-    <string name="source_management_add_hls">HLS</string>
-    <string name="source_management_add_archive">Internet Archive</string>
-    <string name="source_management_add_selected">✓ %1$s</string>
-    <string name="source_management_add_web_ready">Web sitesi kaydedilecek. Otomatik arama desteklenmiyor; oynatma doğrulanmadı.</string>
-    <string name="source_management_web_no_analysis">Bu web kaynağı için otomatik katalog analizi yok. Oynatma doğrulanmadı.</string>
-    <string name="source_management_add_type_mismatch">Adres seçilen kaynak türüyle eşleşmiyor. Otomatik Algıla ile yeniden deneyin.</string>
-    <string name="source_management_add_close">Kaynak eklemeyi kapat</string>
-
     <string name="source_management_details_tag">KAYNAK DETAYLARI</string>
     <string name="source_management_details_type">Kaynak türü</string>
     <string name="source_management_details_address">Kaynak adresi</string>
@@ -73,7 +51,6 @@
     <string name="source_management_details_analysis_legacy">Henüz analiz edilmedi</string>
     <string name="source_management_details_analysis_web">Otomatik arama doğrulanmadı</string>
     <string name="source_management_details_analysis_error">Son analiz başarısız</string>
-    <string name="source_management_details_error_value">%1$s (%2$s)</string>
     <string name="source_management_details_close">Detayları kapat</string>
     <string name="source_management_details_description_archive">Archive.org koleksiyonundan içerik kataloğu</string>
     <string name="source_management_details_description_m3u">M3U çalma listesinden gelen içerikler</string>
