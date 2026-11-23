@@ -41,6 +41,11 @@
     <string name="source_management_details_count">Bulunan içerik</string>
     <string name="source_management_details_analysis">Katalog analizi</string>
     <string name="source_management_details_playback">Oynatma durumu</string>
+    <string name="source_management_details_last_check">Son kontrol</string>
+    <string name="source_management_last_check_value">%1$s · %2$s</string>
+    <string name="source_management_health_reachable">Yanıt verdi</string>
+    <string name="source_management_health_blocked">Engellendi</string>
+    <string name="source_management_health_unreachable">Ulaşılamadı</string>
     <string name="source_management_details_error">Son analiz hatası</string>
     <string name="source_management_playback_unverified">Doğrulanmadı</string>
     <string name="source_management_details_note">Kaynağın etkin olması, içeriklerin oynatılabileceği anlamına gelmez.</string>

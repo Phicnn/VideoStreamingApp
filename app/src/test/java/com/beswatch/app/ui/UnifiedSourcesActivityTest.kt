@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.content.Intent
 import android.os.Looper
 import android.text.TextUtils
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +32,8 @@ import com.beswatch.app.data.discovery.WebDiscoverySource
 import com.beswatch.app.data.discovery.WebHealth
 import com.beswatch.app.data.web.SiteSourceFactory
 import com.beswatch.app.data.web.SiteSourceStore
+import com.beswatch.app.data.web.SourceHealthCheck
+import com.beswatch.app.data.web.SourceHealthStore
 import com.beswatch.app.ui.archive.ArchiveCatalogActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
+import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-television-mdpi")
@@ -55,7 +59,7 @@ class UnifiedSourcesActivityTest {
 
     @Before fun reset() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-        listOf("archive_source", "source_registry", "site_source_registry", "film_source_registry").forEach {
+        listOf("archive_source", "source_registry", "site_source_registry", "film_source_registry", "source_health").forEach {
             app.getSharedPreferences(it, 0).edit().clear().commit()
         }
     }
@@ -292,6 +296,110 @@ class UnifiedSourcesActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun measuredCheckStoresActualTimeAndDetailsShowItAfterReopenAndRecreate() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val before = System.currentTimeMillis()
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuReanalyze).performClick()
+        layout(activity)
+        val after = System.currentTimeMillis()
+        assertEquals(activity.getString(R.string.unified_copy_check_reachable),
+            activity.findViewById<TextView>(R.id.unifiedStatus).text.toString())
+        val key = card(activity, 0).tag as String
+        val stored = requireNotNull(SourceHealthStore(activity).forSource(key))
+        assertEquals(WebHealth.REACHABLE, stored.health)
+        assertTrue("stored time must be the measured one: $stored", stored.checkedAt in before..after)
+
+        assertLastCheckDetails(activity, 0, stored)
+        assertLastCheckDetails(activity, 0, stored)
+
+        controller.recreate()
+        val recreated = controller.get()
+        layout(recreated)
+        assertLastCheckDetails(recreated, 0, stored)
+        assertEquals(stored, SourceHealthStore(recreated).forSource(key))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun blockedAndCaughtExceptionResultsUseTheirShortLabels() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+
+        activity.health = WebHealth.BLOCKED
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuReanalyze).performClick()
+        layout(activity)
+        assertEquals(activity.getString(R.string.unified_copy_check_blocked),
+            activity.findViewById<TextView>(R.id.unifiedStatus).text.toString())
+        val blocked = requireNotNull(SourceHealthStore(activity).forSource(card(activity, 0).tag as String))
+        assertEquals(WebHealth.BLOCKED, blocked.health)
+        assertLastCheckDetails(activity, 0, blocked)
+
+        activity.throwOnCheck = true
+        openMenu(activity, 1).findViewById<View>(R.id.sourceMenuReanalyze).performClick()
+        layout(activity)
+        assertEquals(activity.getString(R.string.unified_copy_check_unreachable),
+            activity.findViewById<TextView>(R.id.unifiedStatus).text.toString())
+        val unreachable = requireNotNull(SourceHealthStore(activity).forSource(card(activity, 1).tag as String))
+        assertEquals(WebHealth.UNREACHABLE, unreachable.health)
+        assertLastCheckDetails(activity, 1, unreachable)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun lastCheckStaysHiddenForUnmeasuredAndNonWebRows() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertLastCheckHidden(activity, 0)
+        assertLastCheckHidden(activity, 3)
+
+        openMenu(activity, 0).findViewById<View>(R.id.sourceMenuReanalyze).performClick(); layout(activity)
+        assertLastCheckHidden(activity, 1)
+        assertLastCheckHidden(activity, 3)
+        controller.pause().stop().destroy()
+    }
+
+    private fun openDetails(activity: Activity, index: Int) {
+        assertTrue(card(activity, index).requestFocus())
+        key(activity, KeyEvent.KEYCODE_ENTER)
+    }
+
+    private fun assertLastCheckDetails(activity: Activity, index: Int, expected: SourceHealthCheck) {
+        openDetails(activity, index)
+        val dialog = activeDialog()
+        val row = dialog.findViewById<View>(R.id.sourceDetailsLastCheckRow)
+        assertTrue("last check row must be shown", row.isShown)
+        val value = dialog.findViewById<TextView>(R.id.sourceDetailsLastCheckValue)
+        assertEquals(1, value.maxLines)
+        val time = DateFormat.getTimeFormat(activity).format(Date(expected.checkedAt))
+        val result = activity.getString(
+            when (expected.health) {
+                WebHealth.REACHABLE -> R.string.source_management_health_reachable
+                WebHealth.BLOCKED -> R.string.source_management_health_blocked
+                WebHealth.UNREACHABLE -> R.string.source_management_health_unreachable
+            },
+        )
+        assertEquals(activity.getString(R.string.source_management_last_check_value, time, result),
+            value.text.toString())
+        val texts = (row as ViewGroup).descendants.filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("missing last check label: $texts",
+            texts.contains(activity.getString(R.string.source_management_details_last_check)))
+        dialog.onBackPressed()
+        layout(activity)
+    }
+
+    private fun assertLastCheckHidden(activity: Activity, index: Int) {
+        openDetails(activity, index)
+        val dialog = activeDialog()
+        assertFalse(dialog.findViewById<View>(R.id.sourceDetailsLastCheckRow).isShown)
+        dialog.onBackPressed()
+        layout(activity)
+    }
+
     @Test fun corruptSiteDocumentDoesNotHideLegacyOrGetRewritten() {
         val source = requireNotNull(HomeSources.fromUrl("https://legacy-only.example"))
         SourceRegistryStore(app).confirmWeb(source).getOrThrow()
@@ -385,6 +493,73 @@ class UnifiedSourcesActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun tvSourceMoreActionsExposeTheFormattedAccessibleDescription() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(5, list(activity).adapter!!.itemCount)
+        (0..4).forEach { index ->
+            val row = card(activity, index)
+            val name = row.findViewById<TextView>(R.id.sourceTitle).text.toString()
+            val description = row.findViewById<View>(R.id.sourceMore).contentDescription.toString()
+            assertEquals("$name description", activity.getString(R.string.source_management_more_actions, name), description)
+            assertFalse(description.contains("%1\$s"))
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun phoneSourceMoreActionsExposeTheFormattedAccessibleDescription() {
+        val name = "Uzun kaynak adı ".repeat(8).trim().take(120)
+        val host = "${"arsiv".repeat(10)}.example"
+        val source = requireNotNull(HomeSources.fromUrl("https://$host/koleksiyon/list.m3u"))
+        SourceRegistryStore(app).confirmUnanalyzed(source, name, ContentCategory.entries.toSet()).getOrThrow()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val description = card(activity, 0).findViewById<View>(R.id.sourceMore).contentDescription.toString()
+        assertEquals(activity.getString(R.string.source_management_more_actions, name), description)
+        assertFalse(description.contains("%1\$s"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun editorPrefixesHttpsForSchemeLessHostsAndKeepsInvalidInputOpen() {
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        activity.findViewById<View>(R.id.unifiedAdd).performClick()
+        val editor = activeDialog()
+        editor.findViewById<EditText>(R.id.unifiedEditName).setText("Deneme")
+        val url = editor.findViewById<EditText>(R.id.unifiedEditUrl)
+        val status = editor.findViewById<TextView>(R.id.unifiedEditStatus)
+        val categories = editor.findViewById<ViewGroup>(R.id.unifiedEditCategories)
+        val confirm = editor.findViewById<View>(R.id.unifiedEditConfirm)
+        categories.getChildAt(ContentCategory.MOVIE.ordinal).performClick()
+
+        url.setText("invalid")
+        confirm.performClick()
+        assertEquals(activity.getString(R.string.unified_copy_url_required), status.text.toString())
+        assertTrue(editor.isShowing)
+        assertTrue(categories.getChildAt(ContentCategory.MOVIE.ordinal).isSelected)
+        assertTrue(SiteSourceStore(activity).read().isEmpty())
+        assertTrue(activity.detectedUrls.isEmpty())
+
+        url.setText("http://www.diziyou.one")
+        confirm.performClick()
+        assertEquals(activity.getString(R.string.unified_copy_url_required), status.text.toString())
+        assertTrue(editor.isShowing)
+        assertTrue(activity.detectedUrls.isEmpty())
+
+        url.setText("www.diziyou.one")
+        confirm.performClick(); layout(activity)
+        assertFalse(editor.isShowing)
+        assertEquals(listOf("https://www.diziyou.one"), activity.detectedUrls)
+        assertEquals("https://www.diziyou.one", SiteSourceStore(activity).read().single().baseUrl)
+        controller.pause().stop().destroy()
+    }
+
     private fun populate() {
         val sites = SiteSourceStore(app)
         val movie = setOf(ContentCategory.MOVIE)
@@ -435,11 +610,18 @@ class UnifiedSourcesActivityTest {
 
     class Fixture : UnifiedSourcesActivity() {
         var healthChecks = 0
-        override suspend fun detectSource(url: String): DetectedSourceKind = TechnicalSourceDetector.detect(url) { null }
+        var health = WebHealth.REACHABLE
+        var throwOnCheck = false
+        val detectedUrls = mutableListOf<String>()
+        override suspend fun detectSource(url: String): DetectedSourceKind {
+            detectedUrls += url
+            return TechnicalSourceDetector.detect(url) { null }
+        }
         override suspend fun analyzeSource(source: HomeSource): Int = 7
         override suspend fun checkSite(adapter: WebDiscoveryAdapter, source: WebDiscoverySource): WebHealth {
             healthChecks++
-            return WebHealth.REACHABLE
+            if (throwOnCheck) throw IllegalStateException("fixture connection failure")
+            return health
         }
     }
 }

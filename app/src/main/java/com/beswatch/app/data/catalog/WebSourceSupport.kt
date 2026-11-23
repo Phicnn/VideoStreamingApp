@@ -39,6 +39,18 @@ data class WebSourceSupport(
 
 /** Pure URL policy; no network calls are made here. */
 object WebSourcePolicy {
+    /**
+     * Gives a scheme-less host/path its explicit https:// scheme before validation, detection and
+     * save. Inputs that already carry a scheme stay untouched, so http:// still fails
+     * [validHttpsUrl] instead of being silently upgraded. Ambiguous text (no dot in the host part,
+     * whitespace, other schemes) is returned unchanged and remains invalid.
+     */
+    fun normalizeUserUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.contains("://")) return trimmed
+        return if (SCHEME_LESS_ADDRESS.matches(trimmed)) "https://$trimmed" else trimmed
+    }
+
     fun validHttpsUrl(raw: String): String? = runCatching {
         val uri = URI(raw.trim())
         require(uri.scheme.equals("https", ignoreCase = true))
@@ -47,6 +59,13 @@ object WebSourcePolicy {
         require(uri.port in -1..65535 && uri.port != 0)
         raw.trim()
     }.getOrNull()
+
+    /** At least two host labels, an optional port and an optional path/query/fragment suffix. */
+    private val SCHEME_LESS_ADDRESS = Regex(
+        "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?" +
+            "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+" +
+            "(?::\\d{1,5})?(?:[/?#]\\S*)?$",
+    )
 
     /**
      * Hosts allowed for automatic health/search work. Saving may still accept a private URL, but no

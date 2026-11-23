@@ -43,6 +43,43 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
+ * Manual media keys reuse the existing page video bridge: the same play/pause/toggle and ±10 s
+ * scripts the D-pad path already runs. No MediaSession or new bridge is introduced.
+ */
+internal enum class WebPlayerCommand(val script: String) {
+    PLAY("(function(){var v=document.querySelector('video');if(v){v.play();}})()"),
+    PAUSE("(function(){var v=document.querySelector('video');if(v){v.pause();}})()"),
+    TOGGLE("(function(){var v=document.querySelector('video');if(v){if(v.paused){v.play();}else{v.pause();}}})()"),
+    SEEK_BACKWARD("(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime-10);}})()"),
+    SEEK_FORWARD("(function(){var v=document.querySelector('video');if(v){v.currentTime=v.currentTime+10;}})()"),
+}
+
+/** Pure keyboard mapping; key-up and held-key repeats are consumed without replaying the command. */
+internal object WebPlaybackKeyMapper {
+    private val mediaKeys = setOf(
+        KeyEvent.KEYCODE_MEDIA_PLAY,
+        KeyEvent.KEYCODE_MEDIA_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        KeyEvent.KEYCODE_MEDIA_REWIND,
+    )
+
+    fun isMediaKey(keyCode: Int): Boolean = keyCode in mediaKeys
+
+    fun commandFor(keyCode: Int, action: Int, repeatCount: Int): WebPlayerCommand? {
+        if (action != KeyEvent.ACTION_DOWN || repeatCount != 0) return null
+        return when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY -> WebPlayerCommand.PLAY
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> WebPlayerCommand.PAUSE
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> WebPlayerCommand.TOGGLE
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> WebPlayerCommand.SEEK_FORWARD
+            KeyEvent.KEYCODE_MEDIA_REWIND -> WebPlayerCommand.SEEK_BACKWARD
+            else -> null
+        }
+    }
+}
+
+/**
  * Production player-only WebView.
  *
  * The page is validated against a stored, user-confirmed FilmSource (or the reviewed legacy page
@@ -652,6 +689,11 @@ open class WebPlaybackActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (WebPlaybackKeyMapper.isMediaKey(event.keyCode)) {
+            WebPlaybackKeyMapper.commandFor(event.keyCode, event.action, event.repeatCount)
+                ?.let(::executePlayerCommand)
+            return true
+        }
         val next = nextEpisodeButton
         val subtitle = subtitleButton
         val focused = currentFocus
@@ -687,11 +729,9 @@ open class WebPlaybackActivity : Activity() {
         ) {
             val script = when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE ->
-                    "(function(){var v=document.querySelector('video');if(v){if(v.paused){v.play();}else{v.pause();}}})()"
-                KeyEvent.KEYCODE_DPAD_LEFT ->
-                    "(function(){var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime-10);}})()"
-                KeyEvent.KEYCODE_DPAD_RIGHT ->
-                    "(function(){var v=document.querySelector('video');if(v){v.currentTime=v.currentTime+10;}})()"
+                    WebPlayerCommand.TOGGLE.script
+                KeyEvent.KEYCODE_DPAD_LEFT -> WebPlayerCommand.SEEK_BACKWARD.script
+                KeyEvent.KEYCODE_DPAD_RIGHT -> WebPlayerCommand.SEEK_FORWARD.script
                 else -> null
             }
             if (script != null) {
@@ -706,6 +746,12 @@ open class WebPlaybackActivity : Activity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Runs one mapped bridge command; media keys stay inert until the player surface is visible. */
+    internal open fun executePlayerCommand(command: WebPlayerCommand) {
+        if (webView.visibility != View.VISIBLE || errorView.visibility == View.VISIBLE) return
+        webView.evaluateJavascript(command.script) { Log.i(TAG, "media ${command.name} -> $it") }
     }
 
     @Deprecated("Deprecated in Java")

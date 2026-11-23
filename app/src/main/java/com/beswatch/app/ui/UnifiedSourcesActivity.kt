@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.TextUtils
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -48,6 +49,7 @@ import com.beswatch.app.data.web.SiteDiscoveryCapability
 import com.beswatch.app.data.web.SiteSource
 import com.beswatch.app.data.web.SiteSourceFactory
 import com.beswatch.app.data.web.SiteSourceStore
+import com.beswatch.app.data.web.SourceHealthStore
 import com.beswatch.app.data.web.WebProviders
 import com.beswatch.app.databinding.ActivityUnifiedSourcesBinding
 import com.beswatch.app.databinding.DialogSourceDetailsBinding
@@ -62,6 +64,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
+import java.util.Date
 
 /** One presentation for the existing WEB and catalogue registries. */
 open class UnifiedSourcesActivity : AppCompatActivity() {
@@ -99,6 +102,7 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
     private val legacyStore by lazy { SourceRegistryStore(this) }
     private val siteStore by lazy { SiteSourceStore(this) }
     private val filmStore by lazy { FilmSourceStore(this) }
+    private val healthStore by lazy { SourceHealthStore(this) }
     private var filter = Filter.ALL
     private var dialog: Dialog? = null
     private var check: Job? = null
@@ -299,6 +303,7 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
             card.sourceHost.text = addressHost(row.source.url)
             card.sourceStatus.text = summary
             card.sourceOpen.isVisible = row.supportsContent
+            card.sourceMore.contentDescription = getString(R.string.source_management_more_actions, row.name)
             card.root.setOnClickListener { openDetails(row, holder.target(R.id.sourceCard)) }
             card.sourceMore.setOnClickListener { openMenu(row, card.sourceMore, holder.target(R.id.sourceMore)) }
             card.sourceOpen.setOnClickListener { openContent(row) }
@@ -461,6 +466,16 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         val error = row.legacy?.let { SourceCardText.error(this, it) }
         panel.sourceDetailsErrorRow.isVisible = error != null
         panel.sourceDetailsErrorValue.text = error
+        val lastCheck = if (row.source.provider == HomeProvider.WEB) healthStore.forSource(row.key) else null
+        panel.sourceDetailsLastCheckRow.isVisible = lastCheck != null
+        if (lastCheck != null) {
+            val time = DateFormat.getTimeFormat(this).format(Date(lastCheck.checkedAt))
+            panel.sourceDetailsLastCheckValue.text = getString(
+                R.string.source_management_last_check_value,
+                time,
+                getString(healthLabel(lastCheck.health)),
+            )
+        }
         panel.sourceDetailsNote.setText(R.string.unified_copy_playback_note)
         panel.sourceDetailsOpen.isVisible = row.supportsContent
         panel.sourceDetailsRefresh.isVisible = row.supportsAnalysis
@@ -508,6 +523,7 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 WebHealth.UNREACHABLE
             }
+            healthStore.record(row.key, result)
             status(when (result) {
                 WebHealth.REACHABLE -> R.string.unified_copy_check_reachable
                 WebHealth.BLOCKED -> R.string.unified_copy_check_blocked
@@ -604,7 +620,7 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
             hideEditorKeyboard(panel)
             panel.unifiedEditStatus.isVisible = true
             val name = panel.unifiedEditName.text.toString().trim()
-            val rawUrl = panel.unifiedEditUrl.text.toString().trim()
+            val rawUrl = WebSourcePolicy.normalizeUserUrl(panel.unifiedEditUrl.text.toString())
             val categorySnapshot = chosen.toSet()
             val validation = when {
                 name.isEmpty() || name.length > 120 -> R.string.unified_copy_name_required
@@ -741,6 +757,12 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
     private fun status(textRes: Int) = binding.unifiedStatus.setText(textRes)
 
     private fun state(row: Row) = getString(if (row.enabled) R.string.unified_copy_enabled else R.string.unified_copy_disabled)
+
+    private fun healthLabel(health: WebHealth): Int = when (health) {
+        WebHealth.REACHABLE -> R.string.source_management_health_reachable
+        WebHealth.BLOCKED -> R.string.source_management_health_blocked
+        WebHealth.UNREACHABLE -> R.string.source_management_health_unreachable
+    }
 
     private fun discovery(supported: Boolean) =
         getString(if (supported) R.string.unified_copy_discovery else R.string.unified_copy_no_discovery)

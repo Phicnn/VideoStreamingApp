@@ -223,6 +223,36 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/sourceDetailsLastCheckRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/source_management_details_last_check"
+                    android:textColor="@color/source_management_text_secondary"
+                    android:textSize="@dimen/source_dialog_body_size" />
+
+                <TextView
+                    android:id="@+id/sourceDetailsLastCheckValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:textColor="@color/source_management_text_primary"
+                    android:textSize="@dimen/source_dialog_body_size"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/sourceDetailsErrorRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
