@@ -1,15 +1,16 @@
 # Current operational state
 
-Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
+Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 
 ## Checkpoint
 
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
 - **BUL-02:** `79f83fa`. **BUL-03:** `20abd55`. **BUL-05:** `4174b16`.
-- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** working tree; local checkpoint next.
-- Tester/PO suspended. UI 08 B+ is complete; do not start UI 08.4 live playback, lint cleanup or unrelated
-  refactoring. `opencode.json` is removed; do not restore it.
+- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** `41fed9b`. **Parti 1+2:** `4e6a9e2` (PO accepted 2026-11-23).
+- **Parti 1+2 done (`4e6a9e2`):** QA-06/13/08 + QA-10 by DeepSeek; QA-001/002 3/3 each, device TV720p+Pixel PASS,
+  root targeted **21/21 + 22/22** verified, full **900/900**, lint **0/295**; Vestel NOT RUN. Evidence `.gradle/beswatch-parti1/` + `parti2/`.
+  Other suspensions, UI 08.4, lint cleanup, unrelated refactoring barred; `opencode.json` not restored.
 
 ## UI 07 / 07.1
 
@@ -84,15 +85,15 @@ Updated: 2026-11-20. Read this record first; history is in `docs/archive/`.
 
 ## Verification
 
-- UI 08.3 focused **20/20**, full **883/883**; Debug/Release/AndroidTest **PASS**; lint **0 errors, 295
-  warnings**; TV 720p and Pixel 8a basic navigation **PASS**; prior 1080p/tablet-width **PASS**.
-- Real video/audio/subtitles, live Next Episode/resume, dedicated tablet, physical TV and instrumentation:
-  **NOT RUN**.
+- UI 08 B+ evidence above is current: full **883/883**, lint **0 errors/295 warnings**, TV 720p + Pixel 8a
+  **PASS**; real media, live Next Episode/resume, tablet, physical TV, instrumentation **NOT RUN**.
 
 ## Remaining work / limits
 
-- UI 08.4 live playback, subtitles and Next Episode/resume; dedicated tablet and physical TV QA.
-- 295 lint warnings and BUL-05 follow-ups remain open; no UI 08.4 work has started.
+- Physical TV QA (Vestel report, old `826a6ed` APK → `41fed9b` map): decisions closed 2026-11-23 — QA-04 dual
+  path (WEB→WebView/direct→Media3), QA-03 unhide=V3 §6, QA-08 https prefix, QA-10 Son kontrol, QA-07 audio out.
+  Parti 1 (QA-06/13/08) + Parti 2 (QA-10) done; **Parti 3 (QA-11/05)** + QA-01/02/03/07/12 device retests pending.
+- UI 08.4 live playback/subtitles/Next Episode; tablet + physical TV QA; 295 lint warnings; BUL-05 follow-ups.
 
 ## Reading
 
