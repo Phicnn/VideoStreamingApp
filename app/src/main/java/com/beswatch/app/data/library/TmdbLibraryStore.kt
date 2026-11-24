@@ -153,7 +153,7 @@ class TmdbLibraryStore internal constructor(
             withContext(Dispatchers.IO) {
                 try {
                     val row = dao().getById(TmdbLibraryKey.movie(movieId)) ?: return@withContext 0L
-                    if (row.isFavorite || row.currentPosition < 0) 0L else row.currentPosition
+                    if (row.currentPosition < 0) 0L else row.currentPosition
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -171,7 +171,7 @@ class TmdbLibraryStore internal constructor(
                     dao().getAllHistory().asSequence().mapNotNull { row ->
                         val parsed = TmdbLibraryKey.parse(row.id) as? TmdbLibraryKey.Parsed.Movie
                             ?: return@mapNotNull null
-                        if (row.isFavorite || row.currentPosition <= 0) return@mapNotNull null
+                        if (row.currentPosition <= 0) return@mapNotNull null
                         TmdbMovieProgress(
                             movieId = parsed.id,
                             position = row.currentPosition,

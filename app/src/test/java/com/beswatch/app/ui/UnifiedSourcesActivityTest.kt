@@ -38,6 +38,7 @@ import com.beswatch.app.ui.archive.ArchiveCatalogActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,6 +109,30 @@ class UnifiedSourcesActivityTest {
         assertEquals("FilmDozu", card(activity, 0).findViewById<TextView>(R.id.sourceTitle).text.toString())
         activity.findViewById<View>(R.id.unifiedBack).performClick()
         assertTrue(activity.isFinishing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun tvDownFromFiltersLandsOnCardBodyAndMenuCheckReturnsToThatCardsMoreButton() {
+        populate()
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val filters = activity.findViewById<ViewGroup>(R.id.unifiedFilters)
+        assertTrue(filters.getChildAt(0).requestFocus())
+        key(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        val first = card(activity, 0)
+        val bodyFocus = requireNotNull(activity.window.decorView.findFocus())
+        assertEquals(R.id.sourceCard, bodyFocus.id)
+        assertSame("DOWN from filters must land on the card body, not ⋯", first, bodyFocus)
+
+        val more = first.findViewById<View>(R.id.sourceMore)
+        assertTrue(more.requestFocus())
+        key(activity, KeyEvent.KEYCODE_ENTER)
+        activeDialog().findViewById<View>(R.id.sourceMenuReanalyze).performClick()
+        layout(activity)
+        val returned = requireNotNull(activity.window.decorView.findFocus())
+        assertEquals(R.id.sourceMore, returned.id)
+        assertSame("the menu must return focus to the same ⋯, not + Kaynak Ekle", more, returned)
         controller.pause().stop().destroy()
     }
 

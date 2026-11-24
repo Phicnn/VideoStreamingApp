@@ -92,6 +92,26 @@ class TmdbLibraryStoreTest {
         assertTrue(dao.getById("archive:keep")!!.isFavorite)
     }
 
+    @Test fun favoriteStatusNeverHidesStoredMovieProgressOrContinueCards() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val library = TmdbLibraryStore(dao = { dao })
+        dao.insertOrUpdate(WatchHistoryEntity("tmdb:movie:42", "Favorite Film", "", 456, 0, 0, true))
+        dao.insertOrUpdate(WatchHistoryEntity("tmdb:movie:7", "Plain Film", "", 900, 0, 0, false))
+        dao.insertOrUpdate(WatchHistoryEntity("tmdb:movie:9", "Unwatched Favorite", "", 0, 0, 0, true))
+
+        assertEquals("a favorite's stored position is still its movie progress", 456L, library.loadMovieProgress(42))
+        assertEquals(0L, library.loadMovieProgress(9))
+        val continuing = library.continuingMovies(10)
+        assertEquals(listOf("Favorite Film", "Plain Film"), continuing.map { it.title })
+        assertEquals(listOf(456L, 900L), continuing.map { it.position })
+
+        // Favorite toggling keeps the watched position in both directions.
+        library.setFavorite(42, "Favorite Film", null, true).getOrThrow()
+        assertEquals(456L, dao.getById("tmdb:movie:42")!!.currentPosition)
+        assertEquals(456L, library.loadMovieProgress(42))
+        assertEquals(456L, library.continuingMovies(10).single { it.movieId == 42 }.position)
+    }
+
     @Test fun movieProgressIsKeyedByTmdbMovieAndNeverLeaksIntoEpisodes() = runBlocking(Dispatchers.IO) {
         val dao = database.historyDao()
         val library = TmdbLibraryStore(dao = { dao })

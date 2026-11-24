@@ -72,7 +72,12 @@ class CatalogRailFocusTest {
         assertEquals("favorite1", details.getStringExtra("com.beswatch.app.archive.IDENTIFIER"))
         assertNull(shadowOf(activity).nextStartedActivity)
         screen.pause().stop().restart().start().resume().visible(); layout(activity)
-        assertSame(card, activity.window.decorView.findFocus())
+        // The embedded Listem reloads on detail return, so the card view is a new instance. The
+        // intent is focus restoration to the same saved card: verify its stable identifier/tag.
+        val returnedFocus = activity.window.decorView.findFocus()
+        assertEquals("focus must return to the same saved card identity", "favorite1", returnedFocus?.tag)
+        assertTrue(returnedFocus!!.hasFocus())
+        assertEquals("favorite1", myListGrid(activity).findContainingItemView(returnedFocus)?.tag)
         assertMyListContentFocus(activity)
         screen.pause().stop().destroy()
     }

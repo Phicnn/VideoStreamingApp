@@ -10,9 +10,12 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.beswatch.app.R
 import com.beswatch.app.data.archive.ArchiveEntry
+import com.beswatch.app.database.AppDatabase
+import com.beswatch.app.database.WatchHistoryEntity
 import com.beswatch.app.data.library.TmdbFavorite
 import com.beswatch.app.data.library.TmdbLibraryStore
 import com.beswatch.app.data.library.TmdbSeriesFavorite
@@ -24,6 +27,8 @@ import com.beswatch.app.data.tmdb.TmdbSeriesPage
 import com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity
 import com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity
 import com.google.android.material.button.MaterialButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -813,8 +818,93 @@ class TmdbHomeRailsTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun embeddedMyListRefreshesAfterReturningFromADetailWhileItStayedOpen() {
+        LocalCatalogHomeFixture.favorites = listOf(
+            ArchiveEntry("film-one", "Archive Film", null),
+            ArchiveEntry("film-two", "Second Film", null),
+        )
+        Fixture.tmdbFavorites = emptyList()
+        Fixture.seriesFavorites = emptyList()
+        val (controller, activity) = screen()
+        activity.findViewById<View>(R.id.catalogNavMyList).performClick(); idle(activity, 200)
+        val grid = activity.findViewById<RecyclerView>(R.id.catalogMyListGrid)
+        assertEquals(2, grid.adapter!!.itemCount)
+        requireNotNull(grid.findViewHolderForAdapterPosition(0)).itemView.performClick()
+        idle(activity, 100)
+        assertEquals(
+            com.beswatch.app.ui.archive.ArchiveDetailsActivity::class.java.name,
+            shadowOf(activity).nextStartedActivity.component?.className,
+        )
+
+        // Details removed the favorite; the embedded Listem stayed open behind it.
+        LocalCatalogHomeFixture.favorites = listOf(ArchiveEntry("film-two", "Second Film", null))
+        controller.pause().resume().visible(); idle(activity, 300)
+
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        val refreshed = activity.findViewById<RecyclerView>(R.id.catalogMyListGrid)
+        assertEquals("a removed favorite must not survive as a stale embedded card", 1, refreshed.adapter!!.itemCount)
+        assertEquals("film-two", refreshed.findViewHolderForAdapterPosition(0)?.itemView?.tag)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun searchReturnDoesNotReloadTheOpenEmbeddedList() {
+        LocalCatalogHomeFixture.favorites = listOf(ArchiveEntry("film-one", "Archive Film", null))
+        Fixture.tmdbFavorites = emptyList()
+        Fixture.seriesFavorites = emptyList()
+        val (controller, activity) = screen()
+        activity.findViewById<View>(R.id.catalogNavMyList).performClick(); idle(activity, 200)
+        val grid = activity.findViewById<RecyclerView>(R.id.catalogMyListGrid)
+        val adapterBefore = requireNotNull(grid.adapter)
+        assertEquals(1, adapterBefore.itemCount)
+
+        activity.findViewById<View>(R.id.catalogNavSearch).performClick(); idle(activity, 100)
+        assertNotNull(shadowOf(activity).nextStartedActivity)
+        controller.pause().resume().visible(); idle(activity, 300)
+
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.catalogMyList).visibility)
+        val after = activity.findViewById<RecyclerView>(R.id.catalogMyListGrid)
+        assertSame("search return must not rebuild the open embedded Listem", adapterBefore, after.adapter)
+        assertEquals(1, after.adapter!!.itemCount)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun continueRailKeepsNonFavoriteMovieProgressFromTheStore() {
+        val database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            AppDatabase::class.java,
+        ).build()
+        try {
+            val dao = database.historyDao()
+            runBlocking(Dispatchers.IO) {
+                dao.insertOrUpdate(
+                    WatchHistoryEntity("tmdb:movie:157336", "Interstellar", "", 1_397_000, 0, 0, false),
+                )
+            }
+            Fixture.libraryStore = TmdbLibraryStore(dao = { dao })
+            Fixture.tmdbFavorites = emptyList()
+            Fixture.seriesFavorites = emptyList()
+            LocalCatalogHomeFixture.favorites = emptyList()
+            val (controller, activity) = screen()
+            val rail = rail(activity, R.id.catalogContinueRail)
+            val cards = (0 until rail.adapter!!.itemCount)
+                .mapNotNull { rail.findViewHolderForAdapterPosition(it)?.itemView }
+            val movieCard = cards.firstOrNull { it.tag == "tmdb:movie:157336" }
+            assertNotNull("non-favorite movie progress must stay in the Home continue rail", movieCard)
+            assertEquals(
+                "Interstellar · 23:17",
+                movieCard!!.findViewById<TextView>(R.id.continueTitle).text.toString(),
+            )
+            controller.pause().stop().destroy()
+        } finally {
+            Fixture.libraryStore = null
+            database.close()
+        }
+    }
+
     class Fixture : LocalCatalogHomeFixture() {
         override val tmdbHomeEnabled: Boolean get() = true
+        override fun createTmdbLibraryStore(): TmdbLibraryStore =
+            libraryStore ?: super.createTmdbLibraryStore()
         override suspend fun loadContinueItems() = listOf(
             ArchiveEntry("resume", "Continue", null)
         )
@@ -856,6 +946,7 @@ class TmdbHomeRailsTest {
             return null
         }
         companion object {
+            var libraryStore: TmdbLibraryStore? = null
             var popularCalls = 0
             var trendingCalls = 0
             var embeddedThumbnailLoads = 0

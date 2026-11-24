@@ -11,6 +11,7 @@ import androidx.core.view.descendants
 import com.beswatch.app.R
 import com.beswatch.app.data.tmdb.TmdbCatalogException
 import com.beswatch.app.data.tmdb.TmdbMovie
+import com.beswatch.app.data.web.VerifiedWebPage
 import com.beswatch.app.data.catalog.WebAutoSearch
 import com.beswatch.app.data.catalog.WebPermission
 import com.beswatch.app.data.catalog.WebReachability
@@ -29,6 +30,7 @@ import com.beswatch.app.data.playback.PlaybackResolverRegistry
 import com.beswatch.app.data.playback.PlaybackSessionStore
 import com.beswatch.app.data.playback.ResolvedPlayback
 import com.beswatch.app.ui.archive.ArchivePlayerActivity
+import com.beswatch.app.ui.web.WebPlaybackActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -78,6 +80,7 @@ class TmdbMovieDetailsActivityTest {
         Fixture.failure = null
         Fixture.saves = 0
         Fixture.progressMs = 0L
+        Fixture.verifiedPage = null
         Fixture.discoverySources = emptyList()
         Fixture.discoveryAdapter = null
         Fixture.candidateProvider = null
@@ -483,6 +486,46 @@ class TmdbMovieDetailsActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun myListEntryAloneReadsStoredProgressAndResumeRestartCarryTheirStartPositions() {
+        val context = androidx.test.platform.app.InstrumentationRegistry
+            .getInstrumentation().targetContext
+        context.getSharedPreferences("film_source_registry", android.content.Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        Fixture.progressMs = 361_000L
+        Fixture.verifiedPage = VerifiedWebPage(
+            tmdbId = 42,
+            title = "Film",
+            year = "2024",
+            pageUrl = "https://www.fullhdfilmizlesene.now/film/film-2024/",
+        )
+        // Exactly the intent ArchiveMyListActivity starts: only the TMDb id, no position or entry flag.
+        val controller = Robolectric.buildActivity(
+            Fixture::class.java,
+            TmdbMovieDetailsActivity.intent(context, 42),
+        ).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        assertEquals(setOf(TmdbMovieDetailsActivity.EXTRA_TMDB_ID), activity.intent.extras!!.keySet())
+
+        val play = activity.findViewById<View>(R.id.tmdbDetailsPlay)
+        val continueButton = activity.findViewById<Button>(R.id.tmdbDetailsContinue)
+        val restart = activity.findViewById<Button>(R.id.tmdbDetailsRestart)
+        assertFalse(play.isShown)
+        assertTrue(continueButton.isShown && continueButton.isEnabled)
+        assertTrue(restart.isShown && restart.isEnabled)
+
+        continueButton.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        var started = requireNotNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(WebPlaybackActivity::class.java.name, started.component?.className)
+        assertEquals(361_000L, started.getLongExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, -1L))
+
+        restart.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        started = requireNotNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(WebPlaybackActivity::class.java.name, started.component?.className)
+        assertEquals(0L, started.getLongExtra(WebPlaybackActivity.EXTRA_START_POSITION_MS, -1L))
+        controller.pause().stop().destroy()
+    }
+
     @Test fun metadataAndUnavailablePlaybackAreRenderedHonestly() {
         val (controller, activity) = screen()
         val root = activity.findViewById<View>(R.id.tmdbDetailsScroll)
@@ -584,6 +627,7 @@ class TmdbMovieDetailsActivityTest {
         override suspend fun loadMovie(id: Int): TmdbMovie = failure?.let { throw it } ?: requireNotNull(movie)
         override suspend fun loadFavorite(id: Int): Boolean = favorite
         override suspend fun loadMovieProgress(id: Int): Long = progressMs
+        override fun verifiedWebPage(movie: TmdbMovie): VerifiedWebPage? = verifiedPage
         override suspend fun saveFavorite(id: Int, title: String, posterUrl: String?, favorite: Boolean): Result<Unit> {
             saves++
             Companion.favorite = favorite
@@ -601,6 +645,7 @@ class TmdbMovieDetailsActivityTest {
             var failure: TmdbCatalogException? = null
             var saves = 0
             var progressMs = 0L
+            var verifiedPage: VerifiedWebPage? = null
             var discoverySources: List<WebDiscoverySource> = emptyList()
             var discoveryAdapter: WebDiscoveryAdapter? = null
             var candidateProvider: PlaybackCandidateProvider? = null

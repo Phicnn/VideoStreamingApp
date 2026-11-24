@@ -65,6 +65,14 @@ class ArchiveProgressStoreTest {
         restarted.save("film1", 456).join()
         assertTrue(restarted.continuing().any { it.identifier == "film1" })
         assertTrue(restarted.isFavorite("film1"))
+        // The re-watch save also clears the persisted hidden marker and keeps the new position, so a
+        // fresh store (not just the cached instance) still lists the item at the watched position.
+        assertFalse(prefs.getStringSet("hidden", emptySet())!!.contains("film1"))
+        assertEquals(setOf("film2", "film3", "film4"), prefs.getStringSet("hidden", emptySet()))
+        val afterUnhide = ArchiveProgressStore(prefs) { dao }
+        assertTrue(afterUnhide.continuing().any { it.identifier == "film1" })
+        assertEquals(456L, afterUnhide.load("film1"))
+        assertTrue(afterUnhide.isFavorite("film1"))
     }
 
     @Test fun saveQueuedBeforeHideCannotResurrectAndCancelledObserverDoesNotCancelHide() = runBlocking {

@@ -217,6 +217,8 @@ class ArchiveMyListActivityTest {
         var started = shadowOf(activity).nextStartedActivity
         assertEquals(com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity::class.java.name, started.component?.className)
         assertEquals(7, started.getIntExtra(com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity.EXTRA_TMDB_ID, 0))
+        assertEquals(setOf(com.beswatch.app.ui.tmdb.TmdbMovieDetailsActivity.EXTRA_TMDB_ID),
+            started.extras!!.keySet())
 
         controller.pause().resume().visible()
         layout(activity)
@@ -224,6 +226,16 @@ class ArchiveMyListActivityTest {
         started = shadowOf(activity).nextStartedActivity
         assertEquals(com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity::class.java.name, started.component?.className)
         assertEquals(9, started.getIntExtra(com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity.EXTRA_SERIES_ID, 0))
+        assertEquals(setOf(com.beswatch.app.ui.tmdb.TmdbSeriesDetailsActivity.EXTRA_SERIES_ID),
+            started.extras!!.keySet())
+
+        controller.pause().resume().visible()
+        layout(activity)
+        poster(activity, 2).performClick()
+        started = shadowOf(activity).nextStartedActivity
+        assertEquals(ArchiveDetailsActivity::class.java.name, started.component?.className)
+        assertEquals(setOf(EXTRA_ARCHIVE_IDENTIFIER), started.extras!!.keySet())
+        assertEquals("zulu", started.getStringExtra(EXTRA_ARCHIVE_IDENTIFIER))
         controller.pause().stop().destroy()
     }
 
@@ -306,6 +318,28 @@ class ArchiveMyListActivityTest {
         layout(activity)
         assertTrue(activity.findViewById<View>(R.id.myListBack).hasFocus())
         assertEquals(View.GONE, list(activity).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun removalThenRestoreFavoriteRefreshesImmediatelyWithoutAStaleCard() {
+        val controller = screen()
+        val activity = controller.get()
+        poster(activity, 1).apply { requestFocus(); performClick() }
+        // Details removed the favorite and persisted it; the next local read returns the survivors.
+        MyListFixture.items = listOf(entries[0], entries[2])
+        controller.pause().stop().restart().start().resume().visible()
+        layout(activity)
+        assertEquals("a removed favorite must not leave a stale card", 2, list(activity).adapter!!.itemCount)
+        assertEquals(listOf("first", "third"), (0..1).map { poster(activity, it).tag })
+        assertFocused(activity, "first")
+
+        // Re-favoriting restores the same card; the fixture data ends exactly where it started.
+        MyListFixture.items = entries
+        controller.pause().stop().restart().start().resume().visible()
+        layout(activity)
+        assertEquals(3, list(activity).adapter!!.itemCount)
+        assertEquals(entries.map { it.identifier }, (0..2).map { poster(activity, it).tag })
+        assertEquals(entries, MyListFixture.items)
         controller.pause().stop().destroy()
     }
 

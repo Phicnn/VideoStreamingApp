@@ -140,6 +140,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private var embeddedMyListLoaded = false
     private var embeddedMyListJob: Job? = null
     private var embeddedMyListFocusEpoch: Int? = null
+    private var embeddedMyListFocusRestoreId: String? = null
     private var embeddedDetailsLaunch = false
     private var discoverSection = CatalogSection.DISCOVER
     private var searchLaunchInProgress = false
@@ -427,10 +428,21 @@ open class CatalogHomeActivity : AppCompatActivity() {
             null
         }
         demoLaunchInProgress = false
+        val returningFromEmbeddedDetails = embeddedDetailsLaunch
         embeddedDetailsLaunch = false
         binding.catalogNavMyList.isEnabled = true
         archiveLaunchInProgress = false
         content.catalogArchive.isEnabled = true
+        if (returningFromEmbeddedDetails && myListOpen) {
+            // The detail may have changed favorites; refresh the still-open panel and keep the
+            // selected card focused once the reloaded rows are published.
+            embeddedMyListFocusRestoreId = content.catalogMyListGrid
+                .findFocus()
+                ?.let(content.catalogMyListGrid::findContainingItemView)
+                ?.tag as? String
+            embeddedMyListLoaded = false
+            loadEmbeddedMyList()
+        }
         refreshArchiveAction()
         if (returningFromArchive && !content.catalogArchive.isInTouchMode) content.catalogArchive.requestFocus()
         if (returningFromSources && !binding.root.isInTouchMode) {
@@ -671,9 +683,17 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         (grid.adapter as? ArchiveMyListAdapter)?.setImagesEnabled(true)
+        val restoreId = embeddedMyListFocusRestoreId
+        embeddedMyListFocusRestoreId = null
         val epoch = embeddedMyListFocusEpoch
         grid.post {
-            if (myListOpen && epoch != null && epoch == focusEpoch && grid.findFocus() == null) {
+            if (!myListOpen) return@post
+            val restoreIndex = restoreId?.let { id -> items.indexOfFirst { it.identifier == id } } ?: -1
+            if (restoreIndex >= 0) {
+                (grid.findViewHolderForAdapterPosition(restoreIndex)?.itemView ?: grid).requestFocus()
+                return@post
+            }
+            if (epoch != null && epoch == focusEpoch && grid.findFocus() == null) {
                 (grid.findViewHolderForAdapterPosition(0)?.itemView ?: grid).requestFocus()
             }
         }
