@@ -901,6 +901,57 @@ class TmdbHomeRailsTest {
         }
     }
 
+    @Test fun hiddenTmdbContinueCardLeavesTheHomeRailAndReturnsAfterAWatchedSave() {
+        val database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            AppDatabase::class.java,
+        ).build()
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val prefs = context.getSharedPreferences("tmdb_continue_hidden_home", android.content.Context.MODE_PRIVATE)
+                .also { it.edit().clear().commit() }
+            val dao = database.historyDao()
+            // Home and WebPlayback own separate store instances in production; they share only prefs.
+            val homeLibrary = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+            val playerLibrary = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+            runBlocking(Dispatchers.IO) {
+                playerLibrary.saveMovieProgress(157336, 1_397_000, "Interstellar").getOrThrow()
+                homeLibrary.hideMovie(157336).getOrThrow()
+            }
+            Fixture.libraryStore = homeLibrary
+            Fixture.tmdbFavorites = emptyList()
+            Fixture.seriesFavorites = emptyList()
+            LocalCatalogHomeFixture.favorites = emptyList()
+            val (controller, activity) = screen()
+            fun continueTags(): List<String> {
+                val rail = rail(activity, R.id.catalogContinueRail)
+                return (0 until rail.adapter!!.itemCount)
+                    .mapNotNull { rail.findViewHolderForAdapterPosition(it)?.itemView?.tag as? String }
+            }
+            assertFalse("hidden TMDb movie must leave the Home continue rail", "tmdb:movie:157336" in continueTags())
+            assertEquals("hiding never resets the stored position", 1_397_000L,
+                runBlocking(Dispatchers.IO) { homeLibrary.loadMovieProgress(157336) })
+
+            // The player unhides through its own instance; Home must reflect it without a restart.
+            runBlocking(Dispatchers.IO) {
+                playerLibrary.saveMovieProgress(157336, 1_397_000, "Interstellar").getOrThrow()
+            }
+            controller.pause().resume().visible()
+            val deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos()
+            do {
+                idle(activity, 50)
+                if ("tmdb:movie:157336" in continueTags()) break
+                Thread.sleep(10)
+            } while (System.nanoTime() < deadline)
+            assertTrue("watching again must restore the Home continue card: ${continueTags()}",
+                "tmdb:movie:157336" in continueTags())
+            controller.pause().stop().destroy()
+        } finally {
+            Fixture.libraryStore = null
+            database.close()
+        }
+    }
+
     class Fixture : LocalCatalogHomeFixture() {
         override val tmdbHomeEnabled: Boolean get() = true
         override fun createTmdbLibraryStore(): TmdbLibraryStore =

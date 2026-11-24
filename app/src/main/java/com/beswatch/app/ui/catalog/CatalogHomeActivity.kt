@@ -546,7 +546,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
                 } else emptyList()
                 val episodeCards = if (tmdbHomeEnabled) {
                     SeriesContinuePicker.latestPerSeries(
-                        tmdbLibraryStore.continuingEpisodes(16),
+                        tmdbLibraryStore.continuingEpisodes(16, excludeHidden = true),
                         seriesResumeStore::last,
                     )
                         .take(8)
@@ -1058,17 +1058,15 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val source = item?.source
         pendingHide = when {
             item?.tmdbMovieId != null -> lifecycleScope.async {
-                tmdbLibraryStore.clearMovieProgress(requireNotNull(item.tmdbMovieId))
+                // Hide keeps the stored position, so the same card can return after a real re-watch.
+                tmdbLibraryStore.hideMovie(requireNotNull(item.tmdbMovieId))
             }
             item?.tmdbSeriesId != null && item.seasonNumber != null && item.episodeNumber != null ->
                 lifecycleScope.async {
-                    tmdbLibraryStore.saveEpisodeProgress(
+                    tmdbLibraryStore.hideEpisode(
                         item.tmdbSeriesId,
                         item.seasonNumber,
                         item.episodeNumber,
-                        0,
-                        item.title,
-                        item.posterUrl,
                     )
                 }
             source != null -> sourceProgressStore.hide(source.ref)

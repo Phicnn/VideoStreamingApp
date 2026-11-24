@@ -1,5 +1,6 @@
 package com.beswatch.app.data.library
 
+import android.content.Context
 import androidx.room.Room
 import com.beswatch.app.data.archive.ArchiveProgressStore
 import com.beswatch.app.database.AppDatabase
@@ -126,6 +127,22 @@ class TmdbSeriesLibraryStoreTest {
         assertEquals(legacyTitle, library.continuingEpisodes(10).single().title)
         assertEquals(1, library.continuingEpisodes(10).single().seasonNumber)
         assertEquals(2, library.continuingEpisodes(10).single().episodeNumber)
+    }
+
+    @Test fun hiddenEpisodeStillFeedsTheSeriesDetailFallbackQuery() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val prefs = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("tmdb_continue_hidden_series_detail", Context.MODE_PRIVATE)
+            .also { it.edit().clear().commit() }
+        val library = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        library.saveEpisodeProgress(7, 1, 2, 42_000, "Episode Two").getOrThrow()
+        library.hideEpisode(7, 1, 2).getOrThrow()
+
+        // TmdbSeriesDetailsActivity.loadLastEpisode uses the default, non-hidden-aware query.
+        val detailFallback = library.continuingEpisodes(100).firstOrNull { it.seriesId == 7 }
+        assertEquals(1, detailFallback?.seasonNumber)
+        assertEquals(2, detailFallback?.episodeNumber)
+        assertEquals(42_000L, detailFallback?.position)
     }
 
     @Test fun roomVersionStaysOneAndNoMigrationIsNeeded() {

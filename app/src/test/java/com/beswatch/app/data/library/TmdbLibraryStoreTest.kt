@@ -1,5 +1,7 @@
 package com.beswatch.app.data.library
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.room.Room
 import com.beswatch.app.data.archive.ArchiveProgressStore
 import com.beswatch.app.database.AppDatabase
@@ -29,6 +31,11 @@ class TmdbLibraryStoreTest {
     }
 
     @After fun close() = database.close()
+
+    private fun hiddenPrefs(name: String): SharedPreferences =
+        RuntimeEnvironment.getApplication()
+            .getSharedPreferences("tmdb_continue_hidden_$name", Context.MODE_PRIVATE)
+            .also { it.edit().clear().commit() }
 
     @Test fun tmdbFavoritesShareTheExistingTableWithoutTouchingArchiveData() = runBlocking(Dispatchers.IO) {
         val dao = database.historyDao()
@@ -112,6 +119,88 @@ class TmdbLibraryStoreTest {
         assertEquals(456L, library.continuingMovies(10).single { it.movieId == 42 }.position)
     }
 
+    @Test fun hidingMovieOnlyRemovesItFromContinueAndKeepsStoredProgress() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val prefs = hiddenPrefs("movie")
+        val library = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        library.saveMovieProgress(42, 456, "Hidden Film").getOrThrow()
+        assertEquals(456L, library.loadMovieProgress(42))
+
+        assertTrue(library.hideMovie(42).isSuccess)
+        assertTrue("hidden movie must leave the Home continue query", library.continuingMovies(10).isEmpty())
+        assertEquals("hiding never resets the stored position", 456L, library.loadMovieProgress(42))
+        assertEquals("only the canonical key is persisted", setOf("tmdb:movie:42"),
+            prefs.getStringSet("hidden", emptySet()))
+        assertTrue("the hidden marker is persisted across store instances",
+            TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs).continuingMovies(10).isEmpty())
+
+        library.saveMovieProgress(42, 789, "Hidden Film").getOrThrow()
+        assertEquals("watching again unhides the movie at its new position", 789L,
+            library.continuingMovies(10).single { it.movieId == 42 }.position)
+        assertEquals(789L, library.loadMovieProgress(42))
+        assertTrue("the persisted hidden marker is cleared by the save",
+            "tmdb:movie:42" !in prefs.getStringSet("hidden", emptySet()).orEmpty())
+        assertTrue(library.hideMovie(0).isFailure)
+    }
+
+    @Test fun hidingEpisodeAffectsOnlyTheHiddenAwareQueryAndSavingUnhides() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val prefs = hiddenPrefs("episode")
+        val library = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        library.saveEpisodeProgress(9, 1, 2, 37_000, "Episode Two").getOrThrow()
+
+        assertTrue(library.hideEpisode(9, 1, 2).isSuccess)
+        assertTrue("hidden episode must leave the Home-specific query",
+            library.continuingEpisodes(10, excludeHidden = true).isEmpty())
+        assertEquals("series detail keeps the default query", 37_000L,
+            library.continuingEpisodes(10).single().position)
+        assertEquals("series detail keeps the explicit default query", 37_000L,
+            library.continuingEpisodes(10, excludeHidden = false).single().position)
+        assertEquals("hiding never resets the stored episode position", 37_000L,
+            library.loadEpisodeProgress(9, 1, 2))
+        assertEquals(setOf("tmdb:tv:9:s01e02"), prefs.getStringSet("hidden", emptySet()))
+
+        library.saveEpisodeProgress(9, 1, 2, 74_000, "Episode Two").getOrThrow()
+        assertEquals(74_000L, library.continuingEpisodes(10, excludeHidden = true).single().position)
+        assertEquals(74_000L, library.loadEpisodeProgress(9, 1, 2))
+        assertTrue("tmdb:tv:9:s01e02" !in prefs.getStringSet("hidden", emptySet()).orEmpty())
+        assertTrue(library.hideEpisode(0, 1, 2).isFailure)
+    }
+
+    @Test fun hideAndSaveFromDifferentInstancesShareTheSameHiddenDocument() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val prefs = hiddenPrefs("cross-instance-movie")
+        val home = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        val player = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        home.saveMovieProgress(42, 456, "Cross Film").getOrThrow()
+
+        assertTrue(home.hideMovie(42).isSuccess)
+        assertTrue("hidden instantly excludes the movie", home.continuingMovies(10).isEmpty())
+
+        // Playback saves through a separate store instance. The Home instance must observe the
+        // unhide immediately because the hidden document lives in SharedPreferences, not in its cache.
+        assertTrue(player.saveMovieProgress(42, 789, "Cross Film").isSuccess)
+        val returned = home.continuingMovies(10).single { it.movieId == 42 }
+        assertEquals(789L, returned.position)
+        assertEquals(789L, home.loadMovieProgress(42))
+    }
+
+    @Test fun episodeHideAndSaveFromDifferentInstancesShareTheSameHiddenDocument() = runBlocking(Dispatchers.IO) {
+        val dao = database.historyDao()
+        val prefs = hiddenPrefs("cross-instance-episode")
+        val home = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        val player = TmdbLibraryStore(dao = { dao }, hiddenPreferences = prefs)
+        home.saveEpisodeProgress(9, 1, 2, 37_000, "Episode Two").getOrThrow()
+
+        assertTrue(home.hideEpisode(9, 1, 2).isSuccess)
+        assertTrue(home.continuingEpisodes(10, excludeHidden = true).isEmpty())
+
+        assertTrue(player.saveEpisodeProgress(9, 1, 2, 74_000, "Episode Two").isSuccess)
+        val returned = home.continuingEpisodes(10, excludeHidden = true).single()
+        assertEquals(74_000L, returned.position)
+        assertEquals(74_000L, home.loadEpisodeProgress(9, 1, 2))
+    }
+
     @Test fun movieProgressIsKeyedByTmdbMovieAndNeverLeaksIntoEpisodes() = runBlocking(Dispatchers.IO) {
         val dao = database.historyDao()
         val library = TmdbLibraryStore(dao = { dao })
@@ -126,8 +215,10 @@ class TmdbLibraryStoreTest {
         val movieCards = library.continuingMovies(10)
         assertEquals(listOf(157336), movieCards.map { it.movieId })
         assertEquals(5_075_000L, movieCards.single().position)
-        assertTrue(library.clearMovieProgress(157336).isSuccess)
+        // Position 0 is not continue progress even though the row remains readable.
+        assertTrue(library.saveMovieProgress(157336, 0).isSuccess)
         assertEquals(0L, library.loadMovieProgress(157336))
+        assertTrue(library.continuingMovies(10).isEmpty())
     }
 
     @Test fun invalidMovieProgressIsRejected() = runBlocking(Dispatchers.IO) {

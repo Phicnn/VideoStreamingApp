@@ -1,6 +1,7 @@
 package com.beswatch.app.data.library
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.beswatch.app.database.AppDatabase
 import com.beswatch.app.database.HistoryDao
 import com.beswatch.app.database.WatchHistoryEntity
@@ -24,9 +25,24 @@ data class TmdbFavorite(
  */
 class TmdbLibraryStore internal constructor(
     private val dao: () -> HistoryDao,
+    private val hiddenPreferences: SharedPreferences? = null,
     private val mutex: Mutex = Mutex(),
 ) {
-    constructor(context: Context) : this({ AppDatabase.getDatabase(context.applicationContext).historyDao() })
+    constructor(context: Context) : this(
+        { AppDatabase.getDatabase(context.applicationContext).historyDao() },
+        context.applicationContext.getSharedPreferences(HIDDEN_DOCUMENT, Context.MODE_PRIVATE),
+    )
+
+    // Read on every query (all callers hold the mutex): hide/save through another store instance
+    // for the same preference document must be visible immediately, without a per-instance cache.
+    private fun hiddenIds(): Set<String> =
+        hiddenPreferences?.getStringSet(HIDDEN_KEY, emptySet())?.toSet().orEmpty()
+
+    private fun writeHidden(ids: Set<String>) {
+        check(hiddenPreferences?.edit()?.putStringSet(HIDDEN_KEY, ids)?.commit() != false) {
+            "Hidden TMDb continue items could not be saved"
+        }
+    }
 
     suspend fun isFavorite(movieId: Int): Boolean {
         if (movieId <= 0) return false
@@ -137,6 +153,7 @@ class TmdbLibraryStore internal constructor(
                             isFavorite = previous?.isFavorite == true,
                         )
                     )
+                    if (id in hiddenIds()) writeHidden(hiddenIds() - id)
                     Result.success(Unit)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -168,10 +185,11 @@ class TmdbLibraryStore internal constructor(
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
+                    val hidden = hiddenIds()
                     dao().getAllHistory().asSequence().mapNotNull { row ->
                         val parsed = TmdbLibraryKey.parse(row.id) as? TmdbLibraryKey.Parsed.Movie
                             ?: return@mapNotNull null
-                        if (row.currentPosition <= 0) return@mapNotNull null
+                        if (row.currentPosition <= 0 || row.id in hidden) return@mapNotNull null
                         TmdbMovieProgress(
                             movieId = parsed.id,
                             position = row.currentPosition,
@@ -188,11 +206,6 @@ class TmdbLibraryStore internal constructor(
                 }
             }
         }
-    }
-
-    suspend fun clearMovieProgress(movieId: Int): Result<Unit> {
-        if (movieId <= 0) return Result.failure(IllegalArgumentException("Invalid TMDb movie id"))
-        return saveMovieProgress(movieId, 0)
     }
 
     // ---------------------------------------------------------------- TV additions
@@ -317,6 +330,7 @@ class TmdbLibraryStore internal constructor(
                             isFavorite = false,
                         )
                     )
+                    if (id in hiddenIds()) writeHidden(hiddenIds() - id)
                     Result.success(Unit)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -358,16 +372,18 @@ class TmdbLibraryStore internal constructor(
         }
     }
 
-    suspend fun continuingEpisodes(limit: Int): List<TmdbEpisodeProgress> {
+    suspend fun continuingEpisodes(limit: Int, excludeHidden: Boolean = false): List<TmdbEpisodeProgress> {
         if (limit <= 0) return emptyList()
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
+                    val hidden = if (excludeHidden) hiddenIds() else emptySet()
                     dao().getAllHistory().asSequence().mapNotNull { row ->
                         val key = TmdbLibraryKey.parse(row.id) as? TmdbLibraryKey.Parsed.Episode
                             ?: return@mapNotNull null
                         if (row.isFavorite || row.currentPosition <= 0 || row.currentPosition < 0 ||
-                            row.seasonIndex != key.seasonNumber || row.episodeIndex != key.episodeNumber
+                            row.seasonIndex != key.seasonNumber || row.episodeIndex != key.episodeNumber ||
+                            row.id in hidden
                         ) {
                             return@mapNotNull null
                         }
@@ -399,6 +415,33 @@ class TmdbLibraryStore internal constructor(
         }
     }
 
+    /** Hides only the canonical continue key; the stored position is never touched. */
+    suspend fun hideMovie(movieId: Int): Result<Unit> {
+        if (movieId <= 0) return Result.failure(IllegalArgumentException("Invalid TMDb movie id"))
+        return hide(TmdbLibraryKey.movie(movieId))
+    }
+
+    /** Hides only the canonical continue key; the stored position is never touched. */
+    suspend fun hideEpisode(seriesId: Int, seasonNumber: Int, episodeNumber: Int): Result<Unit> {
+        if (seriesId <= 0 || seasonNumber < 0 || episodeNumber < 0) {
+            return Result.failure(IllegalArgumentException("Invalid TMDb episode progress"))
+        }
+        return hide(TmdbLibraryKey.episode(seriesId, seasonNumber, episodeNumber))
+    }
+
+    private suspend fun hide(key: String): Result<Unit> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                writeHidden(hiddenIds() + key)
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+        }
+    }
+
     private fun safePoster(value: String?): String? = value?.trim()?.takeIf {
         Regex("https://image\\.tmdb\\.org/t/p/(?:w500|w780)/[A-Za-z0-9_-]{1,180}\\.(?:jpg|png|webp)")
             .matches(it)
@@ -416,5 +459,7 @@ class TmdbLibraryStore internal constructor(
 
         private const val PREFIX = "tmdb:movie:"
         private const val SERIES_FAVORITE_SENTINEL = -1
+        private const val HIDDEN_DOCUMENT = "tmdb_continue_hidden"
+        private const val HIDDEN_KEY = "hidden"
     }
 }
