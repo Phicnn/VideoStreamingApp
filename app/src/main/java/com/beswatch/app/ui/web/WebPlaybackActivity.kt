@@ -27,6 +27,7 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
 import com.beswatch.app.BuildConfig
 import com.beswatch.app.R
 import com.beswatch.app.data.library.EpisodeTitleFormatter
@@ -100,6 +101,11 @@ open class WebPlaybackActivity : Activity() {
     private var nextEpisodeButton: Button? = null
     private var subtitleButton: Button? = null
     private var subtitleOverlay: TextView? = null
+    private var loadingOverlay: TextView? = null
+    private var retryButton: Button? = null
+    private var retryInFlight = false
+    private var retryStartPositionMs: Long? = null
+    private val health = WebPlaybackHealth()
     private var trCues: List<WebVttCue> = emptyList()
     private var enCues: List<WebVttCue> = emptyList()
     private var subtitleLanguage: String? = null
@@ -112,6 +118,12 @@ open class WebPlaybackActivity : Activity() {
 
     private val startPositionMs: Long
         get() = intent.getLongExtra(EXTRA_START_POSITION_MS, 0L).coerceAtLeast(0L)
+
+    /** A retry resumes from where the stall was observed; otherwise the original intent applies. */
+    private val requestedStartPositionMs: Long
+        get() = retryStartPositionMs ?: startPositionMs
+    private val hasStartPositionRequest: Boolean
+        get() = retryStartPositionMs != null || intent.hasExtra(EXTRA_START_POSITION_MS)
     private val tmdbId: Int
         get() = intent.getIntExtra(EXTRA_TMDB_ID, 0)
     private val mediaTitle: String
@@ -170,8 +182,49 @@ open class WebPlaybackActivity : Activity() {
             ).apply { bottomMargin = (150 * resources.displayMetrics.density).toInt() }
         }
         root.addView(subtitleOverlay)
+        val density = resources.displayMetrics.density
+        loadingOverlay = TextView(this).apply {
+            text = getString(R.string.web_player_loading)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(180, 0, 0, 0))
+            setPadding((20 * density).toInt(), (8 * density).toInt(), (20 * density).toInt(), (8 * density).toInt())
+            maxLines = 1
+            isFocusable = false
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            )
+        }
+        root.addView(loadingOverlay)
         root.addView(errorView)
+        retryButton = Button(this).apply {
+            text = getString(R.string.web_player_retry)
+            contentDescription = text
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minWidth = 0
+            minHeight = 0
+            setPadding((24 * density).toInt(), 0, (24 * density).toInt(), 0)
+            setBackgroundResource(R.drawable.catalog_card_background)
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                (56 * density).toInt(),
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply { bottomMargin = (120 * density).toInt() }
+            setOnClickListener { retryPlayback() }
+        }
+        root.addView(retryButton)
         setContentView(root)
+        applyHealthUi()
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         CookieManager.getInstance().setAcceptCookie(true)
         configureWebView()
@@ -508,6 +561,9 @@ open class WebPlaybackActivity : Activity() {
         errorView.visibility = View.GONE
         webView.requestFocus()
         hideSystemBars()
+        retryInFlight = false
+        health.reset()
+        applyHealthUi()
         if (playbackSubject is PlaybackSubject.SeriesEpisode) loadSubtitlesIfNeeded()
         if (!mediaProbeRunning) {
             mediaProbeRunning = true
@@ -627,25 +683,40 @@ open class WebPlaybackActivity : Activity() {
         val duration = decoded.optDouble("d", 0.0)
         val paused = decoded.optBoolean("p", true)
         val ready = decoded.optInt("s", 0)
+        // A confirmed ERROR is cleared only by the manual retry, never by a later probe.
+        if (health.state == WebPlaybackHealthState.ERROR) return
+        val errorCode = decoded.optInt("e", 0)
+        health.update(
+            paused = paused,
+            readyState = ready,
+            timeMs = (time * 1000).toLong(),
+            errorCode = errorCode,
+        )
+        if (errorCode != 0) {
+            showError(getString(R.string.web_player_load_failed, errorCode))
+            return
+        }
+        applyHealthUi()
         if (duration <= 60.0 || ready < 1) return
         lastObservedPositionMs = (time * 1000).toLong()
         renderSubtitleAt(time)
         if (subtitleLanguage == null) disableProviderTextTracks()
-        val hasStartRequest = intent.hasExtra(EXTRA_START_POSITION_MS)
-        if (!resumeApplied && hasStartRequest && duration * 1000 > startPositionMs + 5_000) {
+        val requestedStart = requestedStartPositionMs
+        val hasStartRequest = hasStartPositionRequest
+        if (!resumeApplied && hasStartRequest && duration * 1000 > requestedStart + 5_000) {
             resumeApplied = true
-            val seconds = startPositionMs / 1000.0
+            val seconds = requestedStart / 1000.0
             webView.evaluateJavascript(
                 "(function(){var v=document.querySelector('video');if(v){v.currentTime=$seconds;v.play();return v.currentTime;}})()",
-            ) { Log.i(TAG, "resume seek to ${startPositionMs}ms result=$it") }
+            ) { Log.i(TAG, "resume seek to ${requestedStart}ms result=$it") }
         }
         if (time <= 5.0) return
-        if (hasStartRequest && startPositionMs > 5_000 &&
-            time * 1000 + 3_000 < startPositionMs
+        if (hasStartRequest && requestedStart > 5_000 &&
+            time * 1000 + 3_000 < requestedStart
         ) {
             return
         }
-        if (hasStartRequest && startPositionMs < 5_000 && time > 30.0) {
+        if (hasStartRequest && requestedStart < 5_000 && time > 30.0) {
             return
         }
         val now = android.os.SystemClock.elapsedRealtime()
@@ -655,10 +726,66 @@ open class WebPlaybackActivity : Activity() {
         }
     }
 
+    /** Reflects the current pure health state onto the transient overlay and the retry action. */
+    private fun applyHealthUi() {
+        val state = health.state
+        loadingOverlay?.visibility =
+            if (state == WebPlaybackHealthState.BUFFERING || state == WebPlaybackHealthState.STALLED) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        val retry = retryButton ?: return
+        val shouldShow =
+            (state == WebPlaybackHealthState.STALLED || state == WebPlaybackHealthState.ERROR) &&
+                loadedPageUrl != null && !retryInFlight
+        retry.isEnabled = !retryInFlight
+        if (retry.isVisible == shouldShow) return
+        val hadFocus = retry.hasFocus()
+        retry.isVisible = shouldShow
+        if (shouldShow) {
+            val focus = currentFocus
+            if (state == WebPlaybackHealthState.ERROR) {
+                // The player surface is hidden on ERROR; the retry action is the only D-pad target.
+                retry.requestFocus()
+            } else if (webView.hasFocus() || (focus == null && webView.visibility == View.VISIBLE)) {
+                // STALLED keeps the normal play controls untouched: only take focus from the surface.
+                retry.requestFocus()
+            }
+        } else if (hadFocus) {
+            restorePlayerFocus()
+        }
+    }
+
+    /** Returns focus to the player surface when the retry action disappears. */
+    internal open fun restorePlayerFocus() {
+        webView.requestFocus()
+    }
+
+    /** Exactly one manual attempt: reloads only the already-validated page URL and its embed. */
+    internal fun retryPlayback() {
+        if (retryInFlight) return
+        val url = loadedPageUrl ?: return
+        retryInFlight = true
+        retryStartPositionMs = lastObservedPositionMs.takeIf { it > 0L }
+        resumeApplied = false
+        health.reset()
+        applyHealthUi()
+        executeRetryLoad(url)
+    }
+
+    /** Test seam for the validated-page retry load; production delegates to [loadPage]. */
+    internal open fun executeRetryLoad(url: String) {
+        loadPage(url)
+    }
+
     private fun showError(message: String) {
         webView.visibility = View.INVISIBLE
         errorView.text = message
         errorView.visibility = View.VISIBLE
+        retryInFlight = false
+        health.reset(WebPlaybackHealthState.ERROR)
+        applyHealthUi()
     }
 
     private fun hideSystemBars() {
@@ -697,6 +824,26 @@ open class WebPlaybackActivity : Activity() {
         val next = nextEpisodeButton
         val subtitle = subtitleButton
         val focused = currentFocus
+        val retry = retryButton
+        if (retry != null && retry.isShown && (focused === retry || retry.hasFocus())) {
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    event.keyCode == KeyEvent.KEYCODE_ENTER ||
+                    event.keyCode == KeyEvent.KEYCODE_SPACE)
+            ) {
+                retryPlayback()
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+            ) {
+                // Keep focus on the only actionable control while the player is stalled/failed.
+                return true
+            }
+        }
         if (focused === next || focused === subtitle) {
             if (event.action == KeyEvent.ACTION_DOWN &&
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||

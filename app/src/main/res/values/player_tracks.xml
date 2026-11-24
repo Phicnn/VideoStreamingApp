@@ -18,6 +18,8 @@
     <string name="web_player_load_failed">Oynatıcı yüklenemedi (%1$d).</string>
     <string name="web_player_embed_not_found">Sağlayıcı oynatıcı adresi bulunamadı.</string>
     <string name="web_player_next_episode">Sonraki Bölüm</string>
+    <string name="web_player_loading">Yükleniyor…</string>
+    <string name="web_player_retry">Yeniden Dene</string>
     <string name="web_player_subtitle">Altyazı</string>
     <string name="web_player_subtitle_active">Altyazı: %1$s</string>
     <string name="web_player_subtitle_turkish">Türkçe</string>
