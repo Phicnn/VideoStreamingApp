@@ -7,7 +7,7 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
 - **BUL-02:** `79f83fa`. **BUL-03:** `20abd55`. **BUL-05:** `4174b16`.
-- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** `41fed9b`. **Parti 1+2:** `4e6a9e2` (PO accepted 2026-11-23).
+- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** `41fed9b`. **Parti 1+2:** `4e6a9e2`; **Parti 4:** `857ed2d` (PO accepted 2026-11-24).
 - **Parti 1+2 done (`4e6a9e2`):** QA-06/13/08 + QA-10 by DeepSeek; QA-001/002 3/3 each, device TV720p+Pixel PASS,
   root targeted **21/21 + 22/22** verified, full **900/900**, lint **0/295**; Vestel NOT RUN. Evidence `.gradle/beswatch-parti1/` + `parti2/`.
   Other suspensions, UI 08.4, lint cleanup, unrelated refactoring barred; `opencode.json` not restored.
@@ -54,17 +54,12 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 
 ## S0 special season label
 
-- `TmdbSeriesDetailsActivity.seasonLabel` maps only the exact TMDb S0 mojibake `"Ã–zel GÃ¶sterim"` to
-  `"Özel Gösterim"`. The Mentalist shows `S0 | Specials | Özel Gösterim | 2`; S1/S2 labels and episode
-  lists are unchanged. The English `Specials` base remains for UI 08 design consideration.
-- Focused **20/20 PASS**; full unit suite **878/878 PASS**; Debug/Release/AndroidTest **PASS**; lint
-  **PASS — 0 errors, 287 warnings**; TV 720p and Pixel 8a S0/S1/S2 regressions **PASS**. Real playback,
-  Next Episode, live resume, tablet, physical TV/1080p/4K and instrumentation: **NOT RUN**.
+- `seasonLabel` maps only the exact TMDb S0 mojibake to `Özel Gösterim` (season 0 only; `c8baa07`); the
+  English `Specials` base remains for UI 08 design consideration. Verification detail: handoff §20.
 
 ## Historical cleanup
 
-- BUL-01/02/03 dead-code cleanup remains recorded in handoff §§15–17 and `docs/archive/`; active
-  resources, models and player paths were retained.
+- BUL-01/02/03 dead-code cleanup is recorded in handoff §§15–17 and `docs/archive/`.
 
 ## BUL-05 — Duplicate WEB sources
 
@@ -80,20 +75,27 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 
 ## BUL-16 — AppCompat tint lint
 
-- Five `android:tint` attributes became `app:tint` in the two UI 05/06 layouts; no view, drawable, color,
-  state-list or hierarchy change. Historical BUL-16 was 0/287; UI 08 supersedes it at 0/295; not cleaned.
+- Five `android:tint`→`app:tint` fixes in UI 05/06 layouts (`93bc3a9`); historical 0 errors/287 warnings,
+  current lint is 0 errors/295 warnings (not cleaned). Detail: handoff §19.
 
 ## Verification
 
-- UI 08 B+ evidence above is current: full **883/883**, lint **0 errors/295 warnings**, TV 720p + Pixel 8a
-  **PASS**; real media, live Next Episode/resume, tablet, physical TV, instrumentation **NOT RUN**.
+- Latest full suite **907/907**; lint **0/295**; Parti 1+2+4 device TV720p+Pixel **PASS**; retest partial (below).
+  Real media, live Next Episode/resume, tablet, physical TV, instrumentation **NOT RUN**.
 
 ## Remaining work / limits
 
-- Physical TV QA (Vestel report, old `826a6ed` APK → `41fed9b` map): decisions closed 2026-11-23 — QA-04 dual
-  path (WEB→WebView/direct→Media3), QA-03 unhide=V3 §6, QA-08 https prefix, QA-10 Son kontrol, QA-07 audio out.
-  Parti 1 (QA-06/13/08) + Parti 2 (QA-10) done; **Parti 3 (QA-11/05)** + QA-01/02/03/07/12 device retests pending.
-- UI 08.4 live playback/subtitles/Next Episode; tablet + physical TV QA; 295 lint warnings; BUL-05 follow-ups.
+- Physical TV QA decisions closed 2026-11-23: QA-04 dual path, QA-03 unhide=V3 §6, QA-08 https prefix, QA-10
+  Son kontrol, QA-07 audio out.
+- Retest (2026-11-24, `97a861d` APK, emulator-only, `.gradle/beswatch-retest/`): QA-12 **PASS**; QA-03 Pixel
+  **PASS** (TV NOT RUN; TMDb hide resets position — open); **QA-01/02 FAIL** (baseline `bbc55a7` favorite-gate;
+  embedded Listem stale on return); QA-07 **BLOCKED**. Weak-green pins disclosed; superseded by Parti 4.
+- Parti 4 done (`857ed2d`, PO accepted 2026-11-24): QA-01(a) favorite-gates removed (`TmdbLibraryStore`
+  :156/:174); QA-02 embedded Listem refresh on detail return + focus restore. Red-first 2 FAIL; root verified
+  targeted **128/128**, full **907/907**, lint **0/295**; device TV+Pixel **PASS** (favorite continue
+  Home+Listem; unfavorite→Back 1.2 s; Interstellar regression). Evidence `.gradle/beswatch-parti4/`.
+- Open: Parti 3 (QA-11/05), QA-03 TV + TMDb hide, QA-07 retry; UI 08.4; tablet + physical TV QA;
+  295 lint warnings; BUL-05 follow-ups.
 
 ## Reading
 
