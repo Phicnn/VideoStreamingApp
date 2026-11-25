@@ -7,7 +7,7 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 - **UI 01–06:** `6e860f9`. **UI 07 + UI 07.1:** `d0b0264`.
 - **Data safety (BUL-06 + BUL-04):** `3251393`. **BUL-07:** `e48228d`. **BUL-01:** `26521a3`.
 - **BUL-02:** `79f83fa`. **BUL-03:** `20abd55`. **BUL-05:** `4174b16`.
-- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** `41fed9b`. **Parti 1+2:** `4e6a9e2`; **Parti 3:** `d0c1b36`; **Parti 4:** `857ed2d`; **Parti 5:** `9a81dcb` (PO accepted 2026-11-24).
+- **BUL-16:** `93bc3a9`. **S0 label fix:** `c8baa07`. **UI 08 B+:** `41fed9b`. **Parti 1+2:** `4e6a9e2`; **Parti 3:** `d0c1b36`; **Parti 4:** `857ed2d`; **Parti 5:** `9a81dcb` (PO accepted 2026-11-24); **Parti 6:** `8198ff6` (PO accepted 2026-11-25).
 - **Parti 1+2 done (`4e6a9e2`):** QA-06/13/08 + QA-10 by DeepSeek; QA-001/002 3/3 each, device TV720p+Pixel PASS,
   root targeted **21/21 + 22/22** verified, full **900/900**, lint **0/295**; Vestel NOT RUN. Evidence `.gradle/beswatch-parti1/` + `parti2/`.
   Other suspensions, UI 08.4, lint cleanup, unrelated refactoring barred; `opencode.json` not restored.
@@ -88,11 +88,11 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 - Physical TV QA campaign (QA-01–13) CLOSED 2026-11-24: 12/13 resolved, PO-accepted and committed
   (`4e6a9e2`, `857ed2d`, `9a81dcb`, `d0c1b36`); decisions, retest roots, evidence and residues:
   `docs/archive/PHYSICAL_TV_QA-2026-11-24.md`.
-- Parti 6 (2026-11-25, uncommitted): phone `catalogSeriesShortcut` removed (nav map null-safe; TV ray
-  unchanged; `tmdb_series_title` kept); QA-009 PASS with **ÇELİŞKİ** — prompt expected a standalone list
-  launch; actual pre-existing behavior is in-shell `TMDB_SERIES` navigation (confirmed at HEAD; the real
-  contract is now pinned); root targeted **55/55**, full **931/931**, lint **0/295**; device TV+Pixel PASS;
-  tablet NOT RUN. Evidence `.gradle/beswatch-parti6/`. PO pending user; PROJECT_STRUCTURE §4/§10 corrected.
+- Parti 6 done (`8198ff6`, PO accepted 2026-11-25): phone `catalogSeriesShortcut` removed (nav map
+  null-safe; TV ray unchanged; `tmdb_series_title` kept); QA-009 PASS with **ÇELİŞKİ** — prompt expected a
+  standalone list launch; actual pre-existing behavior is in-shell `TMDB_SERIES` navigation (confirmed at
+  HEAD; real contract pinned); root targeted **55/55**, full **931/931**, lint **0/295**; device TV+Pixel
+  PASS; tablet NOT RUN. Evidence `.gradle/beswatch-parti6/`; PROJECT_STRUCTURE §4/§10 corrected.
 - Open: QA-07 subtitle verification leg (BLOCKED last attempt); QA-05 ERROR live (unit-covered);
   UI 08.4; tablet + physical TV QA; 295 lint warnings; BUL-05 follow-ups; `TmdbSeriesListActivity`
   orphan (production-unreachable, pre-existing) — keep-or-remove decision pending.
