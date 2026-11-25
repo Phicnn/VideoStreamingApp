@@ -282,12 +282,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
             override fun onChildViewDetachedFromWindow(view: View) {}
         })
         ViewCompat.setAccessibilityHeading(content.catalogContinueHeading, true)
-        navigation = mapOf(
-            CatalogSection.HOME to binding.catalogNavHome,
-            CatalogSection.DISCOVER to binding.catalogNavDiscover,
-            CatalogSection.MOVIES to (binding.catalogRailMovies ?: content.catalogNavMovies),
-            CatalogSection.TMDB_SERIES to (binding.catalogRailSeries ?: content.catalogSeriesShortcut)
-        )
+        val nav = mutableMapOf<CatalogSection, View>()
+        nav[CatalogSection.HOME] = binding.catalogNavHome
+        nav[CatalogSection.DISCOVER] = binding.catalogNavDiscover
+        nav[CatalogSection.MOVIES] = binding.catalogRailMovies ?: content.catalogNavMovies
+        binding.catalogRailSeries?.let { nav[CatalogSection.TMDB_SERIES] = it }
+        navigation = nav
         navigation.forEach { (section, button) ->
             button.setOnClickListener {
                 if (section == CatalogSection.TMDB_SERIES && !tmdbHomeEnabled) {
@@ -299,8 +299,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         content.catalogNavMovies.setOnClickListener { selectKind(CatalogSection.MOVIES) }
         content.catalogNavSeries.setOnClickListener { selectKind(CatalogSection.SERIES) }
-        content.catalogSeriesShortcut.isVisible = tmdbHomeEnabled && binding.catalogRailSeries == null &&
-            activeSection == CatalogSection.HOME
         binding.catalogNavDiscover.setOnClickListener { navigateTo(CatalogSection.DISCOVER, binding.catalogNavDiscover.hasFocus()) }
         content.catalogFilterAll.setOnClickListener { selectKind(CatalogSection.DISCOVER) }
         binding.catalogNavMyList.setOnClickListener {
@@ -1781,7 +1779,6 @@ open class CatalogHomeActivity : AppCompatActivity() {
         layoutReady = false
         val state = sectionStates.getValue(section)
         val home = section == CatalogSection.HOME
-        content.catalogSeriesShortcut.isVisible = tmdbHomeEnabled && binding.catalogRailSeries == null && home
         if (tmdbHomeEnabled && isTmdbSection(section)) {
             renderTmdbSection(section, state, preserveGridPosition)
             return

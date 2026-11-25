@@ -4,8 +4,6 @@
   <ImageButton android:id="@+id/catalogSettings" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:src="@drawable/settings_gear" app:tint="@color/app_text_primary" android:background="@drawable/catalog_card_background" android:contentDescription="@string/settings_title" android:focusable="true" android:focusableInTouchMode="false" />
     </LinearLayout>
 
-    <Button android:id="@+id/catalogSeriesShortcut" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:background="@drawable/catalog_card_background" android:text="@string/tmdb_series_title" android:textAllCaps="false" android:textColor="@color/app_text_primary" android:visibility="gone" />
-
     <ScrollView android:id="@+id/catalogHomeScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true" android:saveEnabled="false">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="4dp">
             <TextView android:id="@+id/catalogHomeEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/catalog_empty" android:textColor="@color/app_text_secondary" android:visibility="gone" />

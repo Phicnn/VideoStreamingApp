@@ -337,15 +337,11 @@ class TmdbHomeRailsTest {
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
-    fun phoneHeaderAndSeriesShortcutShareResponsiveShell() {
+    fun phoneHeaderHasNoSeriesShortcut() {
         val (controller, activity) = screen()
+        idle(activity, 200)
         assertTrue(activity.findViewById<View>(R.id.catalogBrandHeader).isShown)
-        val shortcut = activity.findViewById<View>(R.id.catalogSeriesShortcut)
-        assertTrue(shortcut.isShown)
-        shortcut.performClick(); idle(activity, 200)
-        assertTrue(activity.findViewById<View>(R.id.catalogBrandHeader).isShown)
-        assertFalse(shortcut.isShown)
-        assertEquals(2, rail(activity, R.id.catalogGrid).adapter!!.itemCount)
+        assertNoPhoneSeriesShortcut(activity)
         controller.pause().stop().destroy()
     }
 
@@ -403,17 +399,39 @@ class TmdbHomeRailsTest {
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
-    fun phoneDizilerShortcutStaysInTheSharedShell() {
+    fun phonePopularSeriesActionStillOpensTheSharedSeriesSection() {
         val (controller, activity) = screen()
-        val shortcut = activity.findViewById<View>(R.id.catalogSeriesShortcut)
-        assertTrue(shortcut.isShown)
-        shortcut.performClick()
+        idle(activity, 200)
+        assertNoPhoneSeriesShortcut(activity)
+        val popularAll = activity.findViewById<View>(R.id.catalogSeriesPopularAll)
+        assertTrue("the Popüler Diziler rail action must remain on phone", popularAll.isShown)
+        popularAll.performClick()
         idle(activity, 200)
         assertNull(shadowOf(activity).nextStartedActivity)
         assertTrue(activity.findViewById<View>(R.id.catalogDiscover).isShown)
-        assertFalse(activity.findViewById<View>(R.id.catalogSeriesShortcut).isShown)
+        assertEquals(
+            activity.getString(R.string.tmdb_series_title),
+            activity.findViewById<TextView>(R.id.catalogHeading).text.toString(),
+        )
         assertEquals(2, rail(activity, R.id.catalogGrid).adapter!!.itemCount)
         controller.pause().stop().destroy()
+    }
+
+    private fun assertNoPhoneSeriesShortcut(activity: Fixture) {
+        assertEquals(
+            "the removed series shortcut id must no longer be generated",
+            0,
+            activity.resources.getIdentifier("catalogSeriesShortcut", "id", activity.packageName),
+        )
+        // The shortcut was a sibling of the brand header; the Discover "Diziler" chip lives inside
+        // the scroll content and must remain, so only the header container is checked here.
+        val headerContainer = activity.findViewById<View>(R.id.catalogBrandHeader).parent as ViewGroup
+        val shortcutLabel = activity.getString(R.string.tmdb_series_title)
+        val noHeaderShortcut = (0 until headerContainer.childCount)
+            .map { headerContainer.getChildAt(it) }
+            .filterIsInstance<Button>()
+            .none { it.text?.toString() == shortcutLabel }
+        assertTrue("no legacy series shortcut button may remain next to the header", noHeaderShortcut)
     }
 
     @Test fun dizilerDetailBackReturnsToTheSameGridCardWithRailVisible() {
