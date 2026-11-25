@@ -111,7 +111,8 @@ kalırsa satır/etiket düşer.
   `HomePosterCard`, ana sayfanın kompakt afiş boyutlarını diğer grid'lerden ayrı tutar.
   Home TMDB rafları bağımsızdır: Popüler Filmler, Trend/Keşfet ve **Popüler Diziler**. Dizi rafı
   `TmdbTvRepository.popular(1)`, gerçek TMDb CDN posterleri, kendi loading/error/Retry durumu,
-  `TmdbSeriesDetailsActivity` kart yolu ve `TmdbSeriesListActivity` "Tümünü gör" yolunu kullanır.
+  `TmdbSeriesDetailsActivity` kart yolu ve kabuk içi `TMDB_SERIES` "Tümünü gör" yolunu kullanır
+  (`TmdbSeriesListActivity` üretim gezinmesinden erişilemez — kaldırma kararı bekliyor).
 - `CatalogGenreControls`: gerçek türler için kararlı anahtarlı kısa çip satırı ve sağda modal tür paneli;
   seçili tür kırmızı, kumanda odağı beyaz çerçeveyle ayrılır. `CatalogSectionState.genreId` bölüm bazında
   seçimi saklar; panel Geri ile kapanır ve odağı açan düğmeye verir, duruşta kapatılır.
@@ -412,7 +413,8 @@ https://example.com/episode-2.mp4
   kartına iner; navigasyon rayına sarmaz. `focusFirstCard` touch modunda `requestFocusFromTouch`
   kullanır; bu davranış `firstDownAfterTouchingMoreStaysInTheCatalogueRows` ile korunur.
 - Telefon/tablet: alt navigasyon beş hedef (Ana Sayfa, Keşfet, Listem, Kaynaklar, Ara) + başlıkta dişli;
-  TMDb etkinken başlığın altında **Diziler** kısayolu aynı `TMDB_SERIES` kabuk bölümünü açar.
+  Başlık `catalogSeriesShortcut` kısayolu kaldırıldı (2026-11-25); telefonda `TMDB_SERIES` bölümüne giriş
+  Home Popüler Diziler "Tümünü gör" üzerinden, TV'de ray düğmesiyle.
 - Yerleşim varyantları: `layout`, `layout-w600dp`, `layout-television`, `layout-w600dp-television`;
   aynı binding kimlikleri korunur. Sütun sayısı 2/4/5 (TV). Kaynaklar responsive
   `activity_unified_sources.xml` ve `item_source_registry.xml` (+`layout-w600dp` varyantı) kullanır;

@@ -80,26 +80,22 @@ Updated: 2026-11-23. Read this record first; history is in `docs/archive/`.
 
 ## Verification
 
-- Latest full suite **931/931**; lint **0/295**; Parti 1+2+3+4+5 device TV720p+Pixel **PASS**; retest partial (below).
-  Real media, live Next Episode/resume, tablet, physical TV, instrumentation **NOT RUN**.
+- Latest full suite **931/931**; lint **0/295**; campaign device TV720p+Pixel **PASS** with real FullHD video on
+  emulator; live Next Episode/resume, tablet, physical TV, instrumentation **NOT RUN**.
 
 ## Remaining work / limits
 
-- Physical TV QA decisions closed 2026-11-23: QA-04 dual path, QA-03 unhide=V3 §6, QA-08 https prefix, QA-10
-  Son kontrol, QA-07 audio out.
-- Retest (2026-11-24, `.gradle/beswatch-retest/`): QA-12 + QA-03 Pixel PASS; QA-01/02 FAIL (favorite-gate,
-  embedded Listem stale) → resolved by Parti 4 (`857ed2d`, evidence `.gradle/beswatch-parti4/`); QA-07 BLOCKED.
-  TMDb hide reset → resolved by Parti 5.
-- Parti 5 done (`9a81dcb`, PO accepted 2026-11-24): QA-03 TMDb hide = Archive semantics (hidden prefs, position
-  kept, unhide on save; Home excludeHidden; series-detail default unchanged; clearMovieProgress removed). QA-006
-  cross-instance cache caught → fixed; root targeted **53/53**, full **913/913**, lint **0/295**; device TV+Pixel
-  PASS (same-session re-watch return; Archive TV; series fallback). Evidence `.gradle/beswatch-parti5/`.
-- Parti 3 done (`d0c1b36`, PO accepted 2026-11-24): QA-11 observation-only closed (TV 3-state D-pad PASS,
-  **no code change**); QA-05 pure `WebPlaybackHealth` + `Yükleniyor…` overlay + single-manual validated retry
-  (readyState-agnostic stall after red 3/22); root targeted **22/22**, full **931/931**, lint **0/295**; device
-  TV+Pixel PASS incl. network-cut stall+retry and media-keys regression; ERROR live NOT RUN (unit).
-  Evidence `.gradle/beswatch-parti3/`.
-- Open: QA-07 retry; UI 08.4; tablet + physical TV QA; 295 lint warnings; BUL-05 follow-ups.
+- Physical TV QA campaign (QA-01–13) CLOSED 2026-11-24: 12/13 resolved, PO-accepted and committed
+  (`4e6a9e2`, `857ed2d`, `9a81dcb`, `d0c1b36`); decisions, retest roots, evidence and residues:
+  `docs/archive/PHYSICAL_TV_QA-2026-11-24.md`.
+- Parti 6 (2026-11-25, uncommitted): phone `catalogSeriesShortcut` removed (nav map null-safe; TV ray
+  unchanged; `tmdb_series_title` kept); QA-009 PASS with **ÇELİŞKİ** — prompt expected a standalone list
+  launch; actual pre-existing behavior is in-shell `TMDB_SERIES` navigation (confirmed at HEAD; the real
+  contract is now pinned); root targeted **55/55**, full **931/931**, lint **0/295**; device TV+Pixel PASS;
+  tablet NOT RUN. Evidence `.gradle/beswatch-parti6/`. PO pending user; PROJECT_STRUCTURE §4/§10 corrected.
+- Open: QA-07 subtitle verification leg (BLOCKED last attempt); QA-05 ERROR live (unit-covered);
+  UI 08.4; tablet + physical TV QA; 295 lint warnings; BUL-05 follow-ups; `TmdbSeriesListActivity`
+  orphan (production-unreachable, pre-existing) — keep-or-remove decision pending.
 
 ## Reading
 
