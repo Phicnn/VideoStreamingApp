@@ -1,18 +1,15 @@
-# BESWatch — Codex Handoff
+# BESWatch development handoff
 
-Updated: 2026-11-20
-Repository: `C:\Users\berkay.kivrak\AndroidStudioProjects\AndroidVideoStreamingApp`
-Branch: `app/filmhub-new-architecture`
-Application ID: `com.yourname.app` (must be preserved)
+Updated2026-12-17. Repository AndroidVideoStreamingApp, branch app/filmhub-new-architecture.
+Read [CURRENT_STATE](CURRENT_STATE.md), [workstation transfer](WORKSTATION_TRANSFER_2026-12-17.md) and [evidence manifest](TRANSFER_EVIDENCE_MANIFEST_2026-12-17.md) first. They supersede historical status statements in the retained sections below.
 
-Codex → DeepSeek Harness handoff after UI 07/07.1, BUL-06/BUL-04 data safety, BUL-07, BUL-01, BUL-02,
-BUL-03, BUL-05, BUL-16, the S0 label fix and UI 08 B+. The UI 01–06 checkpoint is `6e860f9`; UI 07 +
-UI 07.1 is `d0b0264`; data safety is `3251393`; BUL-07 is `e48228d`; BUL-01 is `26521a3`; BUL-02 is
-`79f83fa`; BUL-03 is `20abd55`; BUL-05 is `4174b16`; BUL-16 is `93bc3a9`; S0 is `c8baa07`; the UI 08
-checkpoint follows locally. Run `git log -1 --oneline` on the branch to identify the current
-checkpoint. Start with `docs/CURRENT_STATE.md`. Read `.dsh/agent-adapters.md` when invoking a
-specialist. Independent Tester and PO remain suspended until the user re-enables them. Do not push
-without explicit direction; Stage 8, UI 08.4 live playback and warning cleanup have not started.
+**EART-SEC-001 independent targeted QA/focused security review PASS; pending live source/device validation. ANIME-EPISODE-ARTWORK-001 OPEN.** Developer82 final-class passes across two runs; independent82 combined plus15 legacy in a separate invocation; QA1/corrections0. Three obsolete identity fixtures remain historical FAIL. No fresh validation of all accumulated work.
+
+The five accepted Anime packages (unified series, artwork, single-hop expansion, detail UI, multi-hop) remain scoped CLOSED. ADUI-B1 and relation B-1 preserved. PUBLIC_PROVIDER v1 now consumes admitted meta.videos[].thumbnail through EpisodeArtworkPolicy → shared ArchiveThumbnailLoader → artwork-only DNS/socket/TLS wrapper; no manual CDN allowlist, five checked cross-origin redirects, no credential forwarding, versioned offline public-IP policy, bounded shared decoder/cache and generation-bound holder publication. See CURRENT_STATE for exact limits/provenance and transfer record for changed paths.
+
+Owner temporarily assigned this Codex App session documentation/transfer orchestration only, with local stage/commit permission. No new agents/DeepSeek/QA/development/device/network work; no permanent WORKFLOW-003 change. PO suspended. production() null, playback packages BLOCKED; SEC/UI/data/signing/Room contracts unchanged. Next action on replacement computer requires Owner authorization for bounded live artwork source validation, followed by targeted TV validation, then scoped closure assessment; do not repeat completed QA without concrete cause.
+
+All prior handoff content is retained below as architecture/history; its earlier planned/not-started/current statements are historical. Full pre-transfer top section is in [snapshot archive](archive/WORKSTATION-TRANSFER-PRECHECKPOINT-2026-12-17.md).
 
 ## 1. Architecture
 

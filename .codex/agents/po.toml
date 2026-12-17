@@ -1,6 +1,6 @@
 name = "po"
-description = "Independent Product Owner acceptance reviewer checking the original user request, evidence-based QA coverage, unresolved risks and scope compliance."
-model = "gpt-6-luna"
+description = "PAUSED by WORKFLOW-003. Do not invoke without an explicit later user request."
+# Suspended by WORKFLOW-003; no model assignment or invocation.
 model_reasoning_effort = "low"
 model_verbosity = "low"
 developer_instructions = """

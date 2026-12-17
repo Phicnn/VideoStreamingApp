@@ -24,6 +24,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.beswatch.app.R
 import com.beswatch.app.data.catalog.SourceRegistryStore
+import com.beswatch.app.data.stremio.StremioAddonStore
+import com.beswatch.app.data.stremio.StremioClient
+import com.beswatch.app.ui.stremio.AnimeCatalogController
 import com.beswatch.app.data.catalog.HomeProvider
 import com.beswatch.app.data.catalog.ContentKind
 import com.beswatch.app.ui.UnifiedSourcesActivity
@@ -120,6 +123,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         getValue(CatalogSection.HOME).focusTarget = FEATURE_FOCUS
     }
     private var activeSection = CatalogSection.HOME
+    private var animeHome: AnimeHomeSection? = null
     private var renderGeneration = 0
     private var layoutReady = false
     private var archiveLaunchInProgress = false
@@ -213,7 +217,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     private val compactDiscover: Boolean get() = activeSection == CatalogSection.DISCOVER && television && resources.configuration.screenHeightDp <= 600
     private val responsiveDiscover: Boolean get() = tmdbHomeEnabled && activeSection == CatalogSection.DISCOVER
-    private val tmdbBrowse: Boolean get() = tmdbHomeEnabled && isTmdbSection(activeSection)
+    private val tmdbBrowse: Boolean get() = activeSection == CatalogSection.ANIME ||
+        (tmdbHomeEnabled && isPosterBrowseSection(activeSection))
 
     protected open suspend fun loadHomeSource(source: com.beswatch.app.data.catalog.HomeSource) =
         posterEnricher.enrich(com.beswatch.app.data.catalog.HomeSources.load(source))
@@ -243,6 +248,32 @@ open class CatalogHomeActivity : AppCompatActivity() {
         return thumbnailLoader.load(identifier)
     }
     protected open suspend fun loadHomeFavorites(): List<ArchiveEntry> = ArchiveProgressStore.get(this).favorites().take(10)
+
+    protected open fun enabledAnimeBases(): List<String> = StremioAddonStore(this).read()
+        .filter { it.enabled && it.hasCatalog && it.hasAnime }.map { it.url }
+
+    protected open fun createAnimeClient(): StremioClient = StremioClient()
+
+    /** One shared controller also feeds the existing technical catalog screen. */
+    protected open fun newAnimeController(saved: Bundle?): AnimeCatalogController =
+        AnimeCatalogController(lifecycleScope, { createAnimeClient() }, null, ::enabledAnimeBases,
+            saved?.getBundle(ANIME_CONTROLLER), compactCategory = true) { animeHome?.onChanged() }
+
+    internal fun lifecycleScope_forAnime() = lifecycleScope
+    internal fun activeSectionName(): CatalogSection = activeSection
+    internal fun animeSelectedKey(): String? = if (activeSection == CatalogSection.ANIME)
+        sectionStates.getValue(CatalogSection.ANIME).selectedId else null
+    internal fun isTelevisionForAnime(): Boolean = television
+    internal fun animeHomePosterCard() = HomePosterCard(homePosterWidthDp())
+    internal fun restoreAnimeHomeFocus() = tryRestoreHomeFocus()
+    internal open suspend fun loadAnimeCatalogThumbnail(url: String): Bitmap? =
+        if (url.startsWith("https://")) thumbnailLoader.loadUrl(url, sameOriginOnly = false) else null
+    internal fun setAnimeKey(value: String) {
+        if (activeSection == CatalogSection.ANIME) sectionStates.getValue(CatalogSection.ANIME).selectedId = value
+        else if (activeSection == CatalogSection.HOME) {
+            sectionStates.getValue(CatalogSection.HOME).focusTarget = ANIME_PREVIEW_FOCUS + value
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -287,6 +318,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         nav[CatalogSection.DISCOVER] = binding.catalogNavDiscover
         nav[CatalogSection.MOVIES] = binding.catalogRailMovies ?: content.catalogNavMovies
         binding.catalogRailSeries?.let { nav[CatalogSection.TMDB_SERIES] = it }
+        nav[CatalogSection.ANIME] = binding.catalogNavAnime
         navigation = nav
         navigation.forEach { (section, button) ->
             button.setOnClickListener {
@@ -315,6 +347,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         content.catalogSeriesPopularAll.setOnClickListener { view ->
             navigateTo(CatalogSection.TMDB_SERIES, binding.catalogRail != null && view.hasFocus())
+        }
+        content.catalogAnimeAll.setOnClickListener { view ->
+            navigateTo(CatalogSection.ANIME, binding.catalogRail != null && view.hasFocus())
         }
         content.catalogLegacy.setOnClickListener { openSources(LEGACY_FOCUS) }
         binding.catalogNavSources.setOnClickListener { showSourceManagement(SOURCES_NAV_FOCUS) }
@@ -375,7 +410,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         content.catalogSectionRetry.setOnClickListener {
-            tmdbSectionStates[activeSection]?.let { loadTmdbSection(activeSection, it) }
+            if (activeSection == CatalogSection.ANIME) animeHome?.controller?.retry()
+            else tmdbSectionStates[activeSection]?.let { loadTmdbSection(activeSection, it) }
         }
         configureShowcase()
         // Home is content-first: source management lives in the rail, not under the shelves.
@@ -399,11 +435,27 @@ open class CatalogHomeActivity : AppCompatActivity() {
         categoryBack = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
                 // navigateTo sees the open list, so it also re-renders Home instead of early-returning.
+                val destination = if (activeSection == CatalogSection.ANIME) CatalogSection.ANIME else null
                 navigateTo(CatalogSection.HOME)
-                if (binding.catalogRail != null) binding.catalogNavMyList.requestFocus()
+                if (binding.catalogRail != null) {
+                    if (destination == CatalogSection.ANIME) navButton(destination)?.requestFocus()
+                    else binding.catalogNavMyList.requestFocus()
+                }
             }
         }
         onBackPressedDispatcher.addCallback(this, categoryBack)
+        animeHome = AnimeHomeSection(this, binding, content, grid, genreControls,
+            newAnimeController(savedInstanceState), active = { activeSection == CatalogSection.ANIME },
+            ending = { isFinishing || isDestroyed },
+            viewState = { sectionStates.getValue(CatalogSection.ANIME) }, onLayoutReady = { layoutReady = true },
+            onGenreIndex = { if (activeSection == CatalogSection.ANIME) genreFilterId = it },
+            beforeDetails = {
+                captureSectionState()
+                sectionStates.getValue(activeSection).focusTarget = if (activeSection == CatalogSection.HOME)
+                    ANIME_PREVIEW_FOCUS + animeHome?.controller?.selectedKey.orEmpty() else GRID_FOCUS
+                demoLaunchInProgress = true
+            })
+        animeHome?.onResume()
         renderSection()
         loadCatalogue()
         loadTmdbHomeIfNeeded()
@@ -467,6 +519,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
             }
         }
         consumeDestination()
+        animeHome?.onResume()
         val enabled = runCatching { readHomeSources() }.getOrDefault(emptyList())
         if (enabled != catalogueSources) {
             sectionJob?.cancel()
@@ -511,7 +564,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         val destination = intent.getStringExtra(DESTINATION) ?: return
         intent.removeExtra(DESTINATION)
         when (destination) {
-            "home", "discover", "movies", "series" -> {
+            "home", "discover", "movies", "series", "anime" -> {
                 val section = CatalogSection.fromKey(destination)
                 navigateTo(section, true)
                 navButton(section)?.requestFocus()
@@ -790,7 +843,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         railExpandedWidth = rail.layoutParams.width
         val buttons = listOfNotNull(
             binding.catalogNavHome, binding.catalogNavDiscover, binding.catalogRailMovies,
-            binding.catalogRailSeries, binding.catalogNavMyList, binding.catalogNavSources,
+            binding.catalogRailSeries, binding.catalogNavAnime, binding.catalogNavMyList, binding.catalogNavSources,
             binding.catalogNavSearch, binding.catalogRailSettings,
         )
         buttons.forEach { button ->
@@ -1012,6 +1065,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
         }
         if (target.startsWith("real:")) { sourceShelves.requestFocus(target); homeFocusPending = false; return }
         val (rail, prefix, ids) = when {
+            target.startsWith(ANIME_PREVIEW_FOCUS) -> Triple(
+                content.catalogAnimeRail, ANIME_PREVIEW_FOCUS,
+                animeHome?.controller?.preview?.map { animeHome!!.controller.keyFor(it.id, it.type) }.orEmpty()
+            )
             target.startsWith(POPULAR_FOCUS) -> Triple(
                 content.catalogPopularRail,
                 POPULAR_FOCUS,
@@ -1260,6 +1317,10 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.ANIME &&
+            event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && animeHome?.moveGridDown() == true) return true
+        if (event.action == KeyEvent.ACTION_DOWN && activeSection == CatalogSection.ANIME &&
+            event.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) animeHome?.invalidateGridNavigation()
         if (event.action == KeyEvent.ACTION_DOWN) pendingDiscoverSelection = false
         if (event.action == KeyEvent.ACTION_DOWN && !myListOpen &&
             activeSection == CatalogSection.DISCOVER && handleDiscoverDpad(event.keyCode)
@@ -1364,12 +1425,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
     private fun focusCatalogContent(): Boolean = when {
         myListOpen -> content.catalogMyListGrid.requestFocus()
         activeSection == CatalogSection.HOME -> focusHomeDefault()
-        tmdbHomeEnabled && isTmdbSection(activeSection) -> focusBrowseFilters()
+        tmdbHomeEnabled && isPosterBrowseSection(activeSection) -> focusBrowseFilters()
         else -> focusVisibleGridCard() || content.catalogSectionRetry.requestFocus()
     }
 
     private fun recordBrowseFocus() {
-        if (!tmdbHomeEnabled || !isTmdbSection(activeSection)) return
+        if (!tmdbHomeEnabled || !isPosterBrowseSection(activeSection)) return
         onUserInteraction()
         captureSectionState()
     }
@@ -1592,6 +1653,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         startActivity(UnifiedSourcesActivity.intent(this))
     }
     private fun navigateTo(section: CatalogSection, keepNavigationFocus: Boolean = false) {
+        if (activeSection == CatalogSection.ANIME) animeHome?.invalidateGridNavigation()
         val closingMyList = myListOpen
         if (myListOpen) {
             myListOpen = false
@@ -1743,7 +1805,21 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun applyGenre(id: Int?) {
-        if (tmdbHomeEnabled && isTmdbSection(activeSection) && genreFilterId == id) return
+        if (activeSection == CatalogSection.ANIME) {
+            if (genreFilterId == id) return
+            captureSectionState()
+            sectionStates.getValue(CatalogSection.ANIME).focusTarget =
+                genreControls.focusKey() ?: CatalogGenreControls.PREFIX + (id?.toString() ?: "all")
+            sectionStates.getValue(CatalogSection.ANIME).apply {
+                selectedId = null
+                layoutState = null
+                genreId = id
+            }
+            content.catalogGrid.scrollToPosition(0)
+            animeHome?.selectGenre(id)
+            return
+        }
+        if (tmdbHomeEnabled && isPosterBrowseSection(activeSection) && genreFilterId == id) return
         pendingDiscoverSelection = false
         captureSectionState()
         val state = sectionStates.getValue(activeSection)
@@ -1779,7 +1855,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
         layoutReady = false
         val state = sectionStates.getValue(section)
         val home = section == CatalogSection.HOME
-        if (tmdbHomeEnabled && isTmdbSection(section)) {
+        if (section == CatalogSection.ANIME) {
+            navigation.forEach { (destination, button) -> button.isSelected = destination == section }
+            categoryBack.isEnabled = true
+            animeHome?.render()
+            return
+        }
+        if (tmdbHomeEnabled && isPosterBrowseSection(section)) {
             renderTmdbSection(section, state, preserveGridPosition)
             return
         }
@@ -1887,8 +1969,9 @@ open class CatalogHomeActivity : AppCompatActivity() {
         binding.root.requestLayout()
     }
 
-    private fun isTmdbSection(section: CatalogSection): Boolean =
-        section == CatalogSection.DISCOVER || section == CatalogSection.MOVIES || section == CatalogSection.TMDB_SERIES
+    private fun isPosterBrowseSection(section: CatalogSection): Boolean =
+        section == CatalogSection.DISCOVER || section == CatalogSection.MOVIES ||
+            section == CatalogSection.TMDB_SERIES || section == CatalogSection.ANIME
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -2146,7 +2229,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         if (failure == TmdbCatalogException.NotFound) getString(R.string.tmdb_home_series_empty)
         else tmdbHomeError(failure)
 
-    private fun renderDiscoverChrome(discover: Boolean) {
+    internal fun renderDiscoverChrome(discover: Boolean) {
         val compact = compactDiscover ||
             (television && activeSection != CatalogSection.HOME && resources.configuration.screenHeightDp <= 600)
         content.root.setPadding(content.root.paddingLeft, dp(if (compact) 4 else 8), content.root.paddingRight, dp(if (compact) 4 else 8))
@@ -2615,8 +2698,12 @@ open class CatalogHomeActivity : AppCompatActivity() {
     }
 
     private fun loadMoreCatalogue() {
+        if (activeSection == CatalogSection.ANIME) {
+            animeHome?.loadNextPage()
+            return
+        }
         if (activeSection == CatalogSection.HOME) return
-        if (tmdbHomeEnabled && isTmdbSection(activeSection)) {
+        if (tmdbHomeEnabled && isPosterBrowseSection(activeSection)) {
             val state = tmdbSectionStates[activeSection] ?: return
             if (!state.loading && state.error == null && state.result.hasMore &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -2820,6 +2907,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         captureSectionState()
         sourceShelves.save(outState)
         outState.putString(ACTIVE_SECTION, activeSection.key)
+        outState.putBundle(ANIME_CONTROLLER, Bundle().also { animeHome?.save(it) })
         outState.putString("catalog.discoverSection", discoverSection.key)
         outState.putInt("catalog.homeScroll", homeScrollPosition)
         outState.putParcelable("catalog.movieRail", movieRailState)
@@ -2846,7 +2934,13 @@ open class CatalogHomeActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onDestroy() {
+        animeHome?.controller?.stop()
+        super.onDestroy()
+    }
+
     override fun onStop() {
+        animeHome?.invalidateGridNavigation()
         cancelTmdbLoad(activeSection)
         genreJob?.cancel()
         genreControls.dismiss(restoreFocus = false)
@@ -2875,6 +2969,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         CatalogSection.MOVIES -> R.string.catalog_nav_movies
         CatalogSection.SERIES -> R.string.catalog_nav_series
         CatalogSection.TMDB_SERIES -> R.string.tmdb_series_title
+        CatalogSection.ANIME -> R.string.catalog_nav_anime
     }
 
     private fun CatalogSection.emptyResource() = when (this) {
@@ -2883,6 +2978,7 @@ open class CatalogHomeActivity : AppCompatActivity() {
         CatalogSection.MOVIES -> R.string.catalog_empty_movies
         CatalogSection.SERIES -> R.string.catalog_empty_series
         CatalogSection.TMDB_SERIES -> R.string.tmdb_home_series_empty
+        CatalogSection.ANIME -> R.string.anime_provider_required
     }
 
     companion object {
@@ -2923,6 +3019,8 @@ open class CatalogHomeActivity : AppCompatActivity() {
         private const val SEARCH_FOCUS = "search"
         private const val DISCOVER_SEARCH_FOCUS = "discover:search"
         private const val DISCOVER_KIND_FOCUS = "discover:kind:"
+        private const val ANIME_CONTROLLER = "catalog.anime"
+        private const val ANIME_PREVIEW_FOCUS = "anime.preview:"
     }
 }
 

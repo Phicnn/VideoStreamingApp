@@ -47,6 +47,7 @@ import com.beswatch.app.data.playback.PlaybackResolverRegistry
 import com.beswatch.app.data.playback.PlaybackSessionStore
 import com.beswatch.app.data.playback.PlaybackState
 import com.beswatch.app.data.playback.PlaybackSubject
+import com.beswatch.app.data.stremio.StremioPlaybackSupport
 import com.beswatch.app.ui.web.WebPlaybackActivity
 import com.beswatch.app.ui.web.WebPlaybackPage
 import com.beswatch.app.ui.web.WebPlaybackPageStore
@@ -778,7 +779,12 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         val resolverReady = candidates.firstOrNull()?.let {
             PlaybackResolverRegistry.find(it.resolverId) != null
         } == true
-        val ready = (candidates.isNotEmpty() && resolverReady) || episodeWebPages.containsKey(key)
+        val stremioEpisode = episodeValues[key]
+        val stremioReady = StremioPlaybackSupport.canPlay(
+            this,
+            stremioEpisode?.externalIds?.imdbId ?: series?.externalIds?.imdbId,
+        )
+        val ready = (candidates.isNotEmpty() && resolverReady) || episodeWebPages.containsKey(key) || stremioReady
         if (!ready && row.episodePlay.hasFocus()) row.root.requestFocus()
         row.episodePlay.isEnabled = ready
         row.episodePlay.isFocusable = ready
@@ -1024,10 +1030,74 @@ open class TmdbSeriesDetailsActivity : AppCompatActivity() {
         episodeWebPlaybackResult.launch(intent)
     }
 
+    private var stremioEpisodeJob: Job? = null
+
+    private fun startStremioEpisodeDiscovery(
+        loaded: com.beswatch.app.data.tmdb.TmdbSeries,
+        episode: com.beswatch.app.data.tmdb.TmdbEpisode,
+        title: String,
+        startPositionMs: Long,
+    ) {
+        if (stremioEpisodeJob?.isActive == true) return
+        binding.tmdbSeriesEpisodeStatus.setText(R.string.stremio_resolving)
+        binding.tmdbSeriesEpisodeStatus.isVisible = true
+        stremioEpisodeJob = lifecycleScope.launch {
+            val subject = PlaybackSubject.SeriesEpisode(
+                loaded.id,
+                episode.seasonNumber,
+                episode.episodeNumber,
+            )
+            val imdbId = episode.externalIds.imdbId ?: loaded.externalIds.imdbId
+            val candidates = runCatching {
+                StremioPlaybackSupport.candidates(this@TmdbSeriesDetailsActivity, subject, imdbId)
+            }.getOrDefault(emptyList())
+            if (isFinishing || isDestroyed) return@launch
+            when {
+                candidates.isEmpty() -> {
+                    binding.tmdbSeriesEpisodeStatus.setText(R.string.stremio_no_source)
+                    binding.tmdbSeriesEpisodeStatus.isVisible = true
+                }
+                candidates.size == 1 -> StremioPlaybackSupport.launch(
+                    this@TmdbSeriesDetailsActivity,
+                    candidates.single(),
+                    title,
+                    startPositionMs,
+                )
+                else -> StremioSourcePickerDialog(
+                    this@TmdbSeriesDetailsActivity,
+                    candidates,
+                ) { selected ->
+                    StremioPlaybackSupport.launch(
+                        this@TmdbSeriesDetailsActivity,
+                        selected,
+                        title,
+                        startPositionMs,
+                    )
+                }.show()
+            }
+        }
+    }
     private fun startEpisodePlayback(key: String, forcedStartPositionMs: Long? = null) {
         val loaded = series ?: return
         val episode = episodeValues[key] ?: return
         val candidates = episodeCandidates[key].orEmpty().take(3)
+        if (candidates.isEmpty()) {
+            val imdbId = episode.externalIds.imdbId ?: loaded.externalIds.imdbId
+            val title = EpisodeTitleFormatter.format(
+                loaded.name,
+                episode.seasonNumber,
+                episode.episodeNumber,
+                episode.name?.takeIf { it.isNotBlank() },
+            )
+            if (!StremioPlaybackSupport.canPlay(this, imdbId)) return
+            startStremioEpisodeDiscovery(
+                loaded,
+                episode,
+                title,
+                forcedStartPositionMs ?: 0L,
+            )
+            return
+        }
         val resolverId = candidates.firstOrNull()?.resolverId ?: return
         val resolver = PlaybackResolverRegistry.find(resolverId) ?: return
         val subject = episodeSubject(episode)

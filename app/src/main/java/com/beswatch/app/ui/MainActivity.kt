@@ -69,8 +69,32 @@ open class MainActivity : AppCompatActivity() {
         if (busy) return
         val submitted = binding.etUrlInput.text.toString().trim()
         val match = ArchiveSource.classify(submitted)
-        if (match == ArchiveSourceMatch.INVALID_ARCHIVE || match == ArchiveSourceMatch.OTHER && SubmittedUrlHistoryStore.validUrl(submitted) == null) {
-            binding.tvStatus.setText(if (match == ArchiveSourceMatch.INVALID_ARCHIVE) R.string.archive_invalid_source else R.string.url_invalid)
+        val httpsUrl = DirectWebPlayerActivity.validHttpsUrl(submitted)
+        val archiveWebPage = archiveHttpsPage(submitted)
+        // Temporary DIRECT-PLAY-007 path: an explicitly authorized direct media URL is
+        // handed to the native Media3 player before Archive host classification can reject it.
+        if (httpsUrl != null && DirectWebPlayerActivity.isDirectMediaUrl(httpsUrl)) {
+            val recorded = history.add(httpsUrl)
+            if (recorded.isSuccess) refreshHistory()
+            val player = VideoPlayerActivity.streamIntent(this, httpsUrl)
+            if (player == null) {
+                binding.tvStatus.setText(R.string.url_invalid)
+                return
+            }
+            setBusy(true)
+            startActivity(player)
+            return
+        }
+        if (match == ArchiveSourceMatch.INVALID_ARCHIVE && !archiveWebPage ||
+            match == ArchiveSourceMatch.OTHER && httpsUrl == null
+        ) {
+            binding.tvStatus.setText(
+                if (match == ArchiveSourceMatch.INVALID_ARCHIVE) {
+                    R.string.archive_invalid_source
+                } else {
+                    R.string.url_invalid
+                },
+            )
             return
         }
         val historyUrl = if (match == ArchiveSourceMatch.SUPPORTED) ArchiveSource.CANONICAL_URL else submitted
@@ -85,9 +109,36 @@ open class MainActivity : AppCompatActivity() {
             startActivity(ArchiveCatalogActivity.intent(this))
             return
         }
+        val directUrl = httpsUrl ?: run {
+            binding.tvStatus.setText(R.string.url_invalid)
+            return
+        }
+        if (DirectWebPlayerActivity.isDirectMediaUrl(directUrl)) {
+            val player = VideoPlayerActivity.streamIntent(this, directUrl)
+            if (player == null) {
+                binding.tvStatus.setText(R.string.url_invalid)
+                return
+            }
+            setBusy(true)
+            startActivity(player)
+            return
+        }
+        val webPlayer = DirectWebPlayerActivity.intent(this, directUrl)
+        if (webPlayer == null) {
+            binding.tvStatus.setText(R.string.url_invalid)
+            return
+        }
         setBusy(true)
-        startActivity(SourceResultsActivity.intent(this, submitted))
+        startActivity(webPlayer)
     }
+    private fun archiveHttpsPage(raw: String): Boolean = runCatching {
+        val uri = java.net.URI(raw.trim())
+        val path = uri.path.orEmpty()
+        uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("archive.org", ignoreCase = true) &&
+            (path.startsWith("/details/") || path.startsWith("/embed/"))
+    }.getOrDefault(false)
+
     private fun refreshHistory() {
         try { showHistory(history.read()); failedDelete = null; binding.urlHistoryRetry.visibility = View.GONE }
         catch (_: Exception) { binding.tvStatus.setText(R.string.url_history_error); binding.urlHistoryRetry.visibility = View.VISIBLE }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anime_catalog_title">Anime kataloğu</string>
+    <string name="anime_type">Manifest türü</string>
+    <string name="anime_catalog">Manifest kataloğu</string>
+    <string name="anime_search_hint">Katalogda ara</string>
+    <string name="anime_search_unsupported">Bu katalog arama desteklemiyor</string>
+    <string name="anime_search_required">Bu katalog için arama metni gerekli</string>
+    <string name="anime_genre">Tür filtresi</string>
+    <string name="anime_genre_all">Tüm türler</string>
+    <string name="anime_more">Daha fazla</string>
+    <string name="anime_loading">Anime bilgileri yükleniyor…</string>
+    <string name="anime_empty">Bu katalogda sonuç yok.</string>
+    <string name="anime_exhausted">Katalog sonu · %1$d sonuç</string>
+    <string name="anime_count">%1$d sonuç</string>
+    <string name="anime_error">Add-on yanıtı alınamadı.</string>
+    <string name="anime_no_provider">Uyumlu etkin anime add-on kaynağı yok.</string>
+    <string name="anime_provider_required">Anime içeriklerini görüntülemek için uyumlu bir Anime kaynağı ekleyin.</string>
+    <string name="anime_source_picker">Anime kaynağı seç</string>
+    <string name="anime_card_description">%1$s, %2$s, anime ayrıntılarını aç</string>
+    <string name="anime_release_unknown">Yayın bilgisi yok</string>
+    <string name="anime_no_stream">Bu ekran yalnızca katalog bilgisi gösterir; yetkili oynatma kaynağı yok.</string>
+    <string name="anime_episodes">Bölümler</string>
+    <string name="anime_episode_unknown">Bölüm bilgisi yok</string>
+    <string name="anime_member_empty">Bu kayıt için bölüm bilgisi yok.</string>
+    <string name="anime_rating">IMDb puanı: %1$s</string>
+    <string name="anime_genres">Türler: %1$s</string>
+    <string name="anime_imdb_identity">IMDb (yalnızca görüntüleme): %1$s</string>
+    <string name="anime_episode_prompt">Oynatmak için bir bölüm seçin.</string>
+    <string name="anime_episode_loading">Bölüm kaynakları denetleniyor…</string>
+    <string name="anime_owner_required">Bu bölüm için açıkça yetkilendirilmiş bir kaynak sahibi gerekli.</string>
+    <string name="anime_playback_unavailable">Bölüm kaynağı kullanılamıyor.</string>
+    <string name="anime_playback_security">Bölüm kaynağı güvenlik denetimini geçemedi.</string>
+    <string name="anime_playback_timeout">Bölüm kaynak isteği zaman aşımına uğradı.</string>
+    <string name="anime_playback_provider">Bölüm kaynağına şu anda erişilemiyor.</string>
+    <string name="anime_selection_canceled">Bölüm kaynağı araması iptal edildi.</string>
+</resources>

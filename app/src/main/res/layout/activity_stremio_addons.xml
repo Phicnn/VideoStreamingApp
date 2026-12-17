@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/source_management_background"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/stremioBack"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/stremio_back" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:text="@string/stremio_title"
+            android:textColor="@color/app_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/stremioAnimeCatalog"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/anime_catalog_title" />
+
+        <Button
+            android:id="@+id/stremioAdd"
+            style="@style/CatalogCardButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/stremio_add" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button android:id="@+id/stremioFilterAll" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/stremio_filter_all" />
+        <Button android:id="@+id/stremioFilterFilm" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_marginStart="6dp" android:text="@string/stremio_filter_film" />
+        <Button android:id="@+id/stremioFilterSeries" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_marginStart="6dp" android:text="@string/stremio_filter_series" />
+        <Button android:id="@+id/stremioFilterAnime" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_marginStart="6dp" android:text="@string/stremio_filter_anime" />
+        <Button android:id="@+id/stremioFilterSubtitles" style="@style/CatalogCardButton" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_marginStart="6dp" android:text="@string/stremio_filter_subtitles" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/stremioStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/app_text_secondary"
+        android:textSize="14sp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/stremioList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+</LinearLayout>

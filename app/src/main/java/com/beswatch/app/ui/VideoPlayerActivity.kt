@@ -6,7 +6,10 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import java.util.Locale
 import androidx.appcompat.app.AppCompatActivity
 import com.beswatch.app.databinding.ActivityVideoPlayerBinding
 import com.beswatch.app.player.ExoPlayerManager
@@ -17,6 +20,22 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityVideoPlayerBinding
     private lateinit var playerManager: ExoPlayerManager
     private lateinit var trackControls: PlayerTrackControls
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            val player = playerManager.player
+            if (player != null) {
+                val position = player.currentPosition.coerceAtLeast(0L)
+                val duration = player.duration.coerceAtLeast(0L)
+                binding.videoTime.text = if (duration > 0L) {
+                    "${formatTime(position)} / ${formatTime(duration)}"
+                } else {
+                    formatTime(position)
+                }
+            }
+            progressHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +53,15 @@ class VideoPlayerActivity : AppCompatActivity() {
             binding.btnPrevEpisode.visibility = View.GONE
             binding.btnNextEpisode.visibility = View.GONE
             playerManager.playUrl(url)
+            val startPositionMs = intent.getLongExtra(EXTRA_START_POSITION_MS, 0L)
+            if (startPositionMs > 0L) {
+                binding.playerView.postDelayed({
+                    playerManager.player?.seekTo(startPositionMs)
+                }, 600L)
+            }
         }
+
+        progressHandler.post(progressRunnable)
 
         binding.btnPlayPause.setOnClickListener {
             playerManager.player?.let { player ->
@@ -90,9 +117,15 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        progressHandler.removeCallbacks(progressRunnable)
         trackControls.attach(null)
         super.onDestroy()
         playerManager.release()
+    }
+
+    private fun formatTime(ms: Long): String {
+        val total = ms / 1000L
+        return String.format(Locale.ROOT, "%d:%02d", total / 60L, total % 60L)
     }
     override fun onStop() {
         trackControls.dismiss()
@@ -100,8 +133,12 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
     companion object {
         private const val EXTRA_STREAM = "com.beswatch.app.RESOLVED_STREAM"
-        fun streamIntent(context: Context, url: String): Intent? = SubmittedUrlHistoryStore.validUrl(url)?.let {
-            Intent(context, VideoPlayerActivity::class.java).putExtra(EXTRA_STREAM, it)
-        }
+        private const val EXTRA_START_POSITION_MS = "com.beswatch.app.START_POSITION_MS"
+        fun streamIntent(context: Context, url: String, startPositionMs: Long = 0L): Intent? =
+            SubmittedUrlHistoryStore.validUrl(url)?.let {
+                Intent(context, VideoPlayerActivity::class.java).putExtra(EXTRA_STREAM, it).apply {
+                    if (startPositionMs > 0L) putExtra(EXTRA_START_POSITION_MS, startPositionMs)
+                }
+            }
     }
 }

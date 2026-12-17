@@ -124,9 +124,9 @@ class CatalogShowcaseTest {
         assertTrue(all.hasFocus())
         home.pause().stop().destroy()
     }
-    @Test fun phone320HasFiveBottomDestinationsIncludingSearchAndCompactHonestFeature() = verifyGeometry(false, false)
+    @Test fun phone320HasSixBottomDestinationsIncludingSearchAndCompactHonestFeature() = verifyGeometry(false, false)
     @Test @Config(qualifiers = "w600dp-h900dp-mdpi")
-    fun tabletHasFiveLeftDestinationsIncludingSearchAndUsablePortraitShelf() = verifyGeometry(true, false)
+    fun tabletHasSixLeftDestinationsIncludingSearchAndUsablePortraitShelf() = verifyGeometry(true, false)
     @Test @Config(qualifiers = "w500dp-h900dp-television-mdpi")
     fun narrowTelevisionUsesCompactFocusLabelRailWithSearch() = verifyGeometry(true, true)
     @Test @Config(qualifiers = "w844dp-h411dp-television-mdpi")
@@ -149,7 +149,7 @@ class CatalogShowcaseTest {
         home.pause().stop().destroy()
     }
     @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
-    fun wideTelevisionUsesSameFiveDestinations() = verifyGeometry(true, true)
+    fun wideTelevisionUsesSameSixDestinations() = verifyGeometry(true, true)
 
     @Test @Config(qualifiers = "w1280dp-h720dp-television-mdpi")
     fun coldTvFocusStartsInContentAndOnlyLeftEntersTheRail() {
@@ -170,8 +170,14 @@ class CatalogShowcaseTest {
         val home = screen(); val activity = home.get()
         val nav = activity.findViewById<LinearLayout>(R.id.catalogNavigation)
         assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
-        assertEquals(if (rail) 7 else 5, nav.childCount)
-        for (id in listOf(R.id.catalogNavHome, R.id.catalogNavDiscover, R.id.catalogNavMyList, R.id.catalogNavSources, R.id.catalogNavSearch)) {
+        assertEquals(if (rail) 8 else 6, nav.childCount)
+        val destinations = listOf(
+            listOf(R.id.catalogNavHome, R.id.catalogNavDiscover),
+            if (rail) listOf(R.id.catalogRailMovies, R.id.catalogRailSeries, R.id.catalogNavAnime)
+            else listOf(R.id.catalogNavAnime),
+            listOf(R.id.catalogNavMyList, R.id.catalogNavSources, R.id.catalogNavSearch),
+        ).flatten()
+        for (id in destinations) {
             val button = activity.findViewById<Button>(id)
             if (rail) {
                 assertTrue("Scrollable rail destination must accept focus", button.requestFocus())

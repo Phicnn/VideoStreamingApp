@@ -81,7 +81,10 @@ Hedef ilişki: **Content → 0..N SourceContent / Availability → oynat anında
 
 ### Ortak menü
 
-- **TV:** Sol menüde Ana Sayfa, Keşfet, Filmler, Diziler, Listem, Kaynaklar ve Ara; en altta sabit Ayarlar dişlisi. Görünür odak, D-pad ve Back zorunlu.
+- **TV:** Sol menüde Ana Sayfa, Keşfet, Filmler, Diziler, **Anime**, Listem, Kaynaklar ve Ara; en altta sabit Ayarlar dişlisi. `UI-ANIME-001` kararı doğrultusunda Anime birinci sınıf içerik kategorisidir; Diziler ile Listem arasındadır. Kaynak kurma/yönetme ayrıca mevcut Kaynaklar ve Stremio ekranlarındadır. Görünür odak, D-pad ve Back zorunlu.
+- **UI-ANIME-001 sınırlı revizyonu:** Yalnız bu Anime entegrasyonuna izin verilen değişiklikte ana Anime yüzeyinde mevcut keşif/poster kabuğu, gerçek manifest tür çipleri ve gridin dışında kalan More oku kullanılır; teknik manifest/provider/search/Apply denetimleri normal Anime görünümünde yer almaz. Ayrı teknik katalog ekranı korunur ve aynı controller/platform-store parser durumu paylaşılır. Sağlayıcı tür/ID’leri opaktır, TMDb kimliğine dönüştürülmez. Diğer ekranların teması, kart/font odak ölçüleri ve genel kaynak/oynatıcı tasarımı değiştirilmez.
+- **Home önizlemesi:** Anime metadata rafı Diziler ardından ve Listem öncesindedir. "Tümünü gör" aynı ana Anime bölümünü açar. Uyumlu olmayan kaynaklar için boş raf üretilmez. Bu raf metadata önizlemedir; kurulum ya da oynatılabilirlik yetkisi vermez.
+- **Telefon revizyonu:** `UI-ANIME-001` mevcut mobil alt menü scroll container’ına Anime ekler; Film/Dizi türlerinin denetimi ve genel yerleşim bu iş paketinde yeniden tasarlanmaz. Gerçek telefon/tablet cihaz doğrulaması yapılmamıştır; burada görsel/fiziksel cihaz onayı iddia edilmez.
 - **Telefon:** Alt menüde Ana Sayfa, Keşfet, Filmler, Diziler, Listem ve Ara; kaynak/oynatma yönetimi ile Ayarlar başlıktan erişilir.
 - **Tablet:** Pencere alanına göre uyarlanan gezinme; geniş yerleşimde yan menü ve önizleme kullanılabilir.
 - Arama üstte kolay erişilebilir olur. Mockup ölçüleri kesin dp şartnamesi değildir; cihazda ölçülerek uygulanır.

@@ -45,6 +45,11 @@ import com.beswatch.app.data.discovery.WebDiscoveryAdapter
 import com.beswatch.app.data.discovery.WebDiscoverySource
 import com.beswatch.app.data.discovery.WebHealth
 import com.beswatch.app.data.web.FilmSourceStore
+import com.beswatch.app.data.web.GenericAnalysisPermission
+import com.beswatch.app.data.web.GenericAnalysisPermissions
+import com.beswatch.app.data.web.GenericAnalysisReport
+import com.beswatch.app.data.web.GenericAnalysisService
+import com.beswatch.app.data.web.GenericAnalysisStatus
 import com.beswatch.app.data.web.SiteDiscoveryCapability
 import com.beswatch.app.data.web.SiteSource
 import com.beswatch.app.data.web.SiteSourceFactory
@@ -107,6 +112,8 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
     private var dialog: Dialog? = null
     private var check: Job? = null
     private var editorJob: Job? = null
+    private var genericJob: Job? = null
+    private val genericReports = mutableMapOf<String, GenericAnalysisReport>()
     private var editorState: EditorState? = null
     private var focusEpoch = 0
 
@@ -119,6 +126,16 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
     protected open suspend fun checkSite(adapter: WebDiscoveryAdapter, source: WebDiscoverySource): WebHealth =
         withContext(Dispatchers.IO) { adapter.health(source) }
 
+    /** DEBUG-only controlled `example.com` permission; release resolves to Disabled (no fetch). */
+    protected open fun genericAnalysisPermission(): GenericAnalysisPermission =
+        GenericAnalysisPermissions.active()
+
+    protected open fun createGenericAnalysisService(): GenericAnalysisService =
+        GenericAnalysisService(genericAnalysisPermission())
+
+    protected open suspend fun analyzeGenericSite(site: SiteSource): GenericAnalysisReport =
+        createGenericAnalysisService().analyze(site)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityUnifiedSourcesBinding.inflate(layoutInflater)
@@ -129,6 +146,9 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         binding.unifiedList.layoutManager = LinearLayoutManager(this)
         binding.unifiedList.adapter = adapter
         binding.unifiedBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        binding.unifiedStremio.setOnClickListener {
+            startActivity(android.content.Intent(this, com.beswatch.app.ui.stremio.StremioAddonsActivity::class.java))
+        }
         binding.unifiedAdd.setOnClickListener { openEditor(null, null) }
         Filter.entries.forEach { kind ->
             binding.unifiedFilters.addView(chip(kind.title).apply {
@@ -204,10 +224,15 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         val siteSources = siteStore.read()
         val sites = siteSources.map { site ->
             val providerCount = confirmed[site.providerId] ?: 0
+            val genericLabel = if (genericAnalysisPermission().isPermitted(site)) {
+                genericStatusLabel(genericReports[site.sourceId]?.status)
+            } else {
+                discovery(site.discoveryCapability != SiteDiscoveryCapability.UNSUPPORTED)
+            }
             Row(
                 HomeSource(site.sourceId, site.baseUrl, HomeProvider.WEB),
                 name(site.siteName, addressHost(site.baseUrl)), site.enabled, site.contentCategories,
-                discovery(site.discoveryCapability != SiteDiscoveryCapability.UNSUPPORTED),
+                genericLabel,
                 if (providerCount > 0) getString(R.string.unified_copy_playback_content_verified, providerCount)
                 else getString(R.string.unified_copy_playback_not_verified),
                 site = site,
@@ -247,6 +272,23 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         Filter.VIDEO -> ContentCategory.VIDEO in row.categories
         Filter.ENABLED -> row.enabled
         Filter.DISABLED -> !row.enabled
+    }
+
+    private fun genericStatusLabel(status: GenericAnalysisStatus?): String =
+        getString(genericStatusLabelRes(status))
+
+    private fun genericStatusLabelRes(status: GenericAnalysisStatus?): Int = when (status) {
+        null, GenericAnalysisStatus.SAVED, GenericAnalysisStatus.PENDING_ANALYSIS ->
+            R.string.unified_copy_generic_pending
+        GenericAnalysisStatus.CATALOG_FOUND -> R.string.unified_copy_generic_catalog
+        GenericAnalysisStatus.CONTENT_CANDIDATE -> R.string.unified_copy_generic_content
+        GenericAnalysisStatus.MEDIA_CANDIDATE, GenericAnalysisStatus.PLAYBACK_UNVERIFIED ->
+            R.string.unified_copy_generic_media
+        GenericAnalysisStatus.AMBIGUOUS -> R.string.unified_copy_generic_ambiguous
+        GenericAnalysisStatus.UNSUPPORTED -> R.string.unified_copy_generic_unsupported
+        GenericAnalysisStatus.UNREACHABLE -> R.string.unified_copy_generic_unreachable
+        GenericAnalysisStatus.PERMISSION_DENIED -> R.string.unified_copy_generic_permission_denied
+        GenericAnalysisStatus.PARSE_ERROR -> R.string.unified_copy_generic_parse_error
     }
 
     private inner class RowsAdapter : RecyclerView.Adapter<RowsAdapter.Holder>() {
@@ -385,8 +427,13 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         panel.sourceMenuRemove.setText(R.string.unified_copy_remove)
         panel.sourceMenuRemove.setTextColor(getColor(R.color.source_management_badge_m3u_text))
         val adapter = webAdapter(row)
-        panel.sourceMenuReanalyze.isVisible = row.supportsAnalysis || adapter != null
-        if (adapter != null) panel.sourceMenuReanalyze.setText(R.string.unified_copy_check)
+        val genericSite = row.site?.takeIf { genericAnalysisPermission().isPermitted(it) }
+        panel.sourceMenuReanalyze.isVisible = row.supportsAnalysis || adapter != null || genericSite != null
+        if (genericSite != null) {
+            panel.sourceMenuReanalyze.setText(R.string.unified_copy_analyze_generic)
+        } else if (adapter != null) {
+            panel.sourceMenuReanalyze.setText(R.string.unified_copy_check)
+        }
         val edit = Button(this).apply {
             setText(R.string.unified_copy_edit)
             setTextColor(getColor(R.color.source_management_text_primary))
@@ -404,7 +451,11 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         val menu = newDialog(wrapper)
         panel.sourceMenuReanalyze.setOnClickListener {
             menu.dismiss()
-            if (adapter != null) checkConnection(row, adapter) else analyze(row, origin)
+            when {
+                genericSite != null -> analyzeGeneric(row, genericSite, origin)
+                adapter != null -> checkConnection(row, adapter)
+                else -> analyze(row, origin)
+            }
         }
         panel.sourceMenuDetails.setOnClickListener {
             closeForNext(menu)
@@ -478,11 +529,15 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
         }
         panel.sourceDetailsNote.setText(R.string.unified_copy_playback_note)
         panel.sourceDetailsOpen.isVisible = row.supportsContent
-        panel.sourceDetailsRefresh.isVisible = row.supportsAnalysis
+        val genericSite = row.site?.takeIf { genericAnalysisPermission().isPermitted(it) }
+        panel.sourceDetailsRefresh.isVisible = row.supportsAnalysis || genericSite != null
         val details = newDialog(panel.root)
         panel.sourceDetailsClose.setOnClickListener { details.dismiss() }
         panel.sourceDetailsOpen.setOnClickListener { details.dismiss(); openContent(row) }
-        panel.sourceDetailsRefresh.setOnClickListener { details.dismiss(); analyze(row, origin) }
+        panel.sourceDetailsRefresh.setOnClickListener {
+            details.dismiss()
+            if (genericSite != null) analyzeGeneric(row, genericSite, origin) else analyze(row, origin)
+        }
         showDialog(details, origin, panel.sourceDetailsClose) {
             val width = viewportWidth()
             val narrow = width < dp(520)
@@ -549,6 +604,50 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
             render()
             if (previous != null) restoreFocus(previous)
             else if (binding.root.findFocus() == null) restoreFocus(origin)
+        }
+    }
+
+    /**
+     * User-initiated generic analysis for an explicitly permitted profile-less WEB source. The
+     * result is in-memory status only: it never creates a FilmSource and never marks playback
+     * verified.
+     */
+    private fun analyzeGeneric(row: Row, site: SiteSource, origin: FocusTarget) {
+        if (check?.isActive == true || genericJob?.isActive == true) return
+        status(R.string.registry_analyzing)
+        genericJob = lifecycleScope.launch {
+            val previous = focusedTarget()
+            val report = try {
+                analyzeGenericSite(site)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                GenericAnalysisReport(
+                    status = GenericAnalysisStatus.UNREACHABLE,
+                    siteSourceId = site.sourceId,
+                    siteName = site.siteName,
+                    reason = "Analiz tamamlanamadı.",
+                )
+            }
+            if (isFinishing || isDestroyed) return@launch
+            genericReports[site.sourceId] = report
+            val completed = report.status in setOf(
+                GenericAnalysisStatus.CONTENT_CANDIDATE,
+                GenericAnalysisStatus.MEDIA_CANDIDATE,
+                GenericAnalysisStatus.CATALOG_FOUND,
+            )
+            status(
+                if (completed) {
+                    getString(R.string.unified_copy_generic_analysis_done)
+                } else {
+                    getString(
+                        R.string.unified_copy_generic_analysis_failed,
+                        getString(genericStatusLabelRes(report.status)),
+                    )
+                },
+            )
+            render()
+            restoreFocus(previous ?: origin)
         }
     }
 
@@ -755,6 +854,8 @@ open class UnifiedSourcesActivity : AppCompatActivity() {
     }
 
     private fun status(textRes: Int) = binding.unifiedStatus.setText(textRes)
+
+    private fun status(text: CharSequence) = binding.unifiedStatus.setText(text)
 
     private fun state(row: Row) = getString(if (row.enabled) R.string.unified_copy_enabled else R.string.unified_copy_disabled)
 

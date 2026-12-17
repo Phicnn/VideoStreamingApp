@@ -1,114 +1,95 @@
-# DSH Agent Adapters
+# DSH agent adapters under WORKFLOW-003
 
-Runtime mapping of this project's Codex specialists (`analyst`, `developer`, `tester`, `po`) onto
-DeepSeek Harness (DSH) tooling. This is an adapter, not a second rulebook.
+`opencode.jsonc`, `.codex/agents/*.toml` and `.opencode/agents/senior-engineer.md` define the
+project's role/model assignment. DSH discovers none of them automatically: this file maps the same
+assignment into DSH `subagent` calls and records the real runtime limits. DSH cannot authorize a
+provider that the active harness disallows, and a model declared in a config file is not proof that
+the route is available.
 
-## Precedence
+Routing updated 2026-12-16: Infron is connected only to DSH and serves DeepSeek V4.1 Flash Free
+(`infron/deepseek/deepseek-v4.1-flash-1017:free`, the model declared by the active DSH profile). Kimi
+K3.1 Pro and GLM 5.3 are no longer available through Infron; OpenCode Go, Gemini, Google AI Pro and
+Antigravity are inactive. OpenCode CLI is connected to ChatGPT Plus Account 1 and remains the only GPT
+Senior Developer route. Codex App holds ChatGPT Plus Account 2 as an owner-controlled reserve.
 
-1. `docs/CURRENT_STATE.md` — pause state, latest user direction, evidence status.
-2. `AGENTS.md` — root project instructions.
-3. `.codex/WORKFLOW.md` — gate order, cost control, stopping rules, handoff schema.
-4. `.codex/agents/*.toml` — canonical role behavior contracts.
-5. This file — DSH tooling mapping only.
+## Role map
 
-If this file conflicts with items 1–4, those win. Read the TOML for role philosophy; do not duplicate
-it here.
+| Role | DSH reality | Route |
+| --- | --- | --- |
+| Human Project Owner — Berkay | human | product decisions, final approval |
+| External Technical Director — ChatGPT | external, not a runtime agent | technical direction and escalation |
+| Local Task Orchestrator | the session that owns the assigned task | `infron/deepseek/deepseek-v4.1-flash-1017:free`, High |
+| Main Developer | `subagent`, with explicit provider/model | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max |
+| Maintenance Developer | `subagent`, with explicit provider/model | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max |
+| Recovery Developer | `subagent`, narrow correction only | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max |
+| Analyst | `subagent`, read-only | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max |
+| Independent Tester | NEW fresh DSH session per round | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max; never `subagent_fork` |
+| Code Reviewer | separate read-only session | GPT or DeepSeek, independent session |
+| Device Validation | `subagent` | `infron/deepseek/deepseek-v4.1-flash-1017:free`, Max |
+| Senior Developer / Integration Lead | **not available in DSH** | GPT in a fresh OpenCode CLI session (`openai/gpt-6.1-sol#high`, Plus Account 1) |
+| Reserve Senior Developer | **not available in DSH** | Owner-selected GPT in Codex App (Plus Account 2), owner-controlled |
+| External Research Analyst | not a DSH route | Qwen 4 35B, external and research-only |
+| PO | suspended | do not launch |
 
-## Why this file exists
+## Known DSH limits
 
-Codex auto-discovers `.codex/agents/*.toml`. DSH does not load any agent config directory, so the
-role text must be injected into every subagent prompt. This file records that mapping and its real
-limits, so a later session does not assume capabilities that do not exist.
+- The active DSH profile declares exactly three Infron models: `deepseek/deepseek-v4.1-flash-1017:free`,
+  `qwen/qwen3.8-27b:free` and `qwen/qwen4-35b-a3b-uncensored:free`. Kimi and GLM are absent, so those
+  routes are BLOCKED in DSH — do not substitute another model silently.
+- `list_subagent_models` reports the routes the current session may actually use; a successful listing
+  shows a tool route exists, not that a child really ran on that provider. Record the child's actual
+  provider/model evidence.
+- OpenCode's ChatGPT-authenticated GPT models are not DSH providers. Do not install an OAuth/Codex
+  bridge into DSH, do not modify DSH provider allow-lists and do not move credentials between runtimes.
+- The user-visible label `DeepSeek V4.1 Flash 1017` maps to `deepseek/deepseek-v4.1-flash-1017:free`
+  under the `infron` provider; the retired `opencode-go/deepseek-v4.1-flash` route must not be used.
+- The filesystem is shared, but read-only is instructed rather than OS-enforced. Compare Git status
+  before and after review roles and never override preexisting edits.
 
-## What transfers and what does not
+## Quota discipline (2026-12-16)
 
-| Codex rule | DSH reality |
-| --- | --- |
-| Role separation analyst/developer/tester/po | Preserved — via prompt text |
-| Gate order and independence | Preserved |
-| Fresh Tester per correction round | Preserved, and genuinely isolated: one `subagent` call = new context |
-| Same Developer session across rounds | Preserved — reuse the agent id with `send_message` |
-| Result-only handoff, ~150–250 words | Preserved as a prompting target |
-| PASS / FAIL / NOT RUN / BLOCKED discipline | Preserved |
-| Stop after 3 failed correction cycles | Preserved — root counts |
-| Honoring pauses and suspensions | Preserved — enforced by the pause gate below |
-| At most root + 1 active specialist | Preserved as root-level discipline |
-| Model pinning (`gpt-6-luna`, reasoning effort) | **Lost** — subagents run on the root model; no per-role model choice except via the `workflow` tool, which is reserved for explicit large fan-out requests |
-| Automatic agent discovery | **Lost** — role text is injected per call |
-| OS-level read-only for the 3 review roles | **Lost** — replaced by instruction plus the worktree integrity check below |
+Infron reports 1,000 requests/day shared across all roles. Avoid unproductive loops, repeated reads of
+unchanged files and unnecessary model calls; reserve capacity for independent QA, correction and device
+validation. OpenCode Plus Account 1 may use its full available subscription quota. Codex App (Plus
+Account 2) may consume at most 70% of the five-hour quota and must keep at least 30% available; the Owner
+transfers prompts and reports manually and DSH cannot invoke or monitor it.
 
-## Role to spawn mapping
+## Execution contract
 
-| Role | DSH invocation | Context | Write rights |
-| --- | --- | --- | --- |
-| `analyst` | one `subagent` | fresh | none (analysis only) |
-| `developer` | `subagent`, then `send_message` to the same id for feasibility, implementation and corrections | continuous | owns all source/test edits |
-| `tester` | **new** `subagent` for every QA round (QA-001, QA-002, …) | fresh, never reused | none (may read and run builds/tests) |
-| `po` | one `subagent`, after independent QA has actually passed | fresh | none |
-| root (me) | — | — | docs, `CURRENT_STATE.md`, backlog delta; verifies the worktree |
+1. Read `docs/CURRENT_STATE.md` for active restrictions. DATA-SAFETY-001 overrides historic approvals.
+2. Nontrivial architecture can receive one scoped Analyst proposal; routine fixes do not.
+3. Standard feature work goes to the Main Developer (DeepSeek V4.1 Flash); small features, bug fixes and
+   recovery go to the Maintenance Developer (same model); complex, security-critical, integration-heavy
+   or design-changing work goes to the GPT Senior Developer, which the user starts manually in OpenCode.
+   Never run a second production writer on the same scope.
+4. After each behavior change run the relevant targeted checks. Configuration- and docs-only work runs
+   no Gradle, build or device check.
+5. Tester checks use a fresh independent context and report real commands/evidence, including NOT RUN
+   and BLOCKED. Review roles never edit production files. Corrections return to the implementation
+   owner and require a new Tester round, capped at three.
+6. No automatic PO. Root alone updates `docs/CURRENT_STATE.md`, the backlog and architecture docs.
+7. SMART REGRESSION TESTING and LOOP-PROTECTION-001 apply to every DSH-side task.
+## Cross-harness handoff
 
-Forbidden:
+1. The active writing session finishes or pauses at a safe point.
+2. Operational documentation is updated when necessary.
+3. Existing changes are preserved; no Git rewrite and no cleanup.
+4. The user opens the next runtime/session.
+5. The new session reads `AGENTS.md`, `.codex/WORKFLOW.md` and `docs/CURRENT_STATE.md`, plus the
+   assigned scope.
+6. No transfer of the full historical conversation is required — only the compact handoff.
 
-- `subagent_fork` for `tester` or `po` — inherited conversation defeats independence.
-- Reusing a `tester` agent id for a later correction round.
-- Specialists spawning their own subagents or messaging each other; all handoffs pass through root.
-- The `workflow` tool unless the user explicitly asks for large multi-agent orchestration.
+DSH never launches an external GPT session by itself; that requires explicit user authorization.
 
-## Spawn protocol (mandatory prompt blocks)
+## What persists and what must not be inferred
 
-Every subagent prompt is self-contained and contains, in this order:
-
-1. `ROLE:` line naming the role and copying the exact behavior contract intent.
-2. `READ-ONLY:` or `WRITE-OWNER:` declaration.
-3. Task, with the concrete question or acceptance criteria to satisfy.
-4. Scope: repo root, files/paths that matter, docs to read first.
-5. Evidence requirement: what counts as proof; unexecuted work must be reported as NOT RUN.
-6. Prohibitions: no edits (review roles), no self-approval, no unverified PASS, no messaging other
-   agents, no Gradle/build/device actions that the current pause state forbids.
-7. Handoff format: `status | summary | files | criteria_or_findings | tests | risks | next_action`,
-   target 150–250 words.
-
-## Round bookkeeping
-
-- Name rounds `QA-001`, `QA-002`, … `QA-00N`; root owns the counter.
-- One fresh `tester` per correction round; a correction always triggers a new round.
-- After three unsuccessful correction cycles, stop and report the root-cause blocker.
-- Call `po` once, when the planned mandatory evidence is ready. Revisit only when a real blocker
-  closes or scope changes.
-- Reuse valid unchanged-source build/test/lint evidence; never blanket-rerun Gradle.
-
-## Worktree integrity check (read-only enforcement substitute)
-
-Because review agents share the worktree and can technically write:
-
-1. Before spawning an `analyst` / `tester` / `po`, capture `git status --porcelain=v1`.
-2. After it returns, re-capture and compare.
-3. On an unexpected change, stop and report. Revert with `git checkout -- <path>` **only** when that
-   path was clean in the baseline and the change is provably the agent's. Never revert the user's own
-   uncommitted work.
-
-## Cost discipline
-
-- At most root plus one active specialist at a time.
-- Informational, documentation, Git-status and environment questions: root answers directly, no
-  agents.
-- Batch independent reads; keep full logs local and return counts, errors and evidence paths.
-- Do not start idle or speculative agents to restate a known blocker.
-- Load `docs/CURRENT_STATE.md` only, by default. History lives in `docs/archive/`; open an archive file
-  or a matching section of `docs/VALIDATION_BACKLOG.md` / `docs/PROJECT_STRUCTURE.md` only when the task
-  needs it, and never re-read a document you already loaded in the same session.
-
-## Pause gate
-
-Read `docs/CURRENT_STATE.md` at the start of every session. While it records a pause, do not spawn
-`tester` or `po`, do not generate APKs, and do not start device/emulator work. Historical approvals
-never resume them; only a new explicit user instruction does.
-
-## Reporting
-
-Root closes each task with the user-language report:
-`Status | Changes | Tests | QA rounds | PO decision | Remaining risks`.
-Root alone updates `docs/CURRENT_STATE.md` (compact, ≤100 lines) and the open-item
-`docs/VALIDATION_BACKLOG.md` (≤200 lines), following the shared documentation maintenance policy in
-`AGENTS.md`: superseded entries are replaced, completed detail moves to `docs/archive/` with an
-`docs/archive/INDEX.md` row, and history is never deleted silently. Specialists never write those documents.
+- Role separation, concise handoffs, one root plus one active specialist, a fresh Tester per correction
+  and real PASS/FAIL/BLOCKED reporting are preserved through prompts and tool calls.
+- DSH does not auto-load TOML or markdown agent definitions. Put role, scope, exact target and
+  prohibitions in each prompt.
+- Do not run uninstall/clear/AVD-wipe, install on signature failure, start the Pixel AVD without
+  approval, reset Git/user data, create fabricated sources or claim missing playback evidence.
+- Keep Stremio and native Media3. Website navigation is no longer normal playback. CloudStream runtime
+  remains deferred. The old-session/source-loss concern stays open.
+- Root corrects docs and reports the exact provider/model in use, the tests actually executed and the
+  reason any independent Tester/QA or device check was not run.

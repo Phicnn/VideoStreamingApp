@@ -386,6 +386,42 @@
                                 android:textSize="13sp"
                                 android:visibility="gone" />
                         </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/tmdbArchiveSection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tmdbArchiveStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:accessibilityLiveRegion="polite"
+                                android:textColor="@color/app_text_secondary"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <LinearLayout
+                                android:id="@+id/tmdbArchiveRows"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+
+                            <Button
+                                android:id="@+id/tmdbArchiveRetry"
+                                style="@style/CatalogCardButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="40dp"
+                                android:layout_marginTop="4dp"
+                                android:minHeight="40dp"
+                                android:background="@drawable/catalog_card_background"
+                                android:text="@string/tmdb_archive_retry"
+                                android:textColor="@color/app_text_primary"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>

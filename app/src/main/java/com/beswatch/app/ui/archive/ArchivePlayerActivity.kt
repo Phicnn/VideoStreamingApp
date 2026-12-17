@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import android.view.View
@@ -46,11 +48,17 @@ import com.beswatch.app.data.playback.PlaybackFailureKind
 import com.beswatch.app.data.playback.PlaybackHostRegistry
 import com.beswatch.app.data.playback.PlaybackResolverRegistry
 import com.beswatch.app.data.playback.PlaybackSession
-import com.beswatch.app.data.playback.PlaybackSubject
+import com.beswatch.app.data.playback.PlaybackSessionKind
 import com.beswatch.app.data.playback.PlaybackSessionStore
+import com.beswatch.app.data.playback.PlaybackSessionValidation
+import com.beswatch.app.data.playback.PlaybackSessionValidator
+import com.beswatch.app.data.playback.PlaybackSubject
 import com.beswatch.app.data.playback.PlaybackState
 import com.beswatch.app.data.playback.ResolvedPlayback
 import com.beswatch.app.data.playback.ResolvedStreamVerifier
+import com.beswatch.app.data.playback.ScopedPlayerAdmission
+import com.beswatch.app.data.playback.ScopedSessionLifecycle
+import com.beswatch.app.data.playback.ScopedTransportPolicy
 import com.beswatch.app.player.PolicyDataSourceFactory
 import com.beswatch.app.BuildConfig
 import com.beswatch.app.R
@@ -78,6 +86,9 @@ import com.beswatch.app.data.catalog.WyzieMediaIdentity
 import com.beswatch.app.data.tmdb.TmdbRepository
 import com.beswatch.app.databinding.ActivityArchivePlayerBinding
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -146,10 +157,32 @@ open class ArchivePlayerActivity : AppCompatActivity() {
     private var resolvedSessionMissing = false
     private var resolvedCandidates: List<PlaybackCandidate> = emptyList()
     private var resolvedSubject: PlaybackSubject? = null
+    private var resolvedAnime = false
+    private val animeMode get() = resolvedAnime || resolvedSession?.kind == PlaybackSessionKind.ANIME
+    private var scopedLifecycle: ScopedSessionLifecycle? = null
+    @Volatile private var scopedOwner: Any? = null
+    private val scopedCallbackLock = Any()
+    private val applicationHandler = Handler(Looper.getMainLooper())
+    private var scopedStop: Runnable? = null
+    private var resolvedAttemptGeneration = 0
     private var resolvedConfirmed = false
     private var resolvedResumeLoaded = false
     private var resolvedProgressJob: Job? = null
     private val resolvedVerifier = ResolvedStreamVerifier()
+
+    private fun currentValidResolvedSession(): PlaybackSession? {
+        if (!resolvedMode) return null
+        val id = intent.getStringExtra(EXTRA_PLAYBACK_SESSION).orEmpty()
+        val current = PlaybackSessionStore.get(id)
+        return current?.takeIf {
+            PlaybackSessionValidator.validate(it) == PlaybackSessionValidation.VALID
+        }?.also {
+            resolvedSession = it
+            resolvedAnime = it.kind == PlaybackSessionKind.ANIME
+            resolvedSubject = it.subject
+            resolvedSessionMissing = false
+        }
+    }
 
     /** Production uses the existing Room v1 store; debug/test harnesses may isolate progress. */
     protected open fun createEpisodeProgressSink(): EpisodeProgressSink? =
@@ -157,6 +190,14 @@ open class ArchivePlayerActivity : AppCompatActivity() {
 
     protected open fun createMovieProgressSink(): MovieProgressSink? =
         TmdbMovieProgressSink(TmdbLibraryStore(this))
+
+    protected open fun watchScopedAuthority(
+        policy: ScopedTransportPolicy, onInvalidated: () -> Unit,
+    ): ScopedSessionLifecycle = policy.watch(onInvalidated)
+
+    /** One factory for resolved Media3 playback; fixtures can observe the actual selected path. */
+    protected open fun createResolvedDataSourceFactory(playback: ResolvedPlayback): PolicyDataSourceFactory =
+        PolicyDataSourceFactory(playback.allowedHosts, playback.headers, scope = playback.transportPolicy)
 
     private val episodeProgressSink: EpisodeProgressSink? by lazy { createEpisodeProgressSink() }
     private val movieProgressSink: MovieProgressSink? by lazy { createMovieProgressSink() }
@@ -204,10 +245,10 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         initialSourceUrlUsed = savedInstanceState?.getBoolean("sourceStarted") == true
         resumePosition = ArchiveProgressStore.validPosition(savedInstanceState?.getLong("position") ?: 0)
         if (resolvedMode) {
-            resolvedSession = PlaybackSessionStore.get(intent.getStringExtra(EXTRA_PLAYBACK_SESSION).orEmpty())
-            resolvedCandidates = resolvedSession?.candidates.orEmpty().sortedBy { it.priority }
-            resolvedSubject = resolvedSession?.subject
-            resumePosition = savedInstanceState?.takeIf { it.containsKey("position") }?.getLong("position")
+            // Resolved playback never falls back to direct/legacy mode, including malformed Anime sessions.
+            resolvedCandidates = currentValidResolvedSession()?.candidates.orEmpty().sortedBy { it.priority }
+            resumePosition = if (animeMode) 0L else savedInstanceState
+                ?.takeIf { it.containsKey("position") }?.getLong("position")
                 ?: resolvedSession?.startPositionMillis?.coerceAtLeast(0)
                 ?: 0L
             progressLoaded = true
@@ -574,11 +615,15 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         resolvedProgressJob?.cancel()
         resolvedFinished = false
         resolvedConfirmed = false
-        if (resolvedSessionMissing || resolvedSession == null) {
+        resolvedSessionMissing = false
+        val session = currentValidResolvedSession()
+        if (resolvedSessionMissing || session == null) {
             finishResolvedFailure(PlaybackFailureKind.SESSION_EXPIRED, R.string.archive_error_unavailable)
             return
         }
-        val resolver = PlaybackResolverRegistry.find(resolvedSession?.resolverId)
+        resumePosition = if (animeMode) 0L else resumePosition
+        resolvedResumeLoaded = animeMode
+        val resolver = PlaybackResolverRegistry.find(session.resolverId)
         if (resolver == null) {
             finishResolvedFailure(PlaybackFailureKind.SECURITY, R.string.archive_error_unavailable)
             return
@@ -588,13 +633,13 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         binding.archivePlayerProgress.visibility = View.VISIBLE
         binding.archivePlayerStatus.setText(R.string.archive_resolving)
         updateChromeVisibility()
-        resolvedCandidates = resolvedSession?.candidates.orEmpty().sortedBy { it.priority }.take(3)
+        resolvedCandidates = session.candidates.sortedBy { it.priority }.take(3)
         resolvedCandidateIndex = 0
         playResolvedCandidate()
     }
 
     private fun playResolvedCandidate() {
-        val session = resolvedSession ?: return finishResolvedFailure(
+        val session = currentValidResolvedSession() ?: return finishResolvedFailure(
             PlaybackFailureKind.SESSION_EXPIRED, R.string.archive_error_unavailable,
         )
         val candidate = resolvedCandidates.getOrNull(resolvedCandidateIndex)
@@ -637,10 +682,40 @@ open class ArchivePlayerActivity : AppCompatActivity() {
             return
         }
         resolvedConfirmation = PlaybackConfirmation().also { it.start() }
+        closeScopedLifecycle()
         resolvedAttemptJob?.cancel()
-        resolvedAttemptJob = lifecycleScope.launch {
+        val current = generation
+        val attempt = ++resolvedAttemptGeneration
+        val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (!resolvedResumeLoaded) {
+                val work = coroutineContext[Job]!!
+                if (session.kind == PlaybackSessionKind.ANIME && candidate.authorityLeaseId != null) {
+                    val scope = ScopedTransportPolicy.forCandidate(candidate, candidate.playerPageUrl.orEmpty())
+                    if (scope == null) {
+                        finishResolvedFailure(PlaybackFailureKind.SECURITY, R.string.archive_error_unavailable)
+                        return@launch
+                    }
+                    val owner = Any()
+                    synchronized(scopedCallbackLock) { scopedOwner = owner }
+                    val watcher = watchScopedAuthority(scope) {
+                        work.cancel(CancellationException("Scoped authority invalidated"))
+                        val stop = Runnable {
+                            if (scopedOwner === owner && current == generation && !isDestroyed) {
+                                terminateScopedPlayback(session)
+                            }
+                        }
+                        if (Looper.myLooper() == applicationHandler.looper) stop.run()
+                        else synchronized(scopedCallbackLock) {
+                            if (scopedOwner === owner) {
+                                scopedStop = stop
+                                applicationHandler.post(stop)
+                            }
+                        }
+                    }
+                    if (scopedOwner === owner) scopedLifecycle = watcher else watcher.close()
+                    if (!scope.live()) return@launch
+                }
+                if (!animeMode && !resolvedResumeLoaded) {
                     resolvedResumeLoaded = true
                     if (resumePosition <= 0) {
                         resumePosition = when (val subject = resolvedSubject) {
@@ -653,17 +728,33 @@ open class ArchivePlayerActivity : AppCompatActivity() {
                     }
                 }
                 val resolved = withTimeout(10_000) { resolver.resolve(candidate) }
+                coroutineContext.ensureActive()
+                if (current != generation || attempt != resolvedAttemptGeneration) return@launch
                 Log.i(TAG, "resolved state=RESOLVED candidate=${candidate.candidateId}")
                 val requestedHosts = (candidate.allowedHosts + resolved.allowedHosts)
                     .map { it.lowercase() }
                     .toSet()
-                val hosts = PlaybackHostRegistry.authorizedHosts(resolver.id, requestedHosts)
+                val hosts = if (session.kind == PlaybackSessionKind.ANIME) {
+                    ScopedPlayerAdmission.authorizedHosts(candidate, resolver.id, requestedHosts)
+                } else {
+                    PlaybackHostRegistry.authorizedHosts(resolver.id, requestedHosts)
+                }
                 if (hosts == null) {
                     handleResolvedAttemptFailure(PlaybackFailureKind.SECURITY)
                     return@launch
                 }
-                val safe = resolved.copy(allowedHosts = hosts)
+                val transportScope = if (session.kind == PlaybackSessionKind.ANIME) {
+                    com.beswatch.app.data.playback.ScopedTransportPolicy.forCandidate(candidate, resolved.uri)
+                        ?: run {
+                            handleResolvedAttemptFailure(PlaybackFailureKind.SECURITY)
+                            return@launch
+                        }
+                } else null
+                val safe = resolved.copy(allowedHosts = hosts, transportPolicy = transportScope)
                 val verified = resolvedVerifier.verify(safe)
+                coroutineContext.ensureActive()
+                if (current != generation || attempt != resolvedAttemptGeneration) return@launch
+                if (transportScope != null && !transportScope.live()) return@launch
                 when (verified) {
                     PlaybackState.STREAM_VERIFIED -> Unit
                     PlaybackState.AUTH_REQUIRED -> {
@@ -682,19 +773,104 @@ open class ArchivePlayerActivity : AppCompatActivity() {
                 Log.i(TAG, "resolved state=STREAM_VERIFIED candidate=${candidate.candidateId}")
                 launchResolvedPlayer(safe, candidate)
             } catch (_: TimeoutCancellationException) {
-                handleResolvedAttemptFailure(PlaybackFailureKind.TIMEOUT)
+                if (current == generation && attempt == resolvedAttemptGeneration) {
+                    handleResolvedAttemptFailure(PlaybackFailureKind.TIMEOUT)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
-                handleResolvedAttemptFailure(PlaybackFailureKind.UNAVAILABLE)
+                if (current == generation && attempt == resolvedAttemptGeneration) {
+                    handleResolvedAttemptFailure(PlaybackFailureKind.UNAVAILABLE)
+                }
             }
+        }
+        resolvedAttemptJob = job
+        job.start()
+    }
+
+    /** Called only on the application's/Media3 player's main looper, even after confirmation. */
+    private fun terminateScopedPlayback(session: PlaybackSession) {
+        binding.archivePlayerView.visibility = View.INVISIBLE // also hides the retained buffered frame
+        stopPlayback()
+        PlaybackSessionStore.remove(session.id)
+        resolvedSession = null
+        resolvedCandidates = emptyList()
+        resolvedSubject = null
+        resolvedConfirmation = null
+        resolvedConfirmed = false
+        resolvedSessionMissing = true
+        resumePosition = 0
+        sessionTrackParameters = null
+        resolvedFinished = false // confirmation must not suppress terminal authorization failure
+        finishResolvedFailure(PlaybackFailureKind.SECURITY, R.string.archive_error_unavailable)
+    }
+
+    private fun closeScopedLifecycle() {
+        synchronized(scopedCallbackLock) {
+            scopedOwner = null
+            scopedStop?.let { applicationHandler.removeCallbacks(it) }
+            scopedStop = null
+        }
+        val watcher = scopedLifecycle
+        scopedLifecycle = null
+        watcher?.close()
+    }
+
+    private fun resolvedSubtitleConfigurations(
+        playback: ResolvedPlayback,
+    ): List<MediaItem.SubtitleConfiguration> {
+        if (playback.subtitleTracks.isNotEmpty()) {
+            return playback.subtitleTracks.map { track ->
+                val mime = when {
+                    track.mimeType?.contains("vtt", ignoreCase = true) == true ->
+                        androidx.media3.common.MimeTypes.TEXT_VTT
+                    track.mimeType?.contains("subrip", ignoreCase = true) == true ||
+                        track.url.contains(".srt", ignoreCase = true) ->
+                        androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
+                    track.mimeType?.contains("ssa", ignoreCase = true) == true ||
+                        track.url.contains(".ass", ignoreCase = true) ->
+                        androidx.media3.common.MimeTypes.TEXT_SSA
+                    // Stremio/OpenSubtitles responses can omit format and extentions;
+                    // their standard textual subtitles use SRT, not VTT.
+                    else -> androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
+                }
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
+                    .setMimeType(mime)
+                    .setLanguage(track.language ?: "und")
+                    .setLabel(track.label ?: track.language ?: "Altyazi")
+                    .apply {
+                        if (isTurkishSubtitle(track.language, track.label)) {
+                            setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        }
+                    }
+                    .build()
+            }
+        }
+        return playback.subtitles.map { url ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage("tr")
+                .setLabel("Turkce")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
         }
     }
 
+    private fun isTurkishSubtitle(language: String?, label: String?): Boolean {
+        val lang = language?.lowercase().orEmpty()
+        if (lang in setOf("tr", "tur", "turkish", "tr-tr")) return true
+        val text = label?.lowercase().orEmpty()
+        return text.contains("turk") || text.contains("türk")
+    }
     private fun launchResolvedPlayer(playback: ResolvedPlayback, candidate: PlaybackCandidate) {
         if (resolvedFinished || isFinishing || isDestroyed) return
-        val session = resolvedSession ?: return
+        if (animeMode && (scopedLifecycle?.live() != true || playback.transportPolicy?.live() != true)) return
+        val session = currentValidResolvedSession() ?: return finishResolvedFailure(
+            PlaybackFailureKind.SESSION_EXPIRED, R.string.archive_error_unavailable,
+        )
         installEpisodeNavigationIfNeeded()
         val instance = ExoPlayer.Builder(this@ArchivePlayerActivity)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(PolicyDataSourceFactory(playback.allowedHosts, playback.headers)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(createResolvedDataSourceFactory(playback)))
             .build()
         player = instance
         binding.archivePlayerTitle.text = session.title
@@ -745,19 +921,14 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         })
         val item = MediaItem.Builder().setUri(playback.uri).setMimeType(playback.mimeType)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(session.title).build())
-            .setSubtitleConfigurations(
-                playback.subtitles.map { url ->
-                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
-                        .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
-                        .setLanguage("tr")
-                        .setLabel("Türkçe")
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build()
-                },
-            )
+            .setSubtitleConfigurations(resolvedSubtitleConfigurations(playback))
             .build()
         instance.setMediaItem(item)
-        if (resumePosition > 0) instance.seekTo(resumePosition)
+        if (animeMode && (scopedLifecycle?.live() != true || playback.transportPolicy?.live() != true)) {
+            terminateScopedPlayback(session)
+            return
+        }
+        if (!animeMode && resumePosition > 0) instance.seekTo(resumePosition)
         instance.playWhenReady = true
         instance.prepare()
         Log.i(TAG, "resolved state=STARTING candidate=${candidate.candidateId}")
@@ -769,6 +940,10 @@ open class ArchivePlayerActivity : AppCompatActivity() {
             while (isActive) {
                 delay(250)
                 if (player !== instance || current != generation || resolvedFinished) return@launch
+                if (currentValidResolvedSession() == null) {
+                    finishResolvedFailure(PlaybackFailureKind.SESSION_EXPIRED, R.string.archive_error_unavailable)
+                    return@launch
+                }
                 confirmation.onSample(instance.currentPosition, instance.isPlaying, instance.playbackState)
                 when {
                     confirmation.isConfirmed -> {
@@ -797,7 +972,7 @@ open class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     private fun installEpisodeNavigationIfNeeded() {
-        if (resolvedSubject !is PlaybackSubject.SeriesEpisode) return
+        if (animeMode || resolvedSubject !is PlaybackSubject.SeriesEpisode) return
         val overlays = binding.archivePlayerOverlays
         if (overlays.findViewWithTag<View>(EPISODE_NAV_TAG) != null) return
         val row = LinearLayout(this).apply {
@@ -843,7 +1018,9 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun startResolvedProgressUpdates() {        if (resolvedSubject !is PlaybackSubject.SeriesEpisode && resolvedSubject !is PlaybackSubject.Movie) return
+    private fun startResolvedProgressUpdates() {
+        if (animeMode || resolvedSubject !is PlaybackSubject.SeriesEpisode &&
+            resolvedSubject !is PlaybackSubject.Movie) return
         resolvedProgressJob?.cancel()
         resolvedProgressJob = lifecycleScope.launch {
             while (isActive) {
@@ -860,7 +1037,7 @@ open class ArchivePlayerActivity : AppCompatActivity() {
      * PLAYBACK_CONFIRMED state and is a no-op for sessions without a typed subject.
      */
     private fun saveResolvedProgress(position: Long) {
-        if (!resolvedConfirmed) return
+        if (animeMode || !resolvedConfirmed) return
         val session = resolvedSession ?: return
         val safePosition = position.coerceAtLeast(0)
         when (val subject = resolvedSubject) {
@@ -902,11 +1079,12 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         resolvedMonitor = null
         resolvedAttemptJob?.cancel()
         resolvedAttemptJob = null
-        player?.let {
-            binding.archivePlayerView.player = null
-            it.release()
-        }
+        closeScopedLifecycle()
+        val previous = player
         player = null
+        binding.archivePlayerView.player = null
+        if (::trackControls.isInitialized) trackControls.attach(null)
+        previous?.release()
         resolvedCandidateIndex++
         if (resolvedCandidateIndex >= resolvedCandidates.size) {
             finishResolvedFailure(PlaybackFailureKind.ALL_CANDIDATES_FAILED, R.string.archive_error_unavailable)
@@ -921,9 +1099,12 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         Log.i(TAG, "resolved state=PLAYBACK_FAILED reason=${kind.name}")
         resolvedAttemptJob?.cancel()
         resolvedMonitor?.cancel()
-        player?.release()
+        closeScopedLifecycle()
+        if (::trackControls.isInitialized) trackControls.attach(null)
+        val previous = player
         player = null
         binding.archivePlayerView.player = null
+        previous?.release()
         failed = true
         playbackErrorMessage = message
         setResult(RESULT_CANCELED, Intent().putExtra(RESULT_PLAYBACK_FAILED, kind.name))
@@ -1076,10 +1257,11 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         player?.let {
             resumeWhenReady = it.playWhenReady
             if (resolvedMode) {
-                // Episode rows are the only resolved-mode persistence. The write entry is
-                // gated by resolvedConfirmed; movies and unconfirmed attempts are no-ops.
-                resumePosition = it.currentPosition.coerceAtLeast(0)
-                if (resolvedConfirmed) saveResolvedProgress(it.currentPosition)
+                // Anime never reads or writes a saved position, including periodic/lifecycle callbacks.
+                if (!animeMode) {
+                    resumePosition = it.currentPosition.coerceAtLeast(0)
+                    if (resolvedConfirmed) saveResolvedProgress(it.currentPosition)
+                }
                 return
             }
             // An unresolved or not-yet-ready player can report zero instead of the pending seek.
@@ -1091,13 +1273,14 @@ open class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     private fun restoreSourcePosition(instance: Player) {
-        if (!sourceSeekPending || !canResumeSource(instance)) return
+        if (animeMode || !sourceSeekPending || !canResumeSource(instance)) return
         sourceSeekPending = false
         resumePosition = ArchiveProgressStore.validPosition(resumePosition, instance.duration)
         if (resumePosition > 0) instance.seekTo(resumePosition)
     }
 
     private fun saveProgress(position: Long) {
+        if (animeMode) return
         val ref = sourceRef
         val instance = player
         if (ref != null && instance != null && canResumeSource(instance)) {
@@ -1109,6 +1292,7 @@ open class ArchivePlayerActivity : AppCompatActivity() {
     }
 
     private fun stopPlayback() {
+        closeScopedLifecycle()
         generation++
         request?.cancel()
         progressUpdates?.cancel()
@@ -1124,6 +1308,11 @@ open class ArchivePlayerActivity : AppCompatActivity() {
         if (::trackControls.isInitialized) trackControls.attach(null)
         player = null
         binding.archivePlayerView.player = null
+        if (animeMode) {
+            previous?.pause()
+            previous?.stop()
+            previous?.clearVideoSurface()
+        }
         previous?.release()
         positionReady = false
         playbackEnded = false
@@ -1136,7 +1325,7 @@ open class ArchivePlayerActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         rememberPosition()
-        if (progressLoaded) outState.putLong("position", resumePosition)
+        if (progressLoaded && !animeMode) outState.putLong("position", resumePosition)
         outState.putBoolean("playWhenReady", resumeWhenReady)
         outState.putBoolean("failed", failed)
         outState.putLong("retryAt", retryAt)

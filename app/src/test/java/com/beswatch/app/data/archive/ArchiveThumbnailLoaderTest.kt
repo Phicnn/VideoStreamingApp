@@ -31,6 +31,125 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArchiveThumbnailLoaderTest {
+    @Test fun artworkTransportIdentifiesApplicationOnEveryHopWithoutCredentials() = runBlocking {
+        val connections = mutableListOf<FakeConnection>()
+        val loader = ArchiveThumbnailLoader { url ->
+            object : FakeConnection(url, png(16, 8)) {
+                override fun getResponseCode(): Int {
+                    if (getRequestProperty("User-Agent") != "BESWatch/1.0 (Android)") return 403
+                    assertEquals("image/*", getRequestProperty("Accept"))
+                    assertEquals(setOf("Accept", "User-Agent"), requestProperties.keys)
+                    return if (url.path == "/start") 302 else 200
+                }
+                override fun getHeaderField(name: String?) =
+                    if (name == "Location") "https://media.kitsu.app/art.jpg" else null
+            }.also { connections.add(it) }
+        }
+        assertNotNull(loader.loadUrl("https://images.invalid/start"))
+        assertEquals(2, connections.size)
+        assertTrue(connections.all { it.disconnected.get() && !it.useCaches && !it.instanceFollowRedirects })
+    }
+
+    @Test fun suppliedFanartIdentityUsesDocumentedBoundedPreviewAndCachesByOriginalUrl() = runBlocking {
+        val original = "https://assets.fanart.tv/fanart/the-apothecary-diaries-652a3cdd58995.jpg"
+        val calls = mutableListOf<String>()
+        val loader = ArchiveThumbnailLoader { url ->
+            calls.add(url.toString())
+            object : FakeConnection(url, png(400, 570)) {
+                override fun getContentLengthLong() =
+                    if (url.path.startsWith("/fanart/")) 894_340L else super.getContentLengthLong()
+                override fun getInputStream(): InputStream {
+                    check(!url.path.startsWith("/fanart/")) { "Oversized original must not be read" }
+                    return super.getInputStream()
+                }
+            }
+        }
+        val bitmap = loader.loadUrl(original)
+        assertNotNull(bitmap)
+        assertEquals(200, bitmap!!.width)
+        assertEquals(285, bitmap.height)
+        assertSame(bitmap, loader.loadUrl(original))
+        assertEquals(listOf(original.replace("/fanart/", "/bigpreview/")), calls)
+    }
+
+    @Test fun previewSelectionIsExactOriginUnsignedFileOnlyAndPreservesOtherArtwork() = runBlocking {
+        val unchanged = listOf(
+            "https://assets.fanart.tv.evil.invalid/fanart/image.jpg",
+            "https://other.invalid/fanart/image.jpg",
+            "http://assets.fanart.tv/fanart/image.jpg",
+            "https://assets.fanart.tv:444/fanart/image.jpg",
+            "https://assets.fanart.tv/fanart/image.jpg?signature=fixture%2Bvalue",
+            "https://assets.fanart.tv/fanart/image.jpg#fragment",
+            "https://assets.fanart.tv/fanart/nested/image.jpg",
+            "https://assets.fanart.tv/fanart/%69mage.jpg",
+            "https://assets.fanart.tv/other/fanart/image.jpg",
+            "https://assets.fanart.tv/bigpreview/image.jpg",
+            "https://image.tmdb.org/t/p/w500/movie.jpg",
+            "https://image.tmdb.org/t/p/w500/series.jpg",
+            "https://media.kitsu.app/anime/poster_images/12/medium.jpg",
+            "https://tilvids.com/lazy-static/thumbnails/image.jpg",
+        )
+        val expected = unchanged + listOf("https://assets.fanart.tv:443/bigpreview/image.png")
+        val calls = mutableListOf<String>()
+        val loader = ArchiveThumbnailLoader { url ->
+            calls.add(url.toString())
+            FakeConnection(url, png(8, 8))
+        }
+        for (url in unchanged + "https://assets.fanart.tv:443/fanart/image.png") {
+            assertNotNull(loader.loadUrl(url, sameOriginOnly = true))
+        }
+        assertEquals(expected, calls)
+    }
+
+    @Test fun rejectedPreviewNeverFallsBackToOriginalOrRetriesAndFailureIsNotSuccessfulCache() = runBlocking {
+        for (code in listOf(403, 404, 429, 503)) {
+            var calls = 0
+            val original = "https://assets.fanart.tv/fanart/unavailable.jpg"
+            val loader = ArchiveThumbnailLoader { url ->
+                assertEquals("/bigpreview/unavailable.jpg", url.path)
+                calls++
+                object : FakeConnection(url, png(16, 8)) {
+                    override fun getResponseCode() = if (calls == 1) code else 200
+                    override fun getInputStream(): InputStream {
+                        check(calls != 1) { "Failed response must not be decoded" }
+                        return super.getInputStream()
+                    }
+                }
+            }
+            assertNull(loader.loadUrl(original))
+            assertEquals(1, calls)
+            val recovered = loader.loadUrl(original)
+            assertNotNull(recovered)
+            assertSame(recovered, loader.loadUrl(original))
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun timeoutAndMalformedArtworkStayUncachedWithoutAutomaticRetries() = runBlocking {
+        for (timeout in listOf(false, true)) {
+            var calls = 0
+            val loader = ArchiveThumbnailLoader { url ->
+                calls++
+                if (timeout) throw java.net.SocketTimeoutException("Fixture timeout")
+                FakeConnection(url, byteArrayOf(1, 2, 3))
+            }
+            assertNull(loader.loadUrl("https://images.invalid/unavailable"))
+            assertEquals(1, calls)
+            assertNull(loader.loadUrl("https://images.invalid/unavailable"))
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun successfulArtworkCacheEvictsWithinExistingFourMiBAllocationBudget() = runBlocking {
+        var calls = 0
+        val bytes = png(512, 512)
+        val loader = ArchiveThumbnailLoader { url -> calls++; FakeConnection(url, bytes) }
+        for (index in 1..5) assertNotNull(loader.loadUrl("https://images.invalid/$index"))
+        assertEquals(5, calls)
+        assertNotNull(loader.loadUrl("https://images.invalid/1"))
+        assertEquals(6, calls)
+    }
+
     @Test fun fixedHttpsRequestDecodesOffMainAndReusesMemoryCache() = runBlocking {
         val bytes = png(32, 16)
         val calls = AtomicInteger()

@@ -1,6 +1,14 @@
-# Codex project configuration. Applied in trusted workspaces.
-# The three review-only agents choose gpt-6-luna in their own files.
-# Developer inherits the main Codex session model.
+# Project agent role configuration (WORKFLOW-003), mirrored by the repo's opencode.jsonc.
+# Routing updated 2026-12-16 to the Owner's current provider availability.
+# Main Developer route: infron/deepseek/deepseek-v4.1-flash-1017:free (DSH, reasoning max)
+# Maintenance / Recovery Developer route: infron/deepseek/deepseek-v4.1-flash-1017:free (DSH, max)
+# Analyst route (read-only architecture): infron/deepseek/deepseek-v4.1-flash-1017:free (DSH, max)
+# Targeted independent test route: infron/deepseek/deepseek-v4.1-flash-1017:free (fresh DSH session, max)
+# GPT Senior Developer / Integration Lead: .opencode/agents/senior-engineer.md, OpenCode CLI only
+#   (ChatGPT Plus Account 1, openai/gpt-6.1-sol#high). Reserve route: Codex App / Plus Account 2.
+# Inactive: Kimi K3.1 Pro, GLM 5.3, OpenCode Go, Gemini, Google AI Pro, Antigravity.
+# A route declared here is not proof that the runtime authorizes it.
+# Human Project Owner: Berkay. External Technical Director: ChatGPT. PO remains suspended.
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 2

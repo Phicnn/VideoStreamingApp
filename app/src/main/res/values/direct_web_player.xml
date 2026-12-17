@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="direct_web_back10">-10 sn</string>
+    <string name="direct_web_play_pause">Oynat / Duraklat</string>
+    <string name="direct_web_forward10">+10 sn</string>
+    <string name="direct_web_fullscreen">Tam ekran</string>
+    <string name="direct_web_exit_fullscreen">Ekrandan çık</string>
+    <string name="direct_web_back">Geri</string>
+    <string name="direct_web_media3_open">Media3’te aç</string>
+    <string name="direct_web_watch_webview">WebView’da izle</string>
+    <string name="direct_web_media3_status">Media3 oynatıcıya geçiliyor…</string>
+    <string name="direct_web_transferring">Media3 oynatıcıya aktarılıyor…</string>
+    <string name="direct_web_returned">Media3 oynatıcıdan dönüldü. OK ile devam edin.</string>
+    <string name="direct_web_keyboard">Klavye</string>
+    <string name="direct_web_mode_web">WEB</string>
+    <string name="direct_web_mode_video">VIDEO</string>
+    <string name="direct_web_mode_cursor">CURSOR</string>
+    <string name="direct_web_mode_status">Mod: %1$s</string>
+    <string name="direct_web_media3_only">Sayfada doğrudan video kontrolü yok; Media3’te aç ile oynatın.</string>
+    <string name="direct_web_loading">Sayfa yükleniyor…</string>
+    <string name="direct_web_ready">Sayfa hazır. OK oynat/duraklat.</string>
+    <string name="direct_web_cursor_hint">Sayfada doğrudan kontrol yok, imleç kullanın.</string>
+    <string name="direct_web_cursor_mode">İmleç modu · yön tuşları imleci taşır, OK dokunur.</string>
+    <string name="direct_web_playing">Oynatılıyor</string>
+    <string name="direct_web_paused">Duraklatıldı</string>
+    <string name="direct_web_duration_unknown">süre bilinmiyor</string>
+    <string name="direct_web_loading_failed">Sayfa yüklenemedi (%1$d).</string>
+    <string name="direct_web_https_only">Yalnızca HTTPS adresleri desteklenir.</string>
+    <string name="direct_web_no_video">Video bulunamadı.</string>
+    <string name="direct_web_controls_hint">Yön tuşları: kontrol · UP: gizle · BACK: geri</string>
+</resources>

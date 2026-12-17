@@ -15,7 +15,9 @@ internal enum class CatalogSection(val key: String, val kind: ContentKind?) {
     MOVIES("movies", ContentKind.MOVIE),
     SERIES("series", ContentKind.SERIES),
     /** TMDb's Diziler destination in the shared shell; SERIES remains the source-catalogue filter. */
-    TMDB_SERIES("tmdb_series", null);
+    TMDB_SERIES("tmdb_series", null),
+    /** Anime is an independent content category. Provider/IMDb/TMDb conversion is never inferred. */
+    ANIME("anime", null);
 
     fun accepts(item: HomeSourceItem): Boolean = kind == null || item.identity.kind == kind
 

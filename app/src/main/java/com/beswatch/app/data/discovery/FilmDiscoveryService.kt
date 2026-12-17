@@ -19,17 +19,37 @@ data class FilmDiscoveryOutcome(
     val status: WebDiscoveryStatus,
     val pageUrl: String? = null,
     val message: String? = null,
+    /** Preserved generic analyzer status; null unless the generic adapter performed the lookup. */
+    val analysisStatus: com.beswatch.app.scraper.GenericHtmlStatus? = null,
+    val mediaCandidates: List<String> = emptyList(),
+    val iframeCandidates: List<String> = emptyList(),
 )
 
 /**
  * Runs the existing bounded coordinator against registered SITE_SOURCE rows. Only provider-owned
  * search adapters resolve page candidates; a guessed slug is never accepted.
+ *
+ * POC-02A adds an optional generic adapter for explicitly permitted, profile-less sources. The
+ * default construction keeps the production adapter set and enables no generic behavior.
  */
 class FilmDiscoveryService(
-    private val coordinator: WebDiscoveryCoordinator = WebDiscoveryCoordinator(
-        adapters = SiteDiscoveryAdapters.all,
-    ),
+    coordinator: WebDiscoveryCoordinator? = null,
+    private val genericAdapter: GenericHtmlDiscoveryAdapter? = null,
+    private val genericPermission: (SiteSource) -> Boolean = { false },
 ) {
+    private val coordinator: WebDiscoveryCoordinator = coordinator ?: WebDiscoveryCoordinator(
+        adapters = SiteDiscoveryAdapters.all + listOfNotNull(genericAdapter),
+    )
+
+    init {
+        val adapter = genericAdapter
+        if (adapter != null && !this.coordinator.hasAdapter(adapter.id)) {
+            throw IllegalArgumentException(
+                "Generic adapter '${adapter.id}' is not registered in the supplied coordinator.",
+            )
+        }
+    }
+
     suspend fun discover(
         sites: List<SiteSource>,
         movie: TmdbMovie,
@@ -40,21 +60,14 @@ class FilmDiscoveryService(
             category,
             WebDiscoveryCoordinator.MAX_SOURCES,
         )
+        genericAdapter?.beginRun()
         val byKey = enabled.associateBy { it.sourceId }
         val sources = enabled.map { site ->
-            val profile = WebProviders.byId(site.providerId)
-            val adapterId = profile?.discoveryAdapterId
             WebDiscoverySource(
                 key = site.sourceId,
                 label = site.siteName,
                 url = site.baseUrl,
-                support = WebSourceSupport(
-                    adapterId = adapterId,
-                    reachability = WebReachability.REACHABLE,
-                    autoSearch = if (adapterId != null) WebAutoSearch.SUPPORTED else WebAutoSearch.UNSUPPORTED,
-                    permission = if (adapterId != null) WebPermission.GRANTED else WebPermission.DENIED,
-                    playback = WebPlaybackCapability.UNVERIFIED,
-                ),
+                support = supportFor(site),
             )
         }
         if (sources.isEmpty()) return emptyList()
@@ -66,10 +79,59 @@ class FilmDiscoveryService(
             imdbId = movie.imdbId,
         )
         return coordinator.discover(sources, request).mapNotNull { result ->
-            byKey[result.sourceKey]?.let { site ->
-                FilmDiscoveryOutcome(site, result.status, result.pageUrl, result.message)
-            }
+            val site = byKey[result.sourceKey] ?: return@mapNotNull null
+            // Details are consumed only from this run and only for profile-less generic sources.
+            val lookup = genericAdapter
+                ?.takeIf { WebProviders.byId(site.providerId) == null }
+                ?.consumeLookup(result.sourceKey)
+            val found = result.status == WebDiscoveryStatus.FOUND
+            FilmDiscoveryOutcome(
+                site = site,
+                status = result.status,
+                pageUrl = if (found) lookup?.pageUrl ?: result.pageUrl else result.pageUrl,
+                message = if (found) lookup?.reason ?: result.message else result.message,
+                analysisStatus = lookup?.status,
+                mediaCandidates = lookup?.mediaCandidates.orEmpty(),
+                iframeCandidates = lookup?.iframeCandidates.orEmpty(),
+            )
         }
+    }
+
+    /**
+     * Keeps every known provider on its reviewed profile adapter. A profile-less source keeps the
+     * registered generic adapter id but is only GRANTED when [genericPermission] explicitly allows it,
+     * so the coordinator reports PERMISSION_DENIED (registration is never permission) with no fetch.
+     */
+    internal fun supportFor(site: SiteSource): WebSourceSupport {
+        val profile = WebProviders.byId(site.providerId)
+        if (profile != null) {
+            val supported = profile.discoveryAdapterId != null
+            return WebSourceSupport(
+                adapterId = profile.discoveryAdapterId,
+                reachability = WebReachability.REACHABLE,
+                autoSearch = if (supported) WebAutoSearch.SUPPORTED else WebAutoSearch.UNSUPPORTED,
+                permission = if (supported) WebPermission.GRANTED else WebPermission.DENIED,
+                playback = WebPlaybackCapability.UNVERIFIED,
+            )
+        }
+        val generic = genericAdapter
+        if (generic != null) {
+            val permitted = genericPermission(site)
+            return WebSourceSupport(
+                adapterId = generic.id,
+                reachability = WebReachability.REACHABLE,
+                autoSearch = if (permitted) WebAutoSearch.SUPPORTED else WebAutoSearch.UNSUPPORTED,
+                permission = if (permitted) WebPermission.GRANTED else WebPermission.DENIED,
+                playback = WebPlaybackCapability.UNVERIFIED,
+            )
+        }
+        return WebSourceSupport(
+            adapterId = null,
+            reachability = WebReachability.REACHABLE,
+            autoSearch = WebAutoSearch.UNSUPPORTED,
+            permission = WebPermission.DENIED,
+            playback = WebPlaybackCapability.UNVERIFIED,
+        )
     }
 
     /** Persists only exact FOUND results and never replaces a manual row for the same provider. */

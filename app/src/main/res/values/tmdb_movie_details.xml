@@ -4,4 +4,22 @@
     <string name="tmdb_movie_kind">Film</string>
     <string name="tmdb_movie_progress_label">Kaldığın yerden devam et · %1$s</string>
     <string name="tmdb_movie_play_ready">Oynatma kaynağı hazır.</string>
+    <string name="tmdb_archive_searching">Archive.org üzerinde aranıyor…</string>
+    <string name="tmdb_archive_film_found">Archive.org üzerinde film bulundu.</string>
+    <string name="tmdb_archive_media_unresolved">Film bulundu; oynatılabilir medya yok.</string>
+    <string name="tmdb_archive_no_match">Archive.org üzerinde eşleşme bulunamadı.</string>
+    <string name="tmdb_archive_ambiguous">Birden fazla güçlü eşleşme var; otomatik seçim yapılmadı.</string>
+    <string name="tmdb_archive_timeout">Archive araması zaman aşımına uğradı.</string>
+    <string name="tmdb_archive_error">Archive araması tamamlanamadı.</string>
+    <string name="tmdb_archive_unavailable">Archive kaynağı kullanılamıyor.</string>
+    <string name="tmdb_archive_retry">Archive\'ı yeniden ara</string>
+    <string name="tmdb_archive_row_strong">%1$s (%2$s) · Archive · oynat</string>
+    <string name="tmdb_archive_row_confirm">%1$s (%2$s) · Archive · eşleşmeyi onayla</string>
+    <string name="tmdb_archive_row_unresolved">%1$s (%2$s) · Archive · medya yok</string>
+    <string name="tmdb_archive_row_rejected">%1$s (%2$s) · Archive · eşleşmedi</string>
+    <string name="tmdb_archive_row_list_only">%1$s (%2$s) · Archive · birden fazla eşleşme · eylem yok</string>
+    <string name="tmdb_archive_row_year_mismatch">%1$s (%2$s) · farklı yıl · eylem yok</string>
+    <string name="tmdb_archive_confirm_title">Archive eşleşmesi</string>
+    <string name="tmdb_archive_open">Aç</string>
+    <string name="tmdb_archive_confirm_message">%1$s için Archive kaydı açılsın mı? Oynatma doğrulanmadı.</string>
 </resources>

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/beswatch_series_page">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/beswatch_series_backdrop_height"
+        android:importantForAccessibility="noHideDescendants">
+        <ImageView
+            android:id="@+id/animeBackdrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/beswatch_series_backdrop_shade" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/beswatch_series_backdrop_fade" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/animeScroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:saveEnabled="false"
+        android:scrollbars="none">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/beswatch_series_gutter"
+            android:paddingTop="14dp"
+            android:paddingBottom="24dp">
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/animeBack"
+                style="@style/BeswatchSeriesControl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/archive_back"
+                android:text="@string/beswatch_series_back" />
+
+            <LinearLayout
+                android:id="@+id/animeBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <LinearLayout
+                    android:id="@+id/animePresentation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="top"
+                    android:orientation="horizontal">
+                    <ImageView
+                        android:id="@+id/animePoster"
+                        android:layout_width="@dimen/beswatch_series_poster_width"
+                        android:layout_height="@dimen/beswatch_series_poster_height"
+                        android:layout_marginEnd="@dimen/beswatch_series_poster_gap"
+                        android:background="@drawable/beswatch_series_surface"
+                        android:clipToOutline="true"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/catalog_movie_art" />
+                    <LinearLayout
+                        android:id="@+id/animeInfo"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:id="@+id/animeDetailTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="@color/app_text_primary"
+                            android:textSize="@dimen/beswatch_series_title_size"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/animeMetadata"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:textColor="@color/app_text_secondary"
+                            android:textSize="13sp" />
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/animeGenres"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:visibility="gone"
+                            app:chipSpacingHorizontal="6dp"
+                            app:chipSpacingVertical="3dp" />
+                        <LinearLayout
+                            android:id="@+id/animeSynopsis"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical">
+                            <TextView
+                                android:id="@+id/animeDescription"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textColor="@color/app_text_primary"
+                                android:textSize="14sp" />
+                            <androidx.appcompat.widget.AppCompatButton
+                                android:id="@+id/animeSummaryToggle"
+                                style="@style/BeswatchSeriesControl"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/beswatch_series_text_control"
+                                android:minHeight="30dp"
+                                android:minWidth="0dp"
+                                android:paddingHorizontal="2dp"
+                                android:text="@string/archive_summary_expand"
+                                android:textColor="@color/beswatch_series_accent_text"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/animeEpisodesLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="13dp"
+                    android:text="@string/anime_episodes"
+                    android:textColor="@color/app_text_primary"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:id="@+id/animeBrowser"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@color/beswatch_series_page"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+                    <ScrollView
+                        android:id="@+id/animeMembersScroll"
+                        android:layout_width="154dp"
+                        android:layout_height="280dp"
+                        android:layout_marginEnd="13dp"
+                        android:focusable="false"
+                        android:saveEnabled="false"
+                        android:scrollbars="none"
+                        android:visibility="gone">
+                        <LinearLayout
+                            android:id="@+id/animeMembers"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                    </ScrollView>
+                    <LinearLayout
+                        android:id="@+id/animeEpisodesPane"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView
+                            android:id="@+id/animeAvailability"
+                            style="@style/BeswatchSeriesDetailText"
+                            android:accessibilityLiveRegion="polite"
+                            android:text="@string/anime_no_stream" />
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/animeEpisodes"
+                            android:layout_width="match_parent"
+                            android:layout_height="280dp"
+                            android:layout_marginTop="4dp"
+                            android:clipToPadding="false"
+                            android:descendantFocusability="afterDescendants"
+                            android:focusable="true"
+                            android:nestedScrollingEnabled="false"
+                            android:saveEnabled="false" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/animeProgress"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:indeterminateTint="@color/app_text_secondary"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/animeStatus"
+                style="@style/BeswatchSeriesDetailText"
+                android:accessibilityLiveRegion="polite" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/animeRetry"
+                style="@style/BeswatchSeriesControl"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/archive_retry"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

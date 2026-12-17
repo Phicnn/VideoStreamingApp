@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stremio_back">Geri</string>
+    <string name="stremio_title">Stremio Add-on / Kaynak Ekle</string>
+    <string name="stremio_add">Add-on ekle</string>
+    <string name="stremio_empty">Kayıtlı add-on yok. Manifest adresi ekleyin.</string>
+    <string name="stremio_status_add">Add-on adresi (https://…/manifest.json)</string>
+    <string name="stremio_status_fetching">Manifest doğrulanıyor…</string>
+    <string name="stremio_status_invalid">Geçersiz add-on adresi veya manifest.</string>
+    <string name="stremio_status_write_failed">Değişiklik kaydedilemedi.</string>
+    <string name="stremio_status_added">Add-on eklendi.</string>
+    <string name="stremio_status_removed">Add-on kaldırıldı.</string>
+    <string name="stremio_status_enabled">Add-on etkin.</string>
+    <string name="stremio_status_disabled">Add-on devre dışı.</string>
+    <string name="stremio_enable">Etkinleştir</string>
+    <string name="stremio_disable">Devre dışı</string>
+    <string name="stremio_edit">Düzenle</string>
+    <string name="stremio_remove">Kaldır</string>
+    <string name="stremio_row_detail">%1$s · %2$s</string>
+    <string name="stremio_add_dialog_title">Manifest URL ekle</string>
+    <string name="stremio_edit_dialog_title">Manifest URL düzenle</string>
+    <string name="stremio_add_confirm">Ekle</string>
+    <string name="stremio_edit_confirm">Kaydet</string>
+    <string name="stremio_cancel">İptal</string>
+    <string name="stremio_resolving">Kaynak aranıyor…</string>
+    <string name="stremio_no_source">Add-on kaynağı bulunamadı.</string>
+    <string name="stremio_picker_title">Stremio kaynağı seç</string>
+    <string name="stremio_filter_all">Tümü</string>
+    <string name="stremio_filter_film">Film</string>
+    <string name="stremio_filter_series">Dizi</string>
+    <string name="stremio_filter_anime">Anime</string>
+    <string name="stremio_filter_subtitles">Altyazı</string>
+    <string name="stremio_count">%1$d / %2$d add-on</string>
+    <string name="stremio_capabilities">Yetenek: %1$s</string>
+</resources>

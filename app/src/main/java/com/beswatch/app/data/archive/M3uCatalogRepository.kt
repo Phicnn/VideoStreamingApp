@@ -13,7 +13,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** One card in a remote M3U movie/series catalogue. Logos are metadata only, never fetched here. */
 data class M3uCatalogItem(val title: String, val videoUrl: String, val posterUrl: String? = null,
-    val resumeId: String? = null, val subtitleIdentity: WyzieMediaIdentity? = null)
+    val resumeId: String? = null, val subtitleIdentity: WyzieMediaIdentity? = null,
+    /** Optional raw logical binding identity; presentation equality alone must not preserve a holder. */
+    val bindingId: String? = null)
 
 /** Ordinary .m3u catalogues; .m3u8 entries remain whole HLS streams. DASH is not installed. */
 class M3uCatalogRepository(private val timeoutMillis: Long = 30_000,

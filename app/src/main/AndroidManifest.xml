@@ -37,6 +37,16 @@
             android:exported="false" />
 
         <activity android:name=".ui.MainActivity" android:exported="true" />
+        <activity
+            android:name=".ui.stremio.StremioAddonsActivity"
+            android:exported="false" />
+        <activity android:name=".ui.stremio.AnimeCatalogActivity" android:exported="false" />
+        <activity android:name=".ui.stremio.AnimeDetailsActivity" android:exported="false" />
+
+        <activity
+            android:name=".ui.DirectWebPlayerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />
         <activity android:name=".ui.AboutActivity" android:exported="false" />
         <activity android:name=".ui.UnifiedSourcesActivity" android:exported="false" />

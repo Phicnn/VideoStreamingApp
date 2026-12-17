@@ -1,200 +1,169 @@
 # Open validation backlog
 
-Last updated: 2026-11-24. This file lists **only what is still open or not verified**.
-Executed evidence, corrections and superseded scenarios live in `docs/archive/`; use
-`docs/archive/INDEX.md` to locate the relevant section instead of loading all history.
+Updated2026-12-17. PASS describes only actual observed scope; previous accepted evidence does not certify the accumulated worktree/current APK/media.
 
-Status codes: **PASS** (observed with a discriminating check), **FAIL** (observed wrong), **BLOCKED**
-(cannot run under current restrictions), **NOT RUN** (never executed). A static read is never PASS.
+## Current: episode artwork OPEN; EART-SEC-001 targeted QA/review PASS
 
-## Current global state
+- EART-SEC-001: **INDEPENDENT TARGETED QA AND FOCUSED SECURITY REVIEW PASS — PENDING LIVE SOURCE/DEVICE VALIDATION**. Parent ANIME-EPISODE-ARTWORK-001 **OPEN — PENDING LIVE ARTWORK SOURCE AND TARGETED DEVICE VALIDATION**.
+- Required: live response bytes, actual HTTP MIME, format/dimensions, genuine episode-frame content; Android TV rendering, scroll/ViewHolder recycling, fast member transitions, Back/focus/lifecycle. Phone/tablet outstanding; platform DNS cancellation cooperative.
+- Developer final changed-class82/82 across two runs; broad146/150 with four failures, TLS fixture corrected7/7; three obsolete identity discovery fixtures still FAIL. No combined147/150 rerun. Independent combined82 and separate legacy15 PASS (97 across two invocations),0 failures/errors/skips,exit0; QA1/corrections0. Initial sandbox SDK denial pretests; authorized rerun succeeded. Local socket/TLS passed; unchanged pinnedRealTlsTest excluded; no external requests.
+- Exact failures: discoveryUsesRawTypeAndOpaqueVideoId (empty-list NoSuchElementException); discoveryKeepsOnlyEligibleHttpsMediaMetadata (expected media, empty); discoveryRequiresOpaqueConfigurationBeforeClientLookup (expected1, got0). Do not weaken production authority/assertions to force green totals.
+- PUBLIC_PROVIDER v1 implemented; previous manual per-CDN allowlist superseded. No global artwork security certification. [Transfer/evidence](WORKSTATION_TRANSFER_2026-12-17.md), [manifest](TRANSFER_EVIDENCE_MANIFEST_2026-12-17.md), [developer commands](evidence/EART-SEC-001-DEVELOPER-2026-12-17.md).
+- Closed, never reopened here: ANIME-UNIFIED-SERIES-001, ANIME-ARTWORK-001, ANIME-SERIES-EXPANSION-001, ANIME-DETAIL-UI-001, ANIME-MULTI-HOP-EXPANSION-001; accepted scope/history in archives/index. ADUI-B1 and KitsuRelationClient B-1 preserved. Multi-hop numbering mapping PARTIAL; natural first regroup, later-page discovered-member dedup and deterministic later-hop cancellation limits retained.
+- Retain N-1…N-5, B-1 evidence limits, historical W-1, loadManifest Elvis, obsolete fixture FAILs, unavailable/error/empty, cosmetic ellipsis, paddingHorizontal API26+/minSdk24, NATIVE resolvedDown/comment limits, Anime My List, Home artwork observation and rail-focus observation. Thumbnail parsing now implemented; live/device proof open.
+- production() null; ANIME-PLAYBACK-001B/STREMIO-005B BLOCKED; SEC unchanged. No media ownership inferred from metadata. PO suspended. No automatic new package.
+- Transfer only: source/test/docs/intended config checkpoint locally; no tests/build/install/ADB/emulator/network operations. Owner alone pushes. Next workstation setup and separately authorized live/device proof in transfer record.
 
-- Code HEAD `03f9634` (branch `app/filmhub-new-architecture`; no push). AppId remains `com.yourname.app`.
-- Physical TV QA campaign closed 2026-11-24: 12/13 PO-accepted (`4e6a9e2`, `857ed2d`, `9a81dcb`, `d0c1b36`);
-  accepted record: `docs/archive/PHYSICAL_TV_QA-2026-11-24.md`.
-- Full unit suite **931/931 PASS**; lint **0 errors/295 warnings** (run lint with `-Xmx4096m`); Debug PASS;
-  Release unsigned; AndroidTest compile not rerun in the campaign.
-- The C7 eight-check TV batch (2026-11-05) is accepted historical evidence, not open work.
-- UI 03 TV catalogue filters: Debug, 112 targeted tests and 720p TV evidence in `.gradle/beswatch-ui03/`. Physical remote and phone device smoke remain NOT RUN. Empty state, Retry and phone touch have targeted automated coverage.
-- UI 03.1 Keşfet: physical remote and dedicated 1080p/4K TV profiles remain NOT RUN. Native 720p, 1080p size override on the same AVD and Pixel 8a passed. The phone run covers touch filtering and genre scrolling for this screen. Evidence: `.gradle/beswatch-ui031/`.
+## Previous: Stage 25 — TSFG-001, SCOPED-TRANSPORT-001, ANDROID-INSTRUMENTATION-001 CLOSED (scoped)
+- Detay: `docs/archive/TRANSPORT-SECURITY-FINAL-GATE-001-2026-12-11.md`, `SCOPED-TRANSPORT-001-2026-12-11.md`, `ANDROID-INSTRUMENTATION-001-2026-12-11.md`.
+## Previous: ANDROID-INSTRUMENTATION-001 — Android transport F-level evidence (CLOSED at Stage 25)
 
-## 0B. Stage 5B.10.1 residues (accepted detail → archive §7)
-- Open: automatic next/last episode/season boundary; audio/quality UNSUPPORTED; Archive subtitle flow
-  NOT RUN; release signing; TalkBack (speech out of scope by user decision).
+- Test-only infra recovered (androidx.test ext:junit 1.1.5 + runner 1.5.2, C7 runner → AndroidJUnitRunner,
+  explicit friend path, test-only PKCS12) and a new `ScopedTransportAndroidTest` suite runs the **real**
+  production transport on `emulator-5554`: **11/11 PASS** (3 developer runs + 1 independent run), F level.
+  Detay: [ANDROID-INSTRUMENTATION-001 archive](archive/ANDROID-INSTRUMENTATION-001-2026-12-11.md).
+- **Düzeltilen kök neden:** Stage 22’deki “androidTest derlenmiyor” bulgusu bayat Gradle daemon + eksik test
+  bağımlılığıydı; `internal` görünürlüğü engel değildi (Kotlin eklentisi friend-path veriyor).
+- **SEC-09 hâlâ PARTIAL (genel):** legacy `HttpURLConnection` pinsiz; ATV-07 çok-hop ve ATV-08 okuma
+  sırasında expiry cihazda çalıştırılmadı; gerçek sağlayıcı yok. **Bekleyen:** Code Review (handoff §10).
+  C7 legacy case boş MyList önkoşulu nedeniyle PASS değil (runner başlıyor). Gate kapatılmadı; 001F başlatılmadı.
 
-## 0C. Physical TV QA campaign (2026-11-23→24) — residues
-- QA-07 subtitle leg BLOCKED (no playable Diziyou source); retry pending; audio out of scope by decision.
-- QA-05 ERROR live NOT RUN (unit-verified); long-Listem scroll/thumbnail refresh after embedded reload NOT RUN.
-- Campaign device evidence is emulator-only (TV 720p + Pixel 8a); physical Vestel/remote/tablet NOT RUN.
-- Series-shortcut removal (2026-11-25, uncommitted): tablet layout NOT RUN; `TmdbSeriesListActivity`
-  production-unreachable (pre-existing; only self/test references) — keep-or-remove decision pending.
-- Accepted record: `docs/archive/PHYSICAL_TV_QA-2026-11-24.md`.
+## Previous: SCOPED-TRANSPORT-001 — CLOSED (accepted scope, 2026-12-11)
+- Detay: `docs/archive/SCOPED-TRANSPORT-001-2026-12-11.md` (+ `-ANDROID-2026-12-11.md`).
 
-## 0. Stage 7E home/Listem/navigation — accepted historical
+## Previous: SCOPED-TRANSPORT-001 — scoped OkHttp transport + pre-connect binding (pending Code Review)
 
-- Popular Diziler rail, unified LibraryList ordering, shared-shell Diziler navigation and single-wordmark
-  verified on TV/Pixel with **771/771**; archive: `CURRENT_STATE_PRE_5B2-2026-11-17.md`, `evidence/phase7e-*`.
-  Physical remote/TalkBack and independent QA/PO remain NOT RUN.
+- Implementation + independent QA PASS (2026-12-11): pinned OkHttp 4.12.0, validated DNS set bound
+  before connect, per-hop isolation, manual redirects, credential policy reuse, Media3 DataSource adapter.
+  QA round 1 **FAILED** on a legacy redirect credential-stripping regression; recovery added a total
+  fail-closed `sameRedirectOrigin` gate; **round 2: 254/254, exit 0**. Detay:
+  [SCOPED-TRANSPORT-001 archive](archive/SCOPED-TRANSPORT-001-2026-12-11.md).
+- **SEC-09 PARTIAL (improved):** pre-connect binding verified at controlled socket (D) and TLS (E) level;
+  Android runtime (F) unverified; legacy `HttpURLConnection` path remains unpinned.
+- **Bekleyen:** ayrı, bağımsız read-only Code Review oturumunda (GPT veya DeepSeek) inceleme (handoff §12) ve Owner onayı; cihaz
+  doğrulaması ayrı yetki. Gate kapatılmadı; 001F ve ANIME-UNIFIED-SERIES-001 başlatılmadı.
+- **Süreç:** W-1 bu pakette **önlendi** (371 dosyalık korumalı belge hash tabanı; 0 değişiklik); P-1 korundu.
 
-## 1. TV reference layout (His Girl Friday scenario) — NOT RUN on device
+## Previous: TRANSPORT-SECURITY-FINAL-GATE-001 — CLOSED (scoped, 2026-12-11)
+- Detay: `docs/archive/TRANSPORT-SECURITY-FINAL-GATE-001-2026-12-11.md` (owner precedence, Referer gate, APE2-3).
 
-Source: 2026-11-06 layout batch. Evidence so far is a synthetic 960×540 fixture render
-(`.gradle/his-girl-friday-details-preview.png`), explicitly not real artwork or a device capture.
+## Previous: TRANSPORT-SECURITY-FINAL-GATE-001 — BLOCKED (GPT route unavailable, resolved by Owner reconnect)
 
-- Real His Girl Friday artwork/metadata comparison against the approved reference — **NOT RUN**.
-- Backdrop contrast/readability with bright and dark real artwork — **NOT RUN**.
-- Long synopsis: expand/collapse toggle, scroll and focus retention on a real TV — **NOT RUN**.
-- Three-action row spacing and bookmark state at 960 dp, narrow and large-font profiles — **NOT RUN**.
-- Real TMDB genre chips, including wrapping with many genres — **NOT RUN**.
-- Source row wording on evidence expiry or registry disable, observed live — **NOT RUN**.
-- All seven sidebar routes plus Back, and Settings return focus — **NOT RUN**.
-- Phone/tablet touch variants of the new reference layout — **NOT RUN** (phone deferred by user).
+- **BLOCKED before implementation (2026-12-11):** the mandated Senior Developer route
+  (`senior-engineer · openai/gpt-6.1-sol#high`, OpenCode CLI) fails deterministically with
+  "This ChatGPT sign-in has expired or was revoked. Connect again." (reproduced twice, incl. a minimal
+  probe). No substitute model was used; no source/test changed. Detay:
+  [TSFG-001 archive](archive/TRANSPORT-SECURITY-FINAL-GATE-001-2026-12-11.md).
+- **Engel kaldırma:** Owner'ın OpenCode CLI'da ChatGPT'yi yeniden bağlaması (`opencode auth login`) ve
+  `openai/gpt-6.1-sol#high` yolunu tek satırlık bir çalıştırmayla doğrulaması; ardından paket Stage 1'den
+  sürdürülür (sınırlı prompt korunuyor).
+- **Ön (doğrulanmamış) gözlemler:** HttpURLConnection tabanlı taşıma ve OkHttp/Ktor yokluğu → pre-connect
+  adres bağlama ayrı mimari yetkilendirme gerektirebilir (SEC-09 PARTIAL kalır); APE2-3 büyük olasılıkla
+  yeniden üretilemez (anahtarlar eviction'dan önce tombstone'lanıyor); APE3-1 ana uygulanabilir düzeltme;
+  `Referer` PROTOCOL sınıfında URL gizliliği politikası gerekiyor.
+- SEC sınıflandırması değişmedi; `production()` null; üretim oynatma BLOCKED; 001F başlatılmadı;
+  ANIME-UNIFIED-SERIES-001 PLANNED.
 
-## 2. TMDb — Stage 7B/7C controlled validation PASS; real provider pending
+## Previous: AUTHORIZED-PROVIDER-001E-3 — CLOSED (accepted scope, 2026-12-11)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001E-3-2026-12-11.md` (+ device archive).
 
-- Stage 7B real TMDb calls validated on TV and Pixel 8a: `/tv/popular`, real series detail,
-  season 0 Specials, season 1 episodes and series search (2026-11-16). Credentials were not printed.
-- Stage 7C typed movie/episode identity, exact season/episode discovery, typed provider/candidate,
-  resolved Media3 confirmation and post-confirmation progress are implemented.
-- Controlled debug HLS/MP4: TV HLS, fallback and 2 s resume PASS; Pixel 8a MP4 and a clean HLS retry
-  PASS. The debug clip is labelled **Kontrollü Test - EPISODE**, not a real episode video; it uses
-  an isolated progress sink and writes no user DB row.
-- Production Oynat remains disabled: no production provider/resolver and no authorized source.
-- Still open: real authorized provider E2E, real episode media, physical remote/TalkBack and direct
-  seek on physical hardware. Persistent TMDb cache remains memory-only.
+## Accepted product-scope reference (not an open package)
 
-## 3. Player — track/quality menu — NOT RUN on device
+ANIME-UNIFIED-SERIES-001 is CLOSED only within its accepted grouping/detail/navigation/validation scope.
+The superseded planned entry and raw identity/provenance constraints are preserved in
+[package archive](archive/ANIME-UNIFIED-SERIES-001-2026-12-16.md) §§15–16. No automatic next package.
 
-- Player control row and track menu are **device-reachable with the remote** (2026-11-07, TV
-  emulator): Down on the surface opens the controls, Right reaches the track button, Enter opens the
-  menu, and the audio list shows `Otomatik` / `Stereo, 0.13 Mbps`. Actual media change and the
-  post-recreation selection are still **NOT RUN** — the stream exposes one real audio track and the
-  menu does not distinguish an explicit choice from `Otomatik`.
-- System Back while the popup is open, and the category→close chain on a physical remote — **NOT RUN**.
-- TV/touch appearance, anchoring when the entry is hidden by overflow, and timeout behaviour — **NOT RUN**.
-- Track choice now survives Activity recreation and process-death restore via saved instance state
-  (pinned by `trackSelectionSurvivesActivityRecreationThroughSavedState`); a cold start without restored
-  state still uses stream defaults. Still NOT RUN on device: real media switching and system Back with
-  the popup open.
-- Wyzie debug subtitles: on TV, recheck Archive Details/Continue and explicit M3U movie/episode
-  Turkish search, selection, seek and errors. Live playback NOT RUN. Hosting and other metadata remain open.
+## Previous: AUTHORIZED-PROVIDER-001E-3 — CLOSED (accepted scope, 2026-12-11)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001E-3-2026-12-11.md` (+ `-DEVICE-2026-12-11.md`).
 
-## 4. Details (Archive) — NOT RUN on device for the cinematic layout
+## Previous: AUTHORIZED-PROVIDER-001E-2 — CLOSED (accepted scope, 2026-12-11)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001E-2-2026-12-10.md` (+ `-DEVICE-2026-12-11.md`).
 
-- Cover/backdrop/title/action/chips hierarchy on a real TV — **NOT RUN**.
-- Play-focus landing after the C7 fix — **PASS** in C7; the newer cinematic layout has not re-proven it.
-- Offline snapshot and favourites state across process restart — **NOT RUN**.
+## Previous: AUTHORIZED-PROVIDER-001E-1 — CLOSED (accepted scope, 2026-12-10)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001E-1-2026-12-10.md` (+ `-DEVICE-2026-12-10.md`); 174/174 QA, device 9 PASS + 1 NOT RUN.
 
-## 5. My List — NOT RUN beyond the accepted C7 checks
+## Previous: AUTHORIZED-PROVIDER-001D — CLOSED (scoped player bridge, 2026-12-10)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001D-2026-12-10.md`; scoped Anime candidates reach the player verifier with zero global grants.
 
-- Cold-start poster focus and error/status line — **PASS** in C7 TV batch.
-- Phone layout, long lists, and removal-then-return focus — **NOT RUN**.
+## Previous: AUTHORIZED-PROVIDER-001C — CLOSED (authorization repository, 2026-12-10)
+- Detay: `docs/archive/AUTHORIZED-PROVIDER-001C-2026-12-10.md` (+ device archive); production authority stays fail-closed.
 
-## 6. Home / catalogue surface
+## Earlier: AUTHORIZED-PROVIDER-001A — authority foundation PASS (archived)
 
-- Keşfet-only warm TV sample executed on APK `29A95034…C6B2A37`: genre focus-vs-selection, Down/Up,
-  panel open/Back/reset, card Details/Back and sampled scrolling observed working. Evidence and exact
-  limits: `docs/archive/DISCOVER_DEVICE-2026-11-10.md`. No independent QA/PO acceptance.
-- Keşfet redesign is implemented; runtime device recheck remains **NOT RUN**. Historical
-  evidence: `docs/archive/DISCOVER_REFERENCE_UI-2026-11-10.md`.
-- Mixed touch→D-pad Down-after-More fix is in code; device recheck remains **NOT RUN**.
-- **Still open content quality:** frame-like fallback art/long titles, repeated Sex Madness title.
-  Determine identities/metadata cause before grouping or changing cover policy; no artwork/dedup fix.
-- **More partial:** spinner→idle and viewport preservation observed after tap; appended count and
-  D-pad-only route through the whole catalogue to More remain NOT RUN.
-- Compact Home first-fold/title clipping discrepancy between native fixture bitmap and positive
-  geometry assertions needs actual TV comparison. Poster art, ambient cross-fade, genre filtering and
-  background enrichment also need TV validation; no fresh APK/device work is authorized here.
-- Approved Filmler/Diziler UI: actual TV comparison of six 2:3 posters/gutters/captions, genre-to-grid
-  spacing, selected/focused pill contrast, right panel Back/restore and Details/recreation return —
-  **NOT RUN on device**. Developer 47/47 affected checks passed; evidence and two corrections in
-  `docs/archive/GENRE_POSTER_UI-2026-11-10.md`. Current UI APK installed/open per user request
-  (`docs/archive/TV_GENRE_INSTALL-2026-11-10.md`); no functional device checks or bottom help legend.
-- Cold entry, empty/failure/offline/Retry, TTL expiry, exhaustion/rate-limit, full appended-card count
-  and physical remote remain **NOT RUN**; other modules' device acceptance stays separate.
-- Earlier Keşfet overflow is addressed by fitted quick choices/pinned trigger in code; real TV check
-  remains pending. Other sections' overflow remains NOT RUN; Home source shelves retired.
-- Catalogue paging past page 2 and rate-limit cooldown behaviour on device — **NOT RUN**.
-- Tilvids catalogue search and M3U/HLS catalogue cards with real providers on device — **NOT RUN**.
-- Provider Continue on TV — **NOT RUN**: Tilvids/M3U rotation, hide/reopen, missing source and live exclusion. Legacy shelf/search tests: 19 baseline failures (`432dc76`).
-- Verified-only rule under an expiring evidence set, observed on a device — **NOT RUN**.
+- Detail and evidence: `docs/archive/AUTHORIZED-PROVIDER-001A-2026-12-10.md`; production authorization stayed blocked.
 
-## 7. Sources and URL entry
+## Earlier: ANIME-PLAYBACK-001A — controlled integration; real media blocked
 
-- Registered-source order (content directly under the explanation) — **PASS** in C7 TV batch; superseded
-  by the 2026-11-10 card redesign, whose open checks are in §11.
-- Malformed/huge M3U playlists, redirect chains and HTTPS downgrade refusal on device — **NOT RUN**.
-- URL entry history, Back separation, PiP path — **NOT RUN** on device.
+Accepted 2026-12-09 with independent **186/186** selected tests (21 suites), separate pinned TLS 1/1 and AP-TV-01…11.
+Production owner stayed unavailable, so only unavailable-safe behaviour was proven; the `72A660E5…` artifact is
+superseded by the 2026-12-10 AUTHORIZED-PROVIDER-001A build. Details, AP-01…26, AP-TV matrix and data hashes:
+[ANIME-PLAYBACK-001A archive](archive/ANIME-PLAYBACK-001A-2026-12-09.md). Nothing here is a current-APK or
+real-media acceptance claim; current blockers are in the Current section above.
 
-## 8. Accessibility
+## Historical deployment snapshot (DEVICE-001 / HARDENING-003) — archived
+- Superseded; detail and screenshots kept under `docs/archive/`. Active baseline is the CURRENT_STATE checkpoint.
 
-- TalkBack speech/announcement timing — **out of scope by user decision**; the code keeps polite live
-  regions, content descriptions and headings, but no speech verification is planned.
+## TV data baseline — archived
+- Historical before/after data baseline; the active baseline is the CURRENT_STATE checkpoint (registry 3/0/3/1, firstInstallTime 2026-12-03 09:30:16).
 
-## 9. Cross-cutting gaps
+## DEVICE-001 outcome — real native TV D-pad/UI smoke (archived)
+- Accepted historical TV evidence; superseded by later device archives under `docs/archive/`.
 
-- Physical phone hardware has never been used. The only physical-TV run is the 2026-11-20 Vestel report
-  (OLD clone APK `826a6ed`); no physical run of this repo's APK exists yet.
+## HARDENING-004 — BUL-30/31 CLOSED (archived)
+- Historical accepted TV proof; detail and screenshots live under `docs/archive/`. No re-opening implied.
 
-## 9b. Details source row — device verified (2026-11-09)
+## Preserved accepted results — no silent closure or re-opening
 
-- TV remote flow PASS (backlog archive); `SourceIndexTest` pins normalization/counts. Still **NOT RUN**:
-  a title genuinely in **two** sources; the `· N kaynak` branch is unit-covered only.
-## 9c. Keşfet grid continuation — device acceptance outstanding (2026-11-09)
+- **BUL-29 CLOSED** by discriminating tests and actual separate CLI `tester · deepseek-v4.1-flash`:
+  lowercased-key strip, PolicyDataSource 7/7 + PlaybackSecurity 9/9 = **16/16**, negative gate found real
+  original leak, zero corrections, automatic pinned TLS 1/1 separately. Root grant/host/HTTPS model unchanged.
+- BUL-24…28 remain accepted from HARDENING-002: Boolean store outcomes, cancellation-safe dialogs, manifest
+  network+parse deadline, provider-header precedence and declared bounded catalog recreation. Earlier **50/50**
+  focused tests are historical targeted evidence only, not this round's full-suite or device acceptance.
+- HARDENING-001 fail-closed store/read/write, format compatibility and preserved tolerant strict/write role
+  stay intact. The TV loss cause **SOURCE-003 stays unproven**. Code profiles (FullHD/Diziyou/FilmDozu) are
+  not silently treated as installed sources. Do not auto-repair a missing or malformed registry.
+- **BUL-26 reported manifest-deadline evidence gap remains a separate verify-later note.** This deployment
+  and UI smoke do not reopen, invalidate or silently close that question, and generate no new deadline proof.
+- Older BUL-08…13, BUL-15 `CatalogHomeActivity` refactor, BUL-17 AndroidTest cleanup, BUL-21 folder cleanup,
+  and HARDENING-001 LOW observations remain **unchanged, not asserted closed by this task**. No unrelated fixes.
+- Opaque Stremio provider namespaces are kept separate from TMDb/IMDb identities; no external-identity
+  conversion: opaque `kitsu:` ids, MAL/AniList/AniDB remain separate from TMDb/IMDb and exact episode names.
 
-- Six handoff changes are implemented with original weighted-grid structure preserved. Developer
-  baseline17/17 and incremental/final checks passed; final32 + unchanged6 from a separate run.
-  Accepted Developer evidence/commands/corrections: `docs/archive/CATALOGUE_GRID-2026-11-09.md`.
-- **Required later:** unexecuted/failing checks listed in section6. The user-authorized 2026-11-10
-  Keşfet warm device sample now has screenshots/focus evidence and open findings; it does not close
-  cold/error/expiry/exhaustion or other modules. Independent QA/PO remain suspended.
-- Pre-change reverted-plan/status detail is preserved byte-for-byte in
-  `docs/archive/VALIDATION_BACKLOG-before-grid-2026-11-09.md` and the matching CURRENT_STATE snapshot.
-## 10. Home / rail / continue-progress — remaining regression gaps
+## Other open requirements carried forward
 
-- `compileDebugKotlin` + `assembleDebug` pass; every change was exercised on the TV emulator.
-- `:app:testDebugUnitTest` was **not** run for this batch (the user paused test runs on purpose), so these
-  changes carry **device evidence only**: collapsible rail, Home = continue + list + Keşfet row, continue
-  cards with the watched-fraction bar, player D-pad entry into the control row, track choice across
-  recreation.
-- Historical compact Home Developer checks ran on 2026-11-09: progress store 17 PASS baseline;
-  final 44 PASS across Showcase/Sections/ContinueHome/ContinueAdapter/MyListHome/ThumbnailCards.
-  Logs `.gradle/home-compact-baseline.log`, `.gradle/home-compact-final.log`; later fixture-only
-  runs were repetitions, not extra unique coverage. These predate DeepSeek's poster/genre/window work.
-- SettingsNavigation5 checks passed in the reference redesign's54-case run (see its archive).
-  Still pending: player regression suites for the later DeepSeek batch, full-suite/lint coverage and
-  current device comparison. Unit passes do not close device acceptance.
-## 11. Kaynaklar redesign — validation evidence
+These remain open; they cannot be inferred as PASS from a compile, previous screenshot or unrelated targeted QA:
 
-Implemented and observed on the TV emulator (`emulator-5554`, 720p, adb-injected D-pad). Unit evidence:
-`:app:testDebugUnitTest` — SourceManagement 18, ArchiveSource 5, SettingsNavigation 5 = **28/28 PASS**
-(phone/tablet layouts + recreation restore included; earlier 13-test batch covered analysis/removal/filters).
-
-- **Down** from the header (back/add/filters) enters the first card — **PASS** on device.
-- Cards 1→2→3 with Up/Down and auto-scroll — **PASS** on device (white card frame, header stays visible).
-- `⋯` opens with OK, options navigate; Back closes it, restores `⋯` and keeps the background unfocusable — **PASS**.
-- Add modal opens on the URL field and details panel from the menu; Back returns focus to the opener — **PASS**.
-- Phone (360 dp), wide (≥600 dp) layouts, and rotation keeping the filter/add-draft — **PASS** on device
-  2026-11-11; menu/details/remove recreation remains unit-only.
-- UI 06 responsive follow-up (2026-11-19): Debug and 32/32 targeted tests passed. Pixel 8a touch and
-  portrait/landscape IME passed. 720p D-pad and 800×1067 dp simulated wide viewport passed.
-  Evidence: `.gradle/beswatch-ui06/validation.md`.
-- **NOT RUN:** dedicated tablet AVD (unavailable), device deletion focus, long-list scroll/edges, physical-remote timing, TalkBack.
-
-## 12. Subtitle panel redesign (2026-11-11) — device partial
-
-- Accepted TV evidence (search→select→render, size/background, fullscreen, persistence) and **37/37** unit:
-  archive `SUBTITLE_UI_DEVICE-2026-11-11.md`.
-- **NOT RUN:** phone-device panel (narrow Robolectric PASS), physical remote, TalkBack, control clearance.
-
-## Evidence pointers
-
-- UI 08 B+ (committed `41fed9b`): its 883-era checkpoint evidence is superseded by the campaign baseline
-  (**931/931**, lint 0 errors/295 warnings); dedicated tablet/physical/live-media checks remain NOT RUN.
-  Emulator evidence: `.gradle/beswatch-ui08/validation.md`.
-
-- Ignored local artifacts (`.gradle/…`) and historical commands/counts/hashes: `docs/archive/VALIDATION_BACKLOG-through-2026-11-06.md`.
+- Stage6 native Anime catalog/meta work is accepted for its recorded scope: real declared catalogs/meta,
+  bounded timeout/disconnect, exact opaque ID/type, paging and restore. Previous bounds corrections are not reverted.
+- Kitsu genre filtering and declared skip semantics were separately proven protocol-correct. For skip-ignoring
+  providers dedup/no-new-id must end "More". This demonstrated graceful degradation, not universal backend support.
+- `configurationRequired` is **closed as a deliberate decision**: protocol-correct skip, approved browser-configured
+  URLs can still be added, in-app configuration isn't promised or silently invented. No configured deployment
+  or entitlement is implied from provider installation or catalog presence.
+- Earlier focused subtitle/resolver proof is retained as API/identity evidence, not first-frame or render proof.
+  Live audio/format/quality switching, manual explicit override, track popup Back/timer/anchoring/recreation,
+  default-cold track state and native subtitle visibility still need appropriate runtime evidence.
+- Global timeout→failure and label-based Turkish selection branches are not fully observed runtime behavior.
+  Socket blocking may exceed soft coroutine deadlines; compile-only checks don't resolve that limit.
+- Next/last episodes, season boundaries, audio/quality/unsupported/errors, physical remote seek/back, production
+  provider E2E and genuine episode-media acceptance remain open. Metadata alone cannot confirm playback readiness.
+- Detailed Archive cinematic/art layout, synopsis/action focus, favorites/offline restart and phone/tablet variants
+  remain independently unverified. Current empty Listem observation doesn't prove all previous Archive flows.
+- My List phone/long-list/removal-return-focus and TV cold-start poster focus still need current scoped checks;
+  older C7 screenshots are not proof of this approved APK's current behavior.
+- Home/Keşfet/genre/paging cold/error/retry, TTL/rate-limit/exhaustion, full counts, layout comparison, real-TMDb
+  focus restoration after touch→D-pad, corrected artwork/title identity and More navigation remain only partly covered.
+- M3U/Tilvids Continue/search, malformed/large playlists, redirects, URL history/PiP, registry/evidence expiry
+  and actual persistent catalog behavior are not comprehensively evaluated by this narrow deployment round.
+- Physical TV/remote, dedicated tablet/phone hardware/TalkBack (excluded by prior user choice) remain NOT RUN.
+  `TmdbSeriesListActivity` orphan keep/remove decision, legacy QA-05 ERROR and QA-07 subtitle legs stay open.
+- Full suite, lint, Release, PO and unrelated cleanup were not rerun for transfer. Local commit is Owner-authorized; push remains Owner-only.
+  Worktree preservation means the current Device report does not delete, stage or overwrite any older edits.
 
 ## Maintenance rule
 
-Add only genuinely open items here; close verdicts with evidence in the archive. Keep ≤200 lines.
+Keep active requirements and limits; add PASS only when observed with real discriminating evidence and the
+actual required role. Preserve historical decisions and count/hash semantics in `docs/archive/INDEX.md`.
+New focused fixes and QA correction rounds must be separately requested; never convert an unavailable device,
+empty catalog, disabled source, synthetic body/preflight result or launch success into native-playback PASS.

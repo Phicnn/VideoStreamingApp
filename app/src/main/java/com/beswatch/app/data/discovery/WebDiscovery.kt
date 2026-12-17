@@ -152,6 +152,9 @@ class WebDiscoveryCoordinator(
 ) {
     private val adapterById = adapters.associateBy { it.id }
 
+    /** True when an adapter with [id] is registered; used to fail fast on mismatched wiring. */
+    internal fun hasAdapter(id: String): Boolean = adapterById.containsKey(id)
+
     suspend fun discover(
         sources: List<WebDiscoverySource>,
         request: DiscoveryRequest,

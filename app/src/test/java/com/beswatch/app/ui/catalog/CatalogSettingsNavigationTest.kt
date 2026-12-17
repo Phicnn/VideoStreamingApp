@@ -56,7 +56,7 @@ class CatalogSettingsNavigationTest {
         assertTrue(source.isShown)
         assertEquals(1, listOfNotNull(headerGear, railGear).count { it.isShown })
         val navigation = activity.findViewById<ViewGroup>(R.id.catalogNavigation)
-        assertEquals(if (railGear != null) 7 else 5, navigation.childCount)
+        assertEquals(if (railGear != null) 8 else 6, navigation.childCount)
         assertNotSame(navigation, gear.parent)
         val search = activity.findViewById<View>(R.id.catalogNavSearch)
         if (railGear != null) {

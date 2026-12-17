@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta property="og:image" content="http://img.evil.example/poster.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Movie",
+    "name": "Güvenli Film",
+    "contentUrl": [
+      "http://cdn.evil.example/movie.mp4",
+      "javascript:alert(1)",
+      "https://user:pass@cdn.evil.example/movie.mp4",
+      "https://127.0.0.1/movie.mp4",
+      "data:video/mp4;base64,AAAA"
+    ],
+    "embedUrl": "http://evil.example/embed",
+    "image": "http://img.evil.example/poster.jpg"
+  }
+  </script>
+</head>
+<body>
+  <iframe src="javascript:alert(1)"></iframe>
+  <video src="http://cdn.evil.example/movie.mp4"></video>
+</body>
+</html>

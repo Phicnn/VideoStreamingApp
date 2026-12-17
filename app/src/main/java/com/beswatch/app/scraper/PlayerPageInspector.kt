@@ -79,6 +79,20 @@ object PlayerPageInspector {
         return PlayerInspection(kind, stream, status, media.toList(), labels, reason)
     }
 
+    /**
+     * Reads only iframe URL attributes (`src`, `data-src`, `data-lazy-src`, `data-url`), resolved
+     * against [baseUri]. Shares [inspect]'s offline contract: no JavaScript, no network.
+     */
+    fun iframeCandidates(html: String, baseUri: String = ""): List<String> {
+        val doc = Jsoup.parse(html, baseUri)
+        return doc.select("iframe").mapNotNull { frame ->
+            val raw = URL_ATTRIBUTES.firstNotNullOfOrNull { attribute ->
+                frame.attr(attribute).trim().takeIf { it.isNotBlank() }
+            } ?: return@mapNotNull null
+            resolve(baseUri, raw)
+        }.distinct()
+    }
+
     private fun subtitleLabels(html: String): List<String> {
         val block = tracksBlock.find(html)?.groupValues?.getOrNull(1) ?: return emptyList()
         return trackLabel.findAll(block).map { decodeUnicode(it.groupValues[1]) }.distinct().toList()
@@ -91,4 +105,6 @@ object PlayerPageInspector {
 
     private fun resolve(baseUri: String, raw: String): String =
         runCatching { URI(baseUri).resolve(raw).toString() }.getOrDefault(raw)
+
+    private val URL_ATTRIBUTES = listOf("src", "data-src", "data-lazy-src", "data-url")
 }

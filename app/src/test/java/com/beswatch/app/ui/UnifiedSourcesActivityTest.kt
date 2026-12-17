@@ -30,6 +30,7 @@ import com.beswatch.app.data.catalog.TechnicalSourceDetector
 import com.beswatch.app.data.discovery.WebDiscoveryAdapter
 import com.beswatch.app.data.discovery.WebDiscoverySource
 import com.beswatch.app.data.discovery.WebHealth
+import com.beswatch.app.data.web.FilmSourceStore
 import com.beswatch.app.data.web.SiteSourceFactory
 import com.beswatch.app.data.web.SiteSourceStore
 import com.beswatch.app.data.web.SourceHealthCheck
@@ -582,6 +583,50 @@ class UnifiedSourcesActivityTest {
         assertFalse(editor.isShowing)
         assertEquals(listOf("https://www.diziyou.one"), activity.detectedUrls)
         assertEquals("https://www.diziyou.one", SiteSourceStore(activity).read().single().baseUrl)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun toolbarDpadMovesBackToStremioToAddAndReturnsInOrder() {
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        val back = activity.findViewById<View>(R.id.unifiedBack)
+        back.requestFocus()
+
+        val stremio = back.focusSearch(View.FOCUS_RIGHT)
+        assertEquals(R.id.unifiedStremio, stremio.id)
+        assertTrue(stremio.requestFocus())
+        val add = stremio.focusSearch(View.FOCUS_RIGHT)
+        assertEquals(R.id.unifiedAdd, add.id)
+        assertTrue(add.requestFocus())
+        val backFromAdd = add.focusSearch(View.FOCUS_LEFT)
+        assertEquals(R.id.unifiedStremio, backFromAdd.id)
+        assertTrue(backFromAdd.requestFocus())
+        val backAgain = stremio.focusSearch(View.FOCUS_LEFT)
+        assertEquals(R.id.unifiedBack, backAgain.id)
+        assertTrue(backAgain.requestFocus())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun dpadCenterOpensStremioManagerAndSeparateNormalSourceEditorWithoutSaving() {
+        val controller = Robolectric.buildActivity(Fixture::class.java).setup().visible()
+        val activity = controller.get()
+        layout(activity)
+        activity.findViewById<View>(R.id.unifiedBack).requestFocus()
+        val stremio = activity.findViewById<View>(R.id.unifiedBack).focusSearch(View.FOCUS_RIGHT)
+        assertEquals(R.id.unifiedStremio, stremio.id)
+        assertTrue(stremio.requestFocus())
+        key(activity, KeyEvent.KEYCODE_ENTER)
+        assertEquals("com.beswatch.app.ui.stremio.StremioAddonsActivity",
+            shadowOf(activity).nextStartedActivity.component?.className)
+
+        activity.findViewById<View>(R.id.unifiedAdd).requestFocus()
+        key(activity, KeyEvent.KEYCODE_ENTER)
+        assertEquals("Kaynak Ekle", activeDialog().findViewById<TextView>(R.id.unifiedEditTitle).text.toString())
+        activeDialog().onBackPressed()
+        assertTrue(SourceRegistryStore(app).read().isEmpty())
+        assertTrue(SiteSourceStore(app).read().isEmpty())
+        assertTrue(FilmSourceStore(app).read().isEmpty())
         controller.pause().stop().destroy()
     }
 

@@ -134,7 +134,7 @@ class UrlEntryActivityTest {
         assertNull(activity.findViewById<View>(R.id.btnRewind))
         submit(activity); activity.findViewById<View>(R.id.btnStartStreaming).performClick()
         val target = shadowOf(activity).nextStartedActivity
-        assertEquals(SourceResultsActivity::class.java.name, target.component?.className)
+        assertEquals(DirectWebPlayerActivity::class.java.name, target.component?.className)
         assertEquals("https://film.invalid/page?id=42#video", target.getStringExtra(target.extras!!.keySet().single()))
         assertNull(shadowOf(activity).nextStartedActivity)
         assertEquals(listOf("https://film.invalid/page?id=42#video"), SubmittedUrlHistoryStore(activity).read())

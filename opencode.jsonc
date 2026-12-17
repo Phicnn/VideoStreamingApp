@@ -1,0 +1,68 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // WORKFLOW-003 — routing updated 2026-12-16 to the Owner's current provider availability.
+  // OpenCode CLI is connected to ChatGPT Plus Account 1 and is the ONLY GPT Senior Developer route.
+  // Infron is connected exclusively to DSH and must not be used from OpenCode, so no Infron provider
+  // is declared here. Kimi K3.1 Pro, GLM 5.3, OpenCode Go, Gemini, Google AI Pro and Antigravity are
+  // inactive. Main Developer, Maintenance/Recovery Developer, Analyst, Independent Tester and Device
+  // Validation run in DSH on infron/deepseek/deepseek-v4.1-flash-1017:free.
+
+  "model": "openai/gpt-6.1-sol",
+  "default_agent": "build",
+
+  "agents": {
+    // Built-in primary agent: orchestration and documentation by default.
+    "build": {
+      "model": "openai/gpt-6.1-sol"
+    },
+
+    // The roles below are DSH-owned under the 2026-12-16 routing. They are declared here only to
+    // record that OpenCode is not their route; do not enable them as a substitute for the DSH
+    // sessions, and do not point them at an unavailable Infron model.
+    "analyst": {
+      "description": "DSH-owned read-only analyst. Inactive in OpenCode; run it in DSH on DeepSeek V4.1 Flash.",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-sol",
+      "disabled": true,
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" }
+      ]
+    },
+
+    "developer": {
+      "description": "DSH-owned Main Developer. Inactive in OpenCode; run it in DSH on DeepSeek V4.1 Flash.",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-sol",
+      "disabled": true,
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" }
+      ]
+    },
+
+    "tester": {
+      "description": "DSH-owned Independent Tester. Inactive in OpenCode; run a fresh DSH session on DeepSeek V4.1 Flash.",
+      "mode": "subagent",
+      "model": "openai/gpt-6.1-sol",
+      "disabled": true,
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" }
+      ]
+    },
+
+    // External primary agents are intentionally declared only in their markdown files so each keeps
+    // a single definition:
+    //   .opencode/agents/senior-engineer.md        (GPT: complex / security-critical integration work)
+    //   .opencode/agents/maintenance-developer.md  (INACTIVE: DeepSeek now runs in DSH / Infron)
+    // Launch the senior-engineer in a fresh OpenCode CLI session and select its model there.
+
+    "po": {
+      "description": "Product Owner is suspended by WORKFLOW-003.",
+      "mode": "subagent",
+      "hidden": true,
+      "disabled": true
+    }
+  }
+}

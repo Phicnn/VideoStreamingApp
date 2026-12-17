@@ -1,7 +1,6 @@
 package com.beswatch.app.c7
 
 import android.app.Activity
-import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -10,19 +9,35 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import androidx.test.runner.AndroidJUnitRunner
 import com.beswatch.app.R
+import com.beswatch.app.ap001f.Ap001fPlayerActivity
 import com.beswatch.app.ui.archive.ArchiveDetailsActivity
 import com.beswatch.app.ui.archive.ArchiveMyListActivity
+import com.beswatch.app.ui.archive.ArchivePlayerActivity
 import org.json.JSONObject
 import java.io.File
 
-/** One device case, with no database writes or replacement production components. */
-class C7MyListErrorInstrumentation : Instrumentation() {
+/**
+ * One device case, with no database writes or replacement production components.
+ *
+ * Also the instrumentation runner for the androidTest JUnit4 suite: with an explicit
+ * `-e class` / `-e package` / `-e annotation` request the base [AndroidJUnitRunner] runs the
+ * requested tests; without one the original single C7 case runs unchanged.
+ */
+class C7MyListErrorInstrumentation : AndroidJUnitRunner() {
     @Volatile private var resumed: Activity? = null
+    private var junitRequest = false
 
-    override fun newActivity(cl: ClassLoader, className: String, intent: Intent): Activity =
-        if (className == ArchiveMyListActivity::class.java.name) C7MyListActivity()
-        else super.newActivity(cl, className, intent)
+    override fun newActivity(cl: ClassLoader, className: String, intent: Intent): Activity = when {
+        className == ArchiveMyListActivity::class.java.name -> C7MyListActivity()
+        // AP-001F: only a launch explicitly marked by the device-validation driver is
+        // substituted; every other player launch keeps the production class.
+        className == ArchivePlayerActivity::class.java.name &&
+            intent.getBooleanExtra(Ap001fPlayerActivity.EXTRA_SUBCLASS, false) ->
+            Ap001fPlayerActivity()
+        else -> super.newActivity(cl, className, intent)
+    }
 
     override fun callActivityOnResume(activity: Activity) {
         super.callActivityOnResume(activity)
@@ -35,11 +50,19 @@ class C7MyListErrorInstrumentation : Instrumentation() {
     }
 
     override fun onCreate(arguments: Bundle?) {
+        junitRequest = arguments != null &&
+            (arguments.containsKey("class") || arguments.containsKey("package") ||
+                arguments.containsKey("annotation"))
+        // AndroidJUnitRunner's MonitoringInstrumentation starts the instrumentation itself.
         super.onCreate(arguments)
-        start()
     }
 
     override fun onStart() {
+        if (junitRequest) {
+            // Explicit JUnit4 request: run the requested androidTest classes and finish.
+            super.onStart()
+            return
+        }
         var stage = "launch"
         var list: C7MyListActivity? = null
         val result = Bundle().apply { putInt("case_count", 1); putInt("passed_count", 0) }

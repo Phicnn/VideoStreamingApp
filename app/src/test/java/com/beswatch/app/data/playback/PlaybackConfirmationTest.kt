@@ -13,9 +13,9 @@ class PlaybackConfirmationTest {
         confirmation.start(0)
         confirmation.onFirstFrame(1_000, 100)
         assertEquals(PlaybackState.FIRST_FRAME, confirmation.state)
-        confirmation.onSample(1_100, true, ready, 1_000)
+        confirmation.onSample(1_499, true, ready, 1_000)
         assertEquals(PlaybackState.FIRST_FRAME, confirmation.state)
-        confirmation.onSample(1_600, true, ready, 1_200)
+        confirmation.onSample(1_500, true, ready, 1_200)
         assertEquals(PlaybackState.PLAYBACK_CONFIRMED, confirmation.state)
         assertTrue(confirmation.isConfirmed)
     }
@@ -46,7 +46,10 @@ class PlaybackConfirmationTest {
     @Test fun noFirstFrameWhileReadyAndPlayingEventuallyFails() {
         val confirmation = PlaybackConfirmation(firstFrameTimeoutMillis = 8_000)
         confirmation.start(0)
-        confirmation.onSample(0, true, ready, 9_000)
+        confirmation.onSample(10_000, true, ready, 1_000)
+        assertEquals(PlaybackState.STARTING, confirmation.state)
+        assertFalse(confirmation.isConfirmed) // READY plus advancing position is still not a frame.
+        confirmation.onSample(11_000, true, ready, 9_000)
         assertEquals(PlaybackState.PLAYBACK_FAILED, confirmation.state)
         assertEquals(PlaybackFailureKind.NO_FIRST_FRAME, confirmation.failure)
     }

@@ -20,6 +20,12 @@ import com.google.android.material.chip.Chip
 import androidx.appcompat.app.AlertDialog
 import com.beswatch.app.BuildConfig
 import com.beswatch.app.R
+import com.beswatch.app.data.discovery.ArchiveDiscoveryCandidate
+import com.beswatch.app.data.discovery.ArchiveDiscoveryMovie
+import com.beswatch.app.data.discovery.ArchiveDiscoveryResult
+import com.beswatch.app.data.discovery.ArchiveDiscoveryState
+import com.beswatch.app.data.discovery.ArchiveMatchBand
+import com.beswatch.app.data.discovery.ArchiveMovieDiscovery
 import com.beswatch.app.data.discovery.FilmDiscoveryService
 import com.beswatch.app.data.web.SiteSourceStore
 import com.beswatch.app.data.web.FilmSource
@@ -46,6 +52,7 @@ import com.beswatch.app.data.playback.PlaybackResolverRegistry
 import com.beswatch.app.data.playback.PlaybackSessionStore
 import com.beswatch.app.data.playback.PlaybackState
 import com.beswatch.app.data.playback.PlaybackSubject
+import com.beswatch.app.data.stremio.StremioPlaybackSupport
 import com.beswatch.app.ui.archive.ArchivePlayerActivity
 import com.beswatch.app.data.tmdb.TmdbCatalogException
 import com.beswatch.app.data.tmdb.TmdbCatalogRepository
@@ -85,6 +92,10 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
     private var discoveryGeneration = 0
     private var discoverySources: List<WebDiscoverySource> = emptyList()
     private val discoveryResults = LinkedHashMap<String, WebDiscoveryResult>()
+    private var archiveJob: Job? = null
+    private var archiveGeneration = 0
+    private var archiveAmbiguous = false
+    private val archiveDiscovery by lazy { createArchiveMovieDiscovery() }
     private var playbackCandidate: PlaybackCandidate? = null
     private val isTelevision: Boolean
         get() = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
@@ -130,6 +141,24 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
 
     /** No production site adapter is authorized yet; tests may inject fixture adapters. */
     protected open fun createDiscoveryAdapters(): List<WebDiscoveryAdapter> = emptyList()
+
+    /** Archive discovery is independent from Web discovery; tests may inject a fixture source. */
+    protected open fun createArchiveMovieDiscovery(): ArchiveMovieDiscovery =
+        ArchiveMovieDiscovery(enabled = { archiveSourceEnabled() })
+
+    protected open fun archiveSourceEnabled(): Boolean = runCatching {
+        SourceRegistryStore(this).read().any {
+            it.enabled && it.source.provider == HomeProvider.ARCHIVE
+        }
+    }.getOrDefault(false)
+
+    protected open fun archiveDiscoveryMovie(value: TmdbMovie): ArchiveDiscoveryMovie =
+        ArchiveDiscoveryMovie(
+            tmdbId = value.id,
+            title = value.title,
+            originalTitle = value.originalTitle,
+            year = value.year.toIntOrNull()?.takeIf { it in 1000..9999 },
+        )
 
     /** Production is null; tests may inject an authorized fixture provider. */
     protected open fun createPlaybackCandidateProvider(): PlaybackCandidateProvider? =
@@ -501,6 +530,12 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         binding.tmdbDiscoveryRetry.setOnClickListener {
             movie?.let { startDiscovery(it) }
         }
+        binding.tmdbArchiveRetry.setOnClickListener {
+            movie?.let {
+                archiveDiscovery.invalidateCache(it.id)
+                startArchiveDiscovery(it)
+            }
+        }
         binding.tmdbDetailsSummaryToggle.setOnClickListener {
             summaryExpanded = !summaryExpanded
             applySummary()
@@ -606,6 +641,12 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         discoveryGeneration++
         discoverySources = emptyList()
         discoveryResults.clear()
+        archiveJob?.cancel()
+        archiveGeneration++
+        archiveAmbiguous = false
+        binding.tmdbArchiveRows.removeAllViews()
+        binding.tmdbArchiveStatus.isVisible = false
+        binding.tmdbArchiveRetry.isVisible = false
         playbackCandidate = null
         playbackAvailable = false
         movieRuntimeMinutes = null
@@ -649,6 +690,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
                 renderFavorite()
                 loadArtwork(loaded, current)
                 startDiscovery(loaded)
+                startArchiveDiscovery(loaded)
                 lifecycleScope.launch {
                     val progress = runCatching { loadMovieProgress(id) }.getOrDefault(0L)
                     if (current != generation || isFinishing || isDestroyed) return@launch
@@ -804,7 +846,7 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
      */
     private fun applyActionState() {
         val hasProgress = movieProgressMs >= 5_000
-        val hasSource = playbackAvailable
+        val hasSource = playbackAvailable || StremioPlaybackSupport.canPlay(this, movie?.imdbId)
         binding.tmdbDetailsProgressBlock.isVisible = hasProgress
         binding.tmdbDetailsPlay.isVisible = !hasProgress
         binding.tmdbDetailsContinue.isVisible = hasProgress
@@ -963,9 +1005,54 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         binding.tmdbDetailsPlayNote.isVisible = true
     }
 
+    private var stremioMovieJob: Job? = null
+
+    private fun startStremioMovieDiscovery(movieValue: com.beswatch.app.data.tmdb.TmdbMovie) {
+        if (stremioMovieJob?.isActive == true) return
+        binding.tmdbDetailsPlayNote.setText(R.string.stremio_resolving)
+        binding.tmdbDetailsPlayNote.isVisible = true
+        stremioMovieJob = lifecycleScope.launch {
+            val candidates = runCatching {
+                StremioPlaybackSupport.candidates(
+                    this@TmdbMovieDetailsActivity,
+                    PlaybackSubject.Movie(movieValue.id),
+                    movieValue.imdbId,
+                )
+            }.getOrDefault(emptyList())
+            if (isFinishing || isDestroyed) return@launch
+            when {
+                candidates.isEmpty() -> {
+                    binding.tmdbDetailsPlayNote.setText(R.string.stremio_no_source)
+                    binding.tmdbDetailsPlayNote.isVisible = true
+                }
+                candidates.size == 1 -> StremioPlaybackSupport.launch(
+                    this@TmdbMovieDetailsActivity,
+                    candidates.single(),
+                    movieValue.title,
+                    pendingStartPositionMs,
+                )
+                else -> StremioSourcePickerDialog(
+                    this@TmdbMovieDetailsActivity,
+                    candidates,
+                ) { selected ->
+                    StremioPlaybackSupport.launch(
+                        this@TmdbMovieDetailsActivity,
+                        selected,
+                        movieValue.title,
+                        pendingStartPositionMs,
+                    )
+                }.show()
+            }
+        }
+    }
     private fun startResolvedPlayback() {
-        val candidate = playbackCandidate ?: return
         val movieValue = movie ?: return
+        if (playbackCandidate == null) {
+            if (!StremioPlaybackSupport.canPlay(this, movieValue.imdbId)) return
+            startStremioMovieDiscovery(movieValue)
+            return
+        }
+        val candidate = playbackCandidate ?: return
         val resolver = PlaybackResolverRegistry.find(candidate.resolverId) ?: return
         val sessionId = PlaybackSessionStore.create(
             candidates = listOf(candidate),
@@ -1022,6 +1109,109 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
         binding.tmdbDiscoveryRetry.isVisible = complete
     }
 
+    private fun startArchiveDiscovery(value: TmdbMovie) {
+        archiveJob?.cancel()
+        val current = ++archiveGeneration
+        binding.tmdbArchiveRows.removeAllViews()
+        binding.tmdbArchiveRetry.isVisible = false
+        binding.tmdbArchiveStatus.setText(R.string.tmdb_archive_searching)
+        binding.tmdbArchiveStatus.isVisible = true
+        archiveJob = lifecycleScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { archiveDiscovery.discover(archiveDiscoveryMovie(value)) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ArchiveDiscoveryResult(ArchiveDiscoveryState.ERROR)
+            }
+            if (current != archiveGeneration || isFinishing || isDestroyed) return@launch
+            renderArchiveDiscovery(result)
+        }
+    }
+
+    private fun renderArchiveDiscovery(result: ArchiveDiscoveryResult) {
+        archiveAmbiguous = result.state == ArchiveDiscoveryState.AMBIGUOUS_MATCH
+        binding.tmdbArchiveRows.removeAllViews()
+        binding.tmdbArchiveStatus.text = archiveStatusText(result.state)
+        binding.tmdbArchiveStatus.isVisible = true
+        result.candidates.forEach { candidate -> addArchiveRow(candidate, actionable = candidate.actionable) }
+        result.rejected.forEach { candidate -> addArchiveRow(candidate, actionable = false) }
+        result.notes.forEach { note ->
+            binding.tmdbArchiveRows.addView(TextView(this).apply {
+                text = note
+                textSize = 13f
+                setPadding(0, 4, 0, 4)
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
+                isFocusable = false
+            })
+        }
+        binding.tmdbArchiveRetry.isVisible = result.state != ArchiveDiscoveryState.SEARCHING
+    }
+
+    private fun archiveStatusText(state: ArchiveDiscoveryState): String = getString(
+        when (state) {
+            ArchiveDiscoveryState.SEARCHING -> R.string.tmdb_archive_searching
+            ArchiveDiscoveryState.FILM_FOUND -> R.string.tmdb_archive_film_found
+            ArchiveDiscoveryState.MEDIA_UNRESOLVED -> R.string.tmdb_archive_media_unresolved
+            ArchiveDiscoveryState.NO_MATCH -> R.string.tmdb_archive_no_match
+            ArchiveDiscoveryState.AMBIGUOUS_MATCH -> R.string.tmdb_archive_ambiguous
+            ArchiveDiscoveryState.TIMEOUT -> R.string.tmdb_archive_timeout
+            ArchiveDiscoveryState.ERROR -> R.string.tmdb_archive_error
+            ArchiveDiscoveryState.UNAVAILABLE -> R.string.tmdb_archive_unavailable
+            ArchiveDiscoveryState.PLAYER_FOUND -> R.string.tmdb_archive_film_found
+        },
+    )
+
+    private fun addArchiveRow(candidate: ArchiveDiscoveryCandidate, actionable: Boolean) {
+        val label = when {
+            candidate.yearMismatch -> R.string.tmdb_archive_row_year_mismatch
+            candidate.playable && actionable && candidate.band == ArchiveMatchBand.STRONG &&
+                !archiveAmbiguous -> R.string.tmdb_archive_row_strong
+            candidate.playable && actionable -> R.string.tmdb_archive_row_confirm
+            candidate.playable -> R.string.tmdb_archive_row_list_only
+            // Only a fetched detail may claim "no media"; otherwise it is simply not a match.
+            candidate.detailsFetched -> R.string.tmdb_archive_row_unresolved
+            else -> R.string.tmdb_archive_row_rejected
+        }
+        val text = getString(label, candidate.title, candidate.year?.toString() ?: "?")
+        val row = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setPadding(0, 8, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
+            contentDescription = text
+            isFocusable = true
+            isFocusableInTouchMode = true
+            if (actionable && candidate.playable) {
+                isClickable = true
+                setOnClickListener { openArchiveCandidate(candidate) }
+            } else {
+                isClickable = false
+            }
+        }
+        binding.tmdbArchiveRows.addView(row)
+    }
+
+    /** Only an explicit user tap opens the existing Archive player; nothing starts automatically. */
+    private fun openArchiveCandidate(candidate: ArchiveDiscoveryCandidate) {
+        val value = movie ?: return
+        if (!archiveAmbiguous && candidate.band == ArchiveMatchBand.STRONG) {
+            startActivity(ArchivePlayerActivity.intent(this, candidate.identifier, false, value.id))
+            return
+        }
+        // Confirmation-band and AMBIGUOUS candidates always require an explicit confirmation.
+        if (!candidate.playable) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tmdb_archive_confirm_title)
+            .setMessage(getString(R.string.tmdb_archive_confirm_message, candidate.title))
+            .setNegativeButton(R.string.archive_back, null)
+            .setPositiveButton(R.string.tmdb_archive_open) { _, _ ->
+                if (isFinishing || isDestroyed) return@setPositiveButton
+                startActivity(ArchivePlayerActivity.intent(this, candidate.identifier, false, value.id))
+            }
+            .show()
+    }
+
     private fun showError(message: String) {
         binding.tmdbDetailsBackdrop.isVisible = false
         binding.tmdbDetailsProgress.isVisible = false
@@ -1047,6 +1237,8 @@ open class TmdbMovieDetailsActivity : AppCompatActivity() {
     override fun onDestroy() {
         discoveryJob?.cancel()
         discoveryGeneration++
+        archiveJob?.cancel()
+        archiveGeneration++
         super.onDestroy()
     }
 
